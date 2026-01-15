@@ -1,0 +1,1 @@
+I am a 4th year Computer Science Major. I have already taken the other project series CS courses. Just here to make something cool. Have not done mobile app development before but I can figure out the new frameworks.

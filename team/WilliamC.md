@@ -1,0 +1,1 @@
+Hi, my name is William, and I'm a 3rd year doubling in CS and Econ & Acctg. I have never made a mobile app before, but I have created a couple web app projects. 

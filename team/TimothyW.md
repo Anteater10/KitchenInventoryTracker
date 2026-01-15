@@ -1,0 +1,1 @@
+Hello, my name is Timothy. I'm a third year CS major also minoring in statistics and philosophy. 

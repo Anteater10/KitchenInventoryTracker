@@ -1,1 +1,1 @@
-# team12-kit
+# team12-KIT

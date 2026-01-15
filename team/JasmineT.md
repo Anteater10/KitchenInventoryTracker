@@ -1,0 +1,1 @@
+Hello, my name is Jasmine Tan. You can call me Jas or Jasmine. I am a 3rd year majoring in Computer Science, minoring in Science & Mathematics Education, and pursuing the TMP cert. One fun fact about me is that I am going to Maui this spring!

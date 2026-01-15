@@ -1,0 +1,1 @@
+My name is Evania Cheng. I'm a 4th yr CS major. Fun fact is I can binge a drama in 2 days but it'll also take me 2 days to even open an assignment. 

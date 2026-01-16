@@ -3,6 +3,16 @@
 ## One-Sentence Description
 Kitchen Inventory Tracker (KIT) is a mobile application that helps households reduce food waste by scanning grocery receipts, tracking purchased ingredients, estimating expiration dates, and encouraging timely use of food.
 
+## Members
+| Name                 | Username        |
+|----------------------|-----------------|
+| William Chung        | wchungg         |
+| Evania Cheng         | evaniacheng     |
+| Siddhant Subramanian | Anteater10      |
+| Hung Khuu            | Hungkhuu04      |
+| Timothy Wu           | timothytwu      |
+| Nathan Ngo           | ngostream       |
+
 ---
 
 ## App Type

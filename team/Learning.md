@@ -1,6 +1,6 @@
 Siddhant Subramanian sent in a website for FastAPI crud operations. Flutter second choice platform.
 
-Nathan Ngo sent in a react native documentation on how to test an app on your actual device. Flutter second choice platform.
+Nathan Ngo sent in a react native documentation on how to test an app on your actual device. IOS Native second choice platform
 
 
 Timothy Wu sent documentation on getting started with Supabase. Flutter second choice platform.

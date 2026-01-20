@@ -23,11 +23,20 @@ Cross-platform mobile application
 ## Tech Stack
 
 **Selected Stack**
-- **Frontend:** React Native  
+- **Frontend:** React Native (via Expo)
+    - Expo SDK: 54.x
+    - React Native: 0.81.5
+    - React: 19.1.0
 - **Backend:** FastAPI 
 - **Database:** Supabase  
 - **Image Storage:** Cloud object storage (for receipt images)  
 - **Text Extraction:** OCR for receipt parsing  
+
+**Prerequisites**
+- Node.js (>= 20.19.4, recommended 20.20.0)
+- npm (comes bundled with Node.js)
+- Python (>= 3.13)
+- Git
 
 **Why This Stack**
 React Native allows us to build a single mobile application that works across iOS and Android, which is ideal for a household-based app where different users may have different devices. A REST-based backend with a relational database provides a clear and scalable way to manage shared household data, user roles, and inventory state. OCR is a natural fit for extracting structured purchase information from receipts with minimal user effort.

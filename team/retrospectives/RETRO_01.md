@@ -1,4 +1,4 @@
-# Date of Retrospective: 01/22/26
+# Date of Retrospective: 01/23/26
 
 * Led by: Nathan Ngo
 * Present: Evania Cheng, Hung Khuu, Jasmine Tan, Nathan Ngo, Siddhant Subramanian, Timothy Wu, William Chung

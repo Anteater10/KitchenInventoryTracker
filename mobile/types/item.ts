@@ -2,6 +2,8 @@
 export type Item = {
   id: string;
   name: string;
-  date: string;      // ISO format
+  purchase_date: string; // ISO format
+  expiration_date: string; // ISO format
   quantity: number;
 };
+

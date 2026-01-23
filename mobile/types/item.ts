@@ -4,6 +4,7 @@ export type Item = {
   name: string;
   purchase_date: string; // ISO format
   expiration_date: string; // ISO format
+  days_left: number;
   quantity: number;
 };
 

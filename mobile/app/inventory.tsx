@@ -1,0 +1,102 @@
+import React from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import InventoryItem from '@/components/inventoryitem';
+import { Item } from '@/types/item';
+
+// to test the empty state, change this to an empty array: const MOCK_DATA: Item[] = [];
+const MOCK_DATA: Item[] = [
+  { 
+    id: '1', 
+    household_id: 'h1', 
+    name: 'Whole Milk', 
+    purchase_date: '2026-01-20', 
+    expiration_date: '2026-01-27', 
+    days_left: 4, 
+    quantity: 1 
+  },
+  { 
+    id: '2', 
+    household_id: 'h1', 
+    name: 'Fresh Spinach', 
+    purchase_date: '2026-01-21', 
+    expiration_date: '2026-01-24', 
+    days_left: 1, 
+    quantity: 1 
+  },
+];
+
+export default function InventoryScreen() {
+  
+  // component to show when the list is empty
+  const renderEmptyState = () => (
+    <View style={styles.emptyContainer}>
+      <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
+      <ThemedText style={styles.emptySubtitle}>
+        Add some items to start tracking!
+      </ThemedText>
+    </View>
+  );
+
+  return (
+    <ThemedView style={styles.container}>
+      <View style={styles.header}>
+        <ThemedText type="title">Kitchen Inventory</ThemedText>
+        {MOCK_DATA.length > 0 && (
+          <ThemedText style={styles.subtitle}>
+            {MOCK_DATA.length} items currently tracked
+          </ThemedText>
+        )}
+      </View>
+
+      <FlatList
+        data={MOCK_DATA}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => <InventoryItem item={item} />}
+        ListEmptyComponent={renderEmptyState}
+        contentContainerStyle={styles.list}
+      />
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    paddingTop: 60,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(150, 150, 150, 0.3)',
+  },
+  subtitle: {
+    opacity: 0.6,
+    marginTop: 4,
+  },
+  list: {
+    flexGrow: 1,
+    paddingBottom: 40,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+    paddingTop: 100,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    textAlign: 'center',
+    opacity: 0.6,
+    lineHeight: 20,
+  },
+});

@@ -1,17 +1,30 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
+import { Platform } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme'; // Matches your constants/theme.ts
+import { Colors } from '@/constants/theme'; 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  const colorScheme = useColorScheme() ?? 'light';
+  const theme = Colors[colorScheme];
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+        tabBarActiveTintColor: theme.tint,
+        tabBarInactiveTintColor: colorScheme === 'dark' ? '#888' : '#999',
         headerShown: false,
+        // sets the tab bar background to match the app theme
+        tabBarStyle: {
+          backgroundColor: theme.background,
+          borderTopColor: colorScheme === 'dark' ? '#333' : '#eee',
+          // matches the default Expo template behavior for iOS
+          ...Platform.select({
+            ios: { position: 'absolute' },
+            default: {},
+          }),
+        },
       }}>
       <Tabs.Screen
         name="index"

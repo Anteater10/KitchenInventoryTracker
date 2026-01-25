@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from dotenv import load_dotenv
 import os
 import requests
+import uvicorn
 
 load_dotenv()
 
@@ -25,3 +26,6 @@ def db_health():
         "status": r.status_code,
         "rows": len(r.json()) if r.status_code == 200 else None
     }
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

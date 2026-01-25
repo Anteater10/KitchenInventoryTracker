@@ -4,6 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import InventoryItem from '@/components/inventoryitem';
 import { Item } from '@/types/item';
+import AddItemForm from '@/components/AddItemForm';
 
 // to test the empty state, change this to an empty array: const MOCK_DATA: Item[] = [];
 const MOCK_DATA: Item[] = [
@@ -48,6 +49,7 @@ export default function InventoryScreen() {
             {MOCK_DATA.length} items currently tracked
           </ThemedText>
         )}
+        <AddItemForm />
       </View>
 
       <FlatList

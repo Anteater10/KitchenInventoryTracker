@@ -9,3 +9,27 @@ export type Item = {
   quantity: number;
 };
 
+export type ActivePicker = "purchase" | "expiration" | null;
+
+export const UNIT_OPTIONS = [
+  "each",
+  "oz",
+  "lb",
+  "g",
+  "kg",
+  "mL",
+  "L",
+  "tsp",
+  "tbsp",
+  "cup",
+  "pint",
+  "quart",
+  "gallon",
+  "package",
+  "bag",
+  "box",
+  "can",
+  "bottle",
+] as const;
+
+export type Unit = (typeof UNIT_OPTIONS)[number];

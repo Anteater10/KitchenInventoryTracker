@@ -55,7 +55,12 @@ export default function InventoryScreen() {
       <FlatList
         data={MOCK_DATA}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <InventoryItem item={item} />}
+        renderItem={({ item }) => (
+          <InventoryItem
+            item={item}
+            onDeletePress={() => console.log("delete pressed:", item.id)}
+          />
+        )}
         ListEmptyComponent={renderEmptyState}
         contentContainerStyle={styles.list}
       />

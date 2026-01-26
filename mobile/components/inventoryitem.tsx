@@ -3,12 +3,14 @@ import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 import { IconSymbol } from './ui/icon-symbol';
 import { Item } from '../types/item';
+import { Pressable } from 'react-native';
 
 interface InventoryItemProps {
   item: Item;
+  onDeletePress?: () => void;
 }
 
-export default function InventoryItem({ item }: InventoryItemProps) {
+export default function InventoryItem({ item, onDeletePress }: InventoryItemProps) {
   return (
     <ThemedView style={styles.container}>
       <View style={styles.leftSection}>
@@ -22,10 +24,22 @@ export default function InventoryItem({ item }: InventoryItemProps) {
         </View>
       </View>
       
-      <View style={styles.dateContainer}>
-        <ThemedText style={styles.dateText}>
-          Exp: {new Date(item.expiration_date).toLocaleDateString()}
-        </ThemedText>
+      <View style={styles.rightSection}>
+        <View style={styles.dateContainer}>
+          <ThemedText style={styles.dateText}>
+            Exp: {new Date(item.expiration_date).toLocaleDateString()}
+          </ThemedText>
+        </View>
+
+        <View style={styles.trashButton}>
+        <Pressable onPress={onDeletePress}>
+        <IconSymbol
+          name="trash"
+          size={18}
+          color="#444"
+        />
+      </Pressable>
+        </View>
       </View>
     </ThemedView>
   );
@@ -63,4 +77,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  rightSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  trashButton: {
+    padding: 6,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.03)',
+  },
+  
 });

@@ -101,6 +101,11 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
     });
   };
 
+  const cancelHandler = () => {
+    //submits original item 
+    onSubmit(item);
+  }
+
   return (
     <KeyboardAvoidingView style = {{flex: 1}} behavior = "padding">
     <View style={styles.card}>
@@ -182,7 +187,14 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
       >
         <Text style={styles.btnText}>Save Changes</Text>
       </Pressable>
-      
+
+       <Pressable
+        onPress={cancelHandler}
+        style={[styles.btn]}
+      >
+        <Text style={styles.btnText}>Cancel Changes</Text>
+      </Pressable>
+
     </View>
     </KeyboardAvoidingView>
   );

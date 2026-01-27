@@ -14,7 +14,6 @@ const MOCK_DATA: Item[] = [
     name: 'Whole Milk', 
     purchase_date: '2026-01-20', 
     expiration_date: '2026-01-27', 
-    days_left: 4, 
     quantity: 1 
   },
   { 
@@ -23,7 +22,6 @@ const MOCK_DATA: Item[] = [
     name: 'Fresh Spinach', 
     purchase_date: '2026-01-21', 
     expiration_date: '2026-01-24', 
-    days_left: 1, 
     quantity: 1 
   },
 ];

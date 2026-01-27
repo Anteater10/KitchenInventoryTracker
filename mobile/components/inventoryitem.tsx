@@ -3,6 +3,7 @@ import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 import { IconSymbol } from './ui/icon-symbol';
 import { Item } from '../types/item';
+import { calculateDaysToExpiration } from '../utils/expiration';
 
 interface InventoryItemProps {
   item: Item;
@@ -17,7 +18,7 @@ export default function InventoryItem({ item }: InventoryItemProps) {
         <View style={styles.textDetails}>
           <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
           <ThemedText style={styles.subtext}>
-            Qty: {item.quantity} • {item.days_left}d left
+            Qty: {item.quantity} • {calculateDaysToExpiration(item.expiration_date)}d left
           </ThemedText>
         </View>
       </View>

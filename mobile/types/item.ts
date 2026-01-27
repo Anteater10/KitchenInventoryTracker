@@ -32,3 +32,5 @@ export const UNIT_OPTIONS = [
 ] as const;
 
 export type Unit = (typeof UNIT_OPTIONS)[number];
+
+export type ExpirationStatus = 'EXPIRED' | 'IMMEDIATE' | 'SOON' | 'GOOD_TO_GO';

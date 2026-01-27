@@ -1,10 +1,11 @@
-import React from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import React, {useState} from 'react';
+import { FlatList, Pressable, StyleSheet, View, Modal } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import InventoryItem from '@/components/inventoryitem';
 import { Item } from '@/types/item';
 import AddItemForm from '@/components/AddItemForm';
+import EditItemForm from '@/components/EditItemForm';
 
 // to test the empty state, change this to an empty array: const MOCK_DATA: Item[] = [];
 const MOCK_DATA: Item[] = [
@@ -14,7 +15,6 @@ const MOCK_DATA: Item[] = [
     name: 'Whole Milk', 
     purchase_date: '2026-01-20', 
     expiration_date: '2026-01-27', 
-    days_left: 4, 
     quantity: 1 
   },
   { 
@@ -23,12 +23,15 @@ const MOCK_DATA: Item[] = [
     name: 'Fresh Spinach', 
     purchase_date: '2026-01-21', 
     expiration_date: '2026-01-24', 
-    days_left: 1, 
     quantity: 1 
   },
 ];
 
 export default function InventoryScreen() {
+
+  //inventory states
+  const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
+  const [editingItem, setEditingItem] = useState<Item | null>(null);
   
   // component to show when the list is empty
   const renderEmptyState = () => (
@@ -39,6 +42,22 @@ export default function InventoryScreen() {
       </ThemedText>
     </View>
   );
+
+  //show edit page when item is pressed
+  const handleItemPress = (item: Item) => {
+    setEditingItem(item);
+  };
+
+  //update item after editing
+  const handleItemUpdate = (updatedItem: Item) => {
+    setInventoryItems((prevItems) =>
+      prevItems.map((item) =>
+        //check if item ids match, replace full
+        item.id === updatedItem.id ? updatedItem : item
+      )
+    );
+    setEditingItem(null);
+  };
 
   return (
     <ThemedView style={styles.container}>
@@ -64,6 +83,16 @@ export default function InventoryScreen() {
         ListEmptyComponent={renderEmptyState}
         contentContainerStyle={styles.list}
       />
+    <Modal visible={editingItem != null} animationType="slide">
+  {editingItem && (
+    <View style={styles.modalPage}>
+      <EditItemForm
+        item={editingItem}
+        onSubmit={handleItemUpdate}
+      />
+    </View>
+  )}
+</Modal>
     </ThemedView>
   );
 }
@@ -106,4 +135,18 @@ const styles = StyleSheet.create({
     opacity: 0.6,
     lineHeight: 20,
   },
+  //for date picker
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  //for edit page
+  modalPage: {
+  flex: 1,
+  backgroundColor: 'white', 
+  paddingTop: 60,           
+  paddingHorizontal: 20,
+},
 });

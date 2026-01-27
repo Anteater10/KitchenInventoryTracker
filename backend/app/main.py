@@ -1,10 +1,13 @@
 from fastapi import FastAPI
 from dotenv import load_dotenv
+from pathlib import Path
 import os
 import requests
 import uvicorn
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parents[1]
+ENV_PATH = BASE_DIR / ".env"
+load_dotenv(ENV_PATH)
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
@@ -53,6 +56,47 @@ def get_household_inventory(household_id: str):
         "ok": True,
         "household_id": household_id,
         "items": r.json()
+    }
+
+@app.delete("/items/{item_id}")
+def delete_item(item_id: str):
+    check = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+        },
+        timeout=5
+    )
+    if check.status_code != 200:
+        return {
+            "ok": False,
+            "message": "Failed to check if item exists",
+            "supabase_status": check.status_code,
+            "supabase_error": check.text,
+        }
+    if len(check.json()) == 0:
+        return {"ok": False, "message": f"Item with id {item_id} was not found"}
+    r = requests.delete(
+        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
+        timeout=5
+    )
+    if r.status_code not in (200, 204):
+        return {
+            "ok": False,
+            "message": "Failed to delete item",
+            "supabase_status": r.status_code,
+            "supabase_error": r.text,
+        }
+    return {
+        "ok": True,
+        "message": f"Item with id {item_id} has been deleted.",
+        "deleted_id": item_id,
     }
 
 if __name__ == "__main__":

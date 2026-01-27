@@ -95,9 +95,6 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
       quantity,
       purchase_date: purchaseDate.toISOString(),
       expiration_date: expirationDate.toISOString(),
-      days_left: Math.ceil(
-        (expirationDate.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
-      ),
     });
   };
 

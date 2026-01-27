@@ -92,7 +92,7 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
      const payload: ItemPayload = {
     id: item.id,
     household_id: item.household_id,
-    display_name, // maps your internal state to API
+    display_name, //matches database
     quantity,
     purchase_date: purchaseDate.toISOString().split("T")[0], // YYYY-MM-DD
     expiration_date: expirationDate.toISOString().split("T")[0],

@@ -106,6 +106,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(150, 150, 150, 0.3)',
+    alignItems: 'center',
   },
   subtitle: {
     opacity: 0.6,

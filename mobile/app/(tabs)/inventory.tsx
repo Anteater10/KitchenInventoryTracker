@@ -63,16 +63,16 @@ export default function InventoryScreen() {
     <ThemedView style={styles.container}>
       <View style={styles.header}>
         <ThemedText type="title">Kitchen Inventory</ThemedText>
-        {MOCK_DATA.length > 0 && (
+        {inventoryItems.length > 0 && (
           <ThemedText style={styles.subtitle}>
-            {MOCK_DATA.length} items currently tracked
+            {inventoryItems.length} items currently tracked
           </ThemedText>
         )}
         <AddItemForm />
       </View>
 
       <FlatList
-        data={MOCK_DATA}
+        data={inventoryItems}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <InventoryItem
@@ -107,6 +107,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(150, 150, 150, 0.3)',
+    alignItems: 'center',
   },
   subtitle: {
     opacity: 0.6,

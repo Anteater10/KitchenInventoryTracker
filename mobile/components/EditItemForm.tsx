@@ -17,16 +17,17 @@ import {
   UNIT_OPTIONS,
   type ActivePicker,
   type Item,
+  type ItemPayload,
   type Unit,
 } from "@/types/item";
 
 type EditItemFormProps = {
   item: Item;
-  onSubmit: (updated: Item) => void;
+  onSubmit: (updated: ItemPayload) => void;
 };
 
 export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
-  const [name, setName] = useState(item.name);
+  const [display_name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity);
   const [purchaseDate, setPurchaseDate] = useState<Date>(
     item.purchase_date ? new Date(item.purchase_date) : new Date()
@@ -40,13 +41,13 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
   const [showExpirationPicker, setShowExpirationPicker] = useState(false);
 
   const hasChanged =
-    name !== item.name ||
+    display_name !== item.name ||
     quantity !== item.quantity ||
     (purchaseDate.toISOString().split("T")[0] || null) !== item.purchase_date ||
     expirationDate.toISOString().split("T")[0] !== item.expiration_date;
 
   const canSave =
-    name.trim().length > 0 &&
+    display_name.trim().length > 0 &&
     Number.isInteger(quantity) &&
     quantity > 0 &&
     (purchaseDate != null && expirationDate >= purchaseDate) &&
@@ -88,19 +89,30 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
   const submitHandler = () => {
     if (!canSave) return;
 
-    onSubmit({
-      id: item.id,
-      household_id: item.household_id,
-      name,
-      quantity,
-      purchase_date: purchaseDate.toISOString(),
-      expiration_date: expirationDate.toISOString(),
-    });
+     const payload: ItemPayload = {
+    id: item.id,
+    household_id: item.household_id,
+    display_name, // maps your internal state to API
+    quantity,
+    purchase_date: purchaseDate.toISOString().split("T")[0], // YYYY-MM-DD
+    expiration_date: expirationDate.toISOString().split("T")[0],
+  };
+
+    onSubmit(payload);
   };
 
   const cancelHandler = () => {
     //submits original item 
-    onSubmit(item);
+    const payload: ItemPayload = {
+    id: item.id,
+    household_id: item.household_id,
+    display_name: item.name,  
+    quantity: item.quantity,
+    purchase_date: item.purchase_date,
+    expiration_date: item.expiration_date,
+  };
+
+  onSubmit(payload);
   }
 
   return (
@@ -110,7 +122,7 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
 
       <Text style={styles.label}>Name *</Text>
       <TextInput
-        value={name}
+        value={display_name}
         placeholder={item.name}
         onChangeText={setName}
         style={styles.input}

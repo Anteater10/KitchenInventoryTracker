@@ -8,6 +8,15 @@ export type Item = {
   quantity: number;
 };
 
+export type ItemPayload = {
+  id: string;
+  household_id: string;
+  display_name: string;
+  purchase_date: string;
+  expiration_date: string;
+  quantity: number;
+};
+
 export type ActivePicker = "purchase" | "expiration" | null;
 
 export const UNIT_OPTIONS = [

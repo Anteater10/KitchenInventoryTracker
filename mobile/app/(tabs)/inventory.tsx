@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, View, Modal } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import InventoryItem from '@/components/inventoryitem';
-import { Item } from '@/types/item';
+import { Item, ItemPayload } from '@/types/item';
 import AddItemForm from '@/components/AddItemForm';
 import EditItemForm from '@/components/EditItemForm';
 
@@ -49,7 +49,16 @@ export default function InventoryScreen() {
   };
 
   //update item after editing
-  const handleItemUpdate = (updatedItem: Item) => {
+  const handleItemUpdate = (updatedItemPayload: ItemPayload) => {
+    //convert payload back to Item type
+    const updatedItem: Item = {
+    id: updatedItemPayload.id,
+    household_id: updatedItemPayload.household_id,
+    name: updatedItemPayload.display_name,
+    quantity: updatedItemPayload.quantity,
+    purchase_date: updatedItemPayload.purchase_date,
+    expiration_date: updatedItemPayload.expiration_date,
+  };
     setInventoryItems((prevItems) =>
       prevItems.map((item) =>
         //check if item ids match, replace full

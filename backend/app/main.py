@@ -98,6 +98,32 @@ def delete_item(item_id: str):
         "message": f"Item with id {item_id} has been deleted.",
         "deleted_id": item_id,
     }
+@app.put("/items/{item_id}")
+def update_item(item_id: str, item: dict):
+    r = requests.patch(
+        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        }, 
+        json = item,
+        timeout=5,
+    )
+    if r.status_code != 200:
+        return {
+            "ok": False,
+            "message": "Failed to update item",
+            "supabase_status": r.status_code,
+            "supabase_error": r.text,
+        }
+    else:
+        return {
+            "ok": True,
+            "message": f"Item with id {item_id} has been updated.",
+            "item": r.json()[0],
+        }
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

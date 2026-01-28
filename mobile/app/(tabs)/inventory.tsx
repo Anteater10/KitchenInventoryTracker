@@ -91,7 +91,7 @@ export default function InventoryScreen() {
     <ThemedView style={styles.container}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <ThemedText type="title">Kitchen</ThemedText>
+          <ThemedText type="title">Kitchen Inventory</ThemedText>
           <Pressable
             onPress={() => setIsMenuVisible(true)}
             style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }]}
@@ -200,14 +200,19 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(150, 150, 150, 0.2)', 
+    alignItems: 'center',
   },
   titleRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "center",
     alignItems: "center",
+    width: '100%',
+    position: 'relative',
   },
   iconButton: {
-    padding: 10,
+    position: 'absolute',
+    right: 0,
+    padding: 8,
     backgroundColor: 'rgba(150, 150, 150, 0.15)',
     borderRadius: 12,
   },

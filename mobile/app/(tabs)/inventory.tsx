@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, View, Modal } from "react-native";
+import { FlatList, Pressable, StyleSheet, View, Modal, TouchableWithoutFeedback } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import InventoryItem from "@/components/inventoryitem";
@@ -31,11 +32,13 @@ const MOCK_DATA: Item[] = [
 export default function InventoryScreen() {
 
   // inventory states
-  const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"
+  const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee";
   const [householdId, setHouseholdId] = useState<string>(TEST_HOUSEHOLD_ID); // add logic for fetching household ID
   const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
+  // menu visibility state
+  const [isMenuVisible, setIsMenuVisible] = useState(false);
   // sort mode state
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
 
@@ -45,13 +48,10 @@ export default function InventoryScreen() {
     [inventoryItems, sortKey]
   );
 
-  // component to show when the list is empty
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
       <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
-      <ThemedText style={styles.emptySubtitle}>
-        Add some items to start tracking!
-      </ThemedText>
+      <ThemedText style={styles.emptySubtitle}>Add some items to start tracking!</ThemedText>
     </View>
   );
 
@@ -60,17 +60,17 @@ export default function InventoryScreen() {
     setEditingItem(item);
   };
 
-  //update item after editing
+  // update item after editing
   const handleItemUpdate = (updatedItemPayload: ItemPayload) => {
-    //convert payload back to Item type
+    // convert payload back to Item type
     const updatedItem: Item = {
-    id: updatedItemPayload.id,
-    household_id: updatedItemPayload.household_id,
-    name: updatedItemPayload.display_name,
-    quantity: updatedItemPayload.quantity,
-    purchase_date: updatedItemPayload.purchase_date,
-    expiration_date: updatedItemPayload.expiration_date,
-  };
+      id: updatedItemPayload.id,
+      household_id: updatedItemPayload.household_id,
+      name: updatedItemPayload.display_name,
+      quantity: updatedItemPayload.quantity,
+      purchase_date: updatedItemPayload.purchase_date,
+      expiration_date: updatedItemPayload.expiration_date,
+    };
     setInventoryItems((prevItems) =>
       prevItems.map((item) => (item.id === updatedItem.id ? updatedItem : item))
     );
@@ -80,50 +80,21 @@ export default function InventoryScreen() {
   return (
     <ThemedView style={styles.container}>
       <View style={styles.header}>
-        <ThemedText type="title">Kitchen Inventory</ThemedText>
+        <View style={styles.titleRow}>
+          <ThemedText type="title">Kitchen</ThemedText>
+          <Pressable
+            onPress={() => setIsMenuVisible(true)}
+            style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }]}
+          >
+            <Ionicons name="options-outline" size={24} color="black" />
+          </Pressable>
+        </View>
 
         {inventoryItems.length > 0 && (
           <ThemedText style={styles.subtitle}>
-            {inventoryItems.length} items currently tracked
+            {inventoryItems.length} items tracked
           </ThemedText>
         )}
-
-        {/* Sort toggle */}
-        <View style={styles.sortRow}>
-          <Pressable
-            onPress={() => setSortKey("expiration")}
-            style={[
-              styles.sortPill,
-              sortKey === "expiration" && styles.sortPillActive,
-            ]}
-          >
-            <ThemedText
-              style={[
-                styles.sortPillText,
-                sortKey === "expiration" && styles.sortPillTextActive,
-              ]}
-            >
-              Expiration
-            </ThemedText>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setSortKey("alphabet")}
-            style={[
-              styles.sortPill,
-              sortKey === "alphabet" && styles.sortPillActive,
-            ]}
-          >
-            <ThemedText
-              style={[
-                styles.sortPillText,
-                sortKey === "alphabet" && styles.sortPillTextActive,
-              ]}
-            >
-              A–Z
-            </ThemedText>
-          </Pressable>
-        </View>
 
         <AddItemForm householdId={householdId} />
       </View>
@@ -140,6 +111,50 @@ export default function InventoryScreen() {
         contentContainerStyle={styles.list}
       />
 
+      {/* sort and filter bottom sheet */}
+      <Modal
+        visible={isMenuVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsMenuVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsMenuVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.bottomSheet}>
+                <View style={styles.sheetHandle} />
+                <ThemedText style={styles.sheetTitle}>Sort By</ThemedText>
+
+                <Pressable
+                  style={styles.menuOption}
+                  onPress={() => { setSortKey("expiration"); setIsMenuVisible(false); }}
+                >
+                  <ThemedText style={[styles.menuText, sortKey === "expiration" && styles.activeMenuText]}>
+                    Expiration Date
+                  </ThemedText>
+                  {sortKey === "expiration" && <Ionicons name="checkmark" size={20} color="#007AFF" />}
+                </Pressable>
+
+                <Pressable
+                  style={styles.menuOption}
+                  onPress={() => { setSortKey("alphabet"); setIsMenuVisible(false); }}
+                >
+                  <ThemedText style={[styles.menuText, sortKey === "alphabet" && styles.activeMenuText]}>
+                    Alphabetical (A-Z)
+                  </ThemedText>
+                  {sortKey === "alphabet" && <Ionicons name="checkmark" size={20} color="#007AFF" />}
+                </Pressable>
+
+                <Pressable style={styles.cancelButton} onPress={() => setIsMenuVisible(false)}>
+                  <ThemedText style={styles.cancelText}>Cancel</ThemedText>
+                </Pressable>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* edit modal */}
       <Modal visible={editingItem != null} animationType="slide">
         {editingItem && (
           <View style={styles.modalPage}>
@@ -152,76 +167,104 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   header: {
     paddingTop: 60,
     paddingHorizontal: 20,
     paddingBottom: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(150, 150, 150, 0.3)",
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(150, 150, 150, 0.2)', 
+  },
+  titleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
   },
+  iconButton: {
+    padding: 10,
+    backgroundColor: 'rgba(150, 150, 150, 0.15)',
+    borderRadius: 12,
+  },
   subtitle: {
+    fontSize: 14,
     opacity: 0.6,
-    marginTop: 4,
+    marginTop: 2,
   },
-
-  sortRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 12,
-  },
-  sortPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(150,150,150,0.3)",
-  },
-  sortPillActive: {
-    backgroundColor: "#111827",
-    borderColor: "#111827",
-  },
-  sortPillText: {
-    fontSize: 12,
-    fontWeight: "600",
-    opacity: 0.8,
-  },
-  sortPillTextActive: {
-    color: "white",
-    opacity: 1,
-  },
-
   list: {
-    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 12,
     paddingBottom: 40,
   },
   emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
+    marginTop: 100,
     alignItems: "center",
-    paddingHorizontal: 40,
-    paddingTop: 100,
   },
   emptyTitle: {
     fontSize: 20,
     fontWeight: "bold",
-    textAlign: "center",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    textAlign: "center",
     opacity: 0.6,
-    lineHeight: 20,
+    textAlign: "center",
   },
-
-  modalPage: {
+  modalOverlay: {
     flex: 1,
-    backgroundColor: "white",
-    paddingTop: 60,
-    paddingHorizontal: 20,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  bottomSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 40,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    backgroundColor: "rgba(150, 150, 150, 0.3)",
+    borderRadius: 2,
+    alignSelf: "center",
+    marginBottom: 20,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    textAlign: "center",
+    marginBottom: 16,
+  },
+  menuOption: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(150, 150, 150, 0.1)',
+  },
+  menuText: {
+    fontSize: 16,
+  },
+  activeMenuText: { 
+    color: "#007AFF",
+    fontWeight: "600" 
+  },
+  cancelButton: {
+    marginTop: 24,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: 'rgba(150, 150, 150, 0.1)',
+  },
+  cancelText: { 
+    color: "#FF3B30",
+    fontWeight: "600", 
+    fontSize: 16 
+  },
+  modalPage: { 
+    flex: 1, 
+    paddingTop: 60, 
+    paddingHorizontal: 20 
   },
 });

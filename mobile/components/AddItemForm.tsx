@@ -20,7 +20,13 @@ import {
   type Unit,
 } from "@/types/item";
 
-export default function AddItemForm({ householdId }: { householdId: string }) {
+export default function AddItemForm({
+  householdId,
+  onItemAdded,
+}: {
+  householdId: string;
+  onItemAdded?: (item: Item) => void;
+}) {
   const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
@@ -139,6 +145,17 @@ export default function AddItemForm({ householdId }: { householdId: string }) {
       console.log("Create failed:", res.status, data);
       return;
     }
+
+    const newItem: Item = {
+      id: data.item.id,
+      household_id: data.item.household_id,
+      name: data.item.display_name, // map display_name -> name
+      quantity: data.item.quantity,
+      purchase_date: data.item.purchase_date,
+      expiration_date: data.item.expiration_date,
+    };
+
+  onItemAdded?.(newItem);
 
     setOpen(false);
     resetForm();

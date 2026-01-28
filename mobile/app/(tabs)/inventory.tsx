@@ -77,6 +77,11 @@ export default function InventoryScreen() {
     setEditingItem(null);
   };
 
+  const handleNewItem = (item: Item) => {
+    setInventoryItems((prev) => [...prev, item]);
+  };
+
+
   return (
     <ThemedView style={styles.container}>
       <View style={styles.header}>
@@ -125,7 +130,7 @@ export default function InventoryScreen() {
           </Pressable>
         </View>
 
-        <AddItemForm householdId={householdId} />
+        <AddItemForm householdId={householdId} onItemAdded={handleNewItem} />
       </View>
 
       <FlatList

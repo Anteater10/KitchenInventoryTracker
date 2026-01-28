@@ -20,12 +20,12 @@ import {
   type Unit,
 } from "@/types/item";
 
-export default function AddItemForm() {
+export default function AddItemForm({ householdId }: { householdId: string }) {
   const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState<number>(1);
-  const [unit, setUnit] = useState<Unit>("each");
+  const [unit, setUnit] = useState<Unit>("ea");
   const [unitOpen, setUnitOpen] = useState(false);
   const [draftUnit, setDraftUnit] = useState<Unit>(unit);
 
@@ -113,10 +113,32 @@ export default function AddItemForm() {
     resetForm();
   };
 
-  const submitHandler = () => {
+  const submitHandler = async () => {
     if (!canSave) return;
 
-    // TODO: post to db
+    const API_BASE = Platform.OS === "android" ? "http://10.0.2.2:8000" : "http://127.0.0.1:8000";
+
+    const payload = {
+      household_id: householdId,
+      name: name.trim(),
+      quantity,
+      unit,
+      purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
+      expiration_date: expirationDate ? expirationDate.toISOString().slice(0, 10) : null,
+    }
+
+    const res = await fetch(`${API_BASE}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+
+    const data = await res.json();
+
+    if (!res.ok || data.ok === false) {
+      console.log("Create failed:", res.status, data);
+      return;
+    }
 
     setOpen(false);
     resetForm();

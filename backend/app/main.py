@@ -4,6 +4,9 @@ from pathlib import Path
 import os
 import requests
 import uvicorn
+from pydantic import BaseModel, Field
+from typing import Optional
+from datetime import date
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -56,6 +59,53 @@ def get_household_inventory(household_id: str):
         "ok": True,
         "household_id": household_id,
         "items": r.json()
+    }
+
+class NewItemBody(BaseModel): 
+    household_id: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1)
+    quantity: float = Field(..., gt=0)
+    unit: str = Field(..., min_length=1)
+    purchase_date: Optional[date] = None
+    expiration_date: Optional[date] = None
+
+@app.post("/items")
+def create_item(payload: NewItemBody):
+    purchase_date = payload.purchase_date or date.today()
+
+    insert_body = {
+        "household_id": payload.household_id,
+        "canonical_name": payload.name.strip().lower(),
+        "display_name": payload.name.strip(),
+        "quantity": payload.quantity,
+        "unit": payload.unit,
+        "purchase_date": purchase_date.isoformat(),
+        "expiration_date": payload.expiration_date.isoformat() if payload.expiration_date else None,
+        "status": "active",
+    }
+    r = requests.post(
+        f"{SUPABASE_URL}/rest/v1/inventory_items",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json=insert_body,
+        timeout=8,
+    )
+    if r.status_code not in (200, 201):
+        return {
+            "ok": False,
+            "message": "Failed to create item",
+            "supabase_status": r.status_code,
+            "supabase_error": r.text,
+        }
+
+    return {
+        "ok": True, 
+        "item": 
+        r.json()[0]
     }
 
 @app.delete("/items/{item_id}")

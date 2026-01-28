@@ -37,16 +37,26 @@ export default function InventoryScreen() {
   const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
+  const [activeFilters, setActiveFilters] = useState<string[]>([]);
+  const [tempFilters, setTempFilters] = useState<string[]>([]);
   // menu visibility state
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   // sort mode state
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
 
   // derived view
-  const visibleItems = useMemo(
-    () => sortItems(inventoryItems, sortKey),
-    [inventoryItems, sortKey]
-  );
+  const visibleItems = useMemo(() => {
+  let items = [...inventoryItems];
+  
+  // filter by category if any are selected
+  if (activeFilters.length > 0) {
+    items = items.filter(item => 
+      activeFilters.some(filter => item.name.toLowerCase().includes(filter.toLowerCase()))
+    );
+  }
+
+  return sortItems(items, sortKey);
+}, [inventoryItems, sortKey, activeFilters]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -123,30 +133,46 @@ export default function InventoryScreen() {
             <TouchableWithoutFeedback>
               <ThemedView style={styles.bottomSheet}>
                 <View style={styles.sheetHandle} />
-                <ThemedText style={styles.sheetTitle}>Sort By</ThemedText>
+                
+                <View style={styles.sheetHeader}>
+                  <ThemedText style={styles.sheetTitle}>Sort & Filter</ThemedText>
+                  <Pressable onPress={() => {setTempFilters([]); setActiveFilters([]);}}>
+                    <ThemedText style={styles.resetText}>Reset</ThemedText>
+                  </Pressable>
+                </View>
 
-                <Pressable
-                  style={styles.menuOption}
-                  onPress={() => { setSortKey("expiration"); setIsMenuVisible(false); }}
-                >
-                  <ThemedText style={[styles.menuText, sortKey === "expiration" && styles.activeMenuText]}>
-                    Expiration Date
-                  </ThemedText>
-                  {sortKey === "expiration" && <Ionicons name="checkmark" size={20} color="#007AFF" />}
-                </Pressable>
+                <ThemedText style={styles.sectionTitle}>Sort By</ThemedText>
+                <View style={styles.pillContainer}>
+                  {['expiration', 'alphabet'].map((key) => (
+                    <Pressable 
+                      key={key}
+                      onPress={() => setSortKey(key as SortKey)}
+                      style={[styles.pill, sortKey === key && styles.pillActive]}
+                    >
+                      <ThemedText style={[styles.pillText, sortKey === key && styles.pillTextActive]}>
+                        {key === 'expiration' ? 'Expiration' : 'A-Z'}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
 
-                <Pressable
-                  style={styles.menuOption}
-                  onPress={() => { setSortKey("alphabet"); setIsMenuVisible(false); }}
-                >
-                  <ThemedText style={[styles.menuText, sortKey === "alphabet" && styles.activeMenuText]}>
-                    Alphabetical (A-Z)
-                  </ThemedText>
-                  {sortKey === "alphabet" && <Ionicons name="checkmark" size={20} color="#007AFF" />}
-                </Pressable>
+                <ThemedText style={styles.sectionTitle}>Categories</ThemedText>
+                <View style={styles.pillContainer}>
+                  {['Fridge', 'Pantry', 'Dairy', 'Produce'].map((cat) => (
+                    <Pressable 
+                      key={cat}
+                      onPress={() => setTempFilters(prev => prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat])}
+                      style={[styles.pill, tempFilters.includes(cat) && styles.pillActive]}
+                    >
+                      <ThemedText style={[styles.pillText, tempFilters.includes(cat) && styles.pillTextActive]}>
+                        {cat}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
 
-                <Pressable style={styles.cancelButton} onPress={() => setIsMenuVisible(false)}>
-                  <ThemedText style={styles.cancelText}>Cancel</ThemedText>
+                <Pressable style={styles.applyButton} onPress={() => {setActiveFilters(tempFilters); setIsMenuVisible(false);}}>
+                  <ThemedText style={styles.applyButtonText}>Apply Filters</ThemedText>
                 </Pressable>
               </ThemedView>
             </TouchableWithoutFeedback>
@@ -266,5 +292,56 @@ const styles = StyleSheet.create({
     flex: 1, 
     paddingTop: 60, 
     paddingHorizontal: 20 
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    opacity: 0.5,
+    textTransform: 'uppercase',
+    marginTop: 20,
+    marginBottom: 12,
+  },
+  pillContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: 'rgba(150, 150, 150, 0.1)',
+  },
+  pillActive: {
+    backgroundColor: '#007AFF',
+  },
+  pillText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  pillTextActive: {
+    color: 'white',
+  },
+  applyButton: {
+    marginTop: 30,
+    backgroundColor: '#007AFF',
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  applyButtonText: {
+    color: 'white',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  resetText: {
+    color: "#FF3B30",
+    fontWeight: "600",
   },
 });

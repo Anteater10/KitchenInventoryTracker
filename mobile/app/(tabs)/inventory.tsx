@@ -46,17 +46,17 @@ export default function InventoryScreen() {
 
   // derived view
   const visibleItems = useMemo(() => {
-  let items = [...inventoryItems];
-  
-  // filter by category if any are selected
-  if (activeFilters.length > 0) {
-    items = items.filter(item => 
-      activeFilters.some(filter => item.name.toLowerCase().includes(filter.toLowerCase()))
-    );
-  }
+    let items = [...inventoryItems];
+    
+    // filter by category if any are selected
+    if (activeFilters.length > 0) {
+      items = items.filter(item => 
+        activeFilters.some(filter => item.name.toLowerCase().includes(filter.toLowerCase()))
+      );
+    }
 
-  return sortItems(items, sortKey);
-}, [inventoryItems, sortKey, activeFilters]);
+    return sortItems(items, sortKey);
+  }, [inventoryItems, sortKey, activeFilters]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -89,25 +89,31 @@ export default function InventoryScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <View style={styles.header}>
+      <ThemedView style={styles.header}>
         <View style={styles.titleRow}>
-          <ThemedText type="title">Kitchen Inventory</ThemedText>
+
+          <View style={styles.leftAction}>
+            <AddItemForm householdId={householdId} />
+          </View>
+
+          <View style={styles.centeredTextGroup}>
+            <ThemedText type="title">Kitchen</ThemedText>
+            {inventoryItems.length > 0 && (
+              <ThemedText style={styles.subtitle}>
+                {inventoryItems.length} items tracked
+              </ThemedText>
+            )}
+          </View>
+
           <Pressable
-            onPress={() => setIsMenuVisible(true)}
-            style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }]}
+            onPress={() => { setTempFilters(activeFilters); setIsMenuVisible(true); }}
+            style={({ pressed }) => [styles.iconButton, styles.rightAction, pressed && { opacity: 0.7 }]}
           >
-            <Ionicons name="options-outline" size={24} color="black" />
+            <Ionicons name="options-outline" size={24} color="#007AFF" />
+            {activeFilters.length > 0 && <View style={styles.filterDot} />}
           </Pressable>
         </View>
-
-        {inventoryItems.length > 0 && (
-          <ThemedText style={styles.subtitle}>
-            {inventoryItems.length} items tracked
-          </ThemedText>
-        )}
-
-        <AddItemForm householdId={householdId} />
-      </View>
+      </ThemedView>
 
       <FlatList
         data={visibleItems}
@@ -183,9 +189,9 @@ export default function InventoryScreen() {
       {/* edit modal */}
       <Modal visible={editingItem != null} animationType="slide">
         {editingItem && (
-          <View style={styles.modalPage}>
+          <ThemedView style={styles.modalPage}>
             <EditItemForm item={editingItem} onSubmit={handleItemUpdate} />
-          </View>
+          </ThemedView>
         )}
       </Modal>
     </ThemedView>
@@ -200,7 +206,6 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(150, 150, 150, 0.2)', 
-    alignItems: 'center',
   },
   titleRow: {
     flexDirection: "row",
@@ -208,13 +213,36 @@ const styles = StyleSheet.create({
     alignItems: "center",
     width: '100%',
     position: 'relative',
+    minHeight: 44,
   },
-  iconButton: {
+  centeredTextGroup: {
+    alignItems: 'center',
+  },
+  leftAction: {
+    position: 'absolute',
+    left: 0,
+    zIndex: 10,
+  },
+  rightAction: {
     position: 'absolute',
     right: 0,
+    zIndex: 10,
+  },
+  iconButton: {
     padding: 8,
     backgroundColor: 'rgba(150, 150, 150, 0.15)',
     borderRadius: 12,
+  },
+  filterDot: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    width: 10,
+    height: 10,
+    backgroundColor: '#007AFF',
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: 'white',
   },
   subtitle: {
     fontSize: 14,
@@ -260,49 +288,17 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginBottom: 20,
   },
-  sheetTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    textAlign: "center",
-    marginBottom: 16,
-  },
-  menuOption: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(150, 150, 150, 0.1)',
-  },
-  menuText: {
-    fontSize: 16,
-  },
-  activeMenuText: { 
-    color: "#007AFF",
-    fontWeight: "600" 
-  },
-  cancelButton: {
-    marginTop: 24,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: "center",
-    backgroundColor: 'rgba(150, 150, 150, 0.1)',
-  },
-  cancelText: { 
-    color: "#FF3B30",
-    fontWeight: "600", 
-    fontSize: 16 
-  },
-  modalPage: { 
-    flex: 1, 
-    paddingTop: 60, 
-    paddingHorizontal: 20 
-  },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    textAlign: "center",
+    marginBottom: 16,
   },
   sectionTitle: {
     fontSize: 12,
@@ -348,5 +344,10 @@ const styles = StyleSheet.create({
   resetText: {
     color: "#FF3B30",
     fontWeight: "600",
+  },
+  modalPage: { 
+    flex: 1, 
+    paddingTop: 60, 
+    paddingHorizontal: 20 
   },
 });

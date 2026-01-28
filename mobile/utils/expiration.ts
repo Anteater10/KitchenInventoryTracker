@@ -1,4 +1,5 @@
 // src/utils/expiration.ts
+import { ExpirationStatus } from '../types/item';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
@@ -26,4 +27,11 @@ export function calculateDaysToExpiration(expiration_date?: string): number | nu
     expirationMidnight.getTime() - todayMidnight.getTime();
 
   return Math.ceil(expirationDiff / MS_PER_DAY);
+}
+
+export function getExpirationStatus(daysLeft: number): ExpirationStatus {
+  if (daysLeft < 0) return 'EXPIRED';
+  if (daysLeft <= 3 && daysLeft >= 0) return 'IMMEDIATE';
+  if (daysLeft <= 7 && daysLeft > 3) return 'SOON';
+  return 'GOOD_TO_GO';
 }

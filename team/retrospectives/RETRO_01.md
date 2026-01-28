@@ -27,3 +27,6 @@
 
 * **Advice for Future Retro Leaders:**  
   Encourage everyone to participate and look for common themes across responses. Keeping the retro structured and time-efficient helps the team stay engaged. It also helps to guide the discussion toward actionable changes rather than only listing problems.
+
+## Retro Outcomes
+The experiment succeeded in reducing blockers. The number of blocked issues has reduced and everyone is now consistently able to work on issues without having to wait too long for other issues to be resolved first. We are able to get PRs consistently so we should continue the experiment.

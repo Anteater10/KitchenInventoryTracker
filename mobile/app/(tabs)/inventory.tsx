@@ -6,6 +6,7 @@ import InventoryItem from '@/components/inventoryitem';
 import { Item } from '@/types/item';
 import AddItemForm from '@/components/AddItemForm';
 import EditItemForm from '@/components/EditItemForm';
+import { sortByExpiration } from "@/utils/inventoryView";
 
 // to test the empty state, change this to an empty array: const MOCK_DATA: Item[] = [];
 const MOCK_DATA: Item[] = [
@@ -14,7 +15,7 @@ const MOCK_DATA: Item[] = [
     household_id: 'h1', 
     name: 'Whole Milk', 
     purchase_date: '2026-01-20', 
-    expiration_date: '2026-01-27', 
+    expiration_date: '2026-01-24', 
     quantity: 1 
   },
   { 
@@ -22,7 +23,7 @@ const MOCK_DATA: Item[] = [
     household_id: 'h1', 
     name: 'Fresh Spinach', 
     purchase_date: '2026-01-21', 
-    expiration_date: '2026-01-24', 
+    expiration_date: '2026-01-27', 
     quantity: 1 
   },
 ];
@@ -32,6 +33,7 @@ export default function InventoryScreen() {
   //inventory states
   const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const visibleItems = sortByExpiration(inventoryItems);
   
   // component to show when the list is empty
   const renderEmptyState = () => (
@@ -72,7 +74,7 @@ export default function InventoryScreen() {
       </View>
 
       <FlatList
-        data={inventoryItems}
+        data={visibleItems}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Pressable onPress={() => handleItemPress(item)}>

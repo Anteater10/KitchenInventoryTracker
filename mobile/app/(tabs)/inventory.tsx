@@ -31,7 +31,7 @@ const MOCK_DATA: Item[] = [
 export default function InventoryScreen() {
 
   // inventory states
-  const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"
+  const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee";
   const [householdId, setHouseholdId] = useState<string>(TEST_HOUSEHOLD_ID); // add logic for fetching household ID
   const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
   const [editingItem, setEditingItem] = useState<Item | null>(null);

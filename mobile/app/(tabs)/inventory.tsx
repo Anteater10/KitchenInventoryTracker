@@ -121,7 +121,7 @@ export default function InventoryScreen() {
         <TouchableWithoutFeedback onPress={() => setIsMenuVisible(false)}>
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
-              <View style={styles.bottomSheet}>
+              <ThemedView style={styles.bottomSheet}>
                 <View style={styles.sheetHandle} />
                 <ThemedText style={styles.sheetTitle}>Sort By</ThemedText>
 
@@ -148,7 +148,7 @@ export default function InventoryScreen() {
                 <Pressable style={styles.cancelButton} onPress={() => setIsMenuVisible(false)}>
                   <ThemedText style={styles.cancelText}>Cancel</ThemedText>
                 </Pressable>
-              </View>
+              </ThemedView>
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>

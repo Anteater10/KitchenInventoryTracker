@@ -1,9 +1,13 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from pathlib import Path
 import os
 import requests
 import uvicorn
+from pydantic import BaseModel, Field
+from typing import Optional
+from datetime import date
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -13,6 +17,14 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 
 app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8081"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.get("/")
 def read_root():
@@ -58,6 +70,53 @@ def get_household_inventory(household_id: str):
         "items": r.json()
     }
 
+class NewItemBody(BaseModel): 
+    household_id: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1)
+    quantity: float = Field(..., gt=0)
+    unit: str = Field(..., min_length=1)
+    purchase_date: Optional[date] = None
+    expiration_date: Optional[date] = None
+
+@app.post("/items")
+def create_item(payload: NewItemBody):
+    purchase_date = payload.purchase_date or date.today()
+
+    insert_body = {
+        "household_id": payload.household_id,
+        "canonical_name": payload.name.strip().lower(),
+        "display_name": payload.name.strip(),
+        "quantity": payload.quantity,
+        "unit": payload.unit,
+        "purchase_date": purchase_date.isoformat(),
+        "expiration_date": payload.expiration_date.isoformat() if payload.expiration_date else None,
+        "status": "active",
+    }
+    r = requests.post(
+        f"{SUPABASE_URL}/rest/v1/inventory_items",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json=insert_body,
+        timeout=8,
+    )
+    if r.status_code not in (200, 201):
+        return {
+            "ok": False,
+            "message": "Failed to create item",
+            "supabase_status": r.status_code,
+            "supabase_error": r.text,
+        }
+
+    return {
+        "ok": True, 
+        "item": 
+        r.json()[0]
+    }
+
 @app.delete("/items/{item_id}")
 def delete_item(item_id: str):
     check = requests.get(
@@ -98,6 +157,32 @@ def delete_item(item_id: str):
         "message": f"Item with id {item_id} has been deleted.",
         "deleted_id": item_id,
     }
+@app.put("/items/{item_id}")
+def update_item(item_id: str, item: dict):
+    r = requests.patch(
+        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        }, 
+        json = item,
+        timeout=5,
+    )
+    if r.status_code != 200:
+        return {
+            "ok": False,
+            "message": "Failed to update item",
+            "supabase_status": r.status_code,
+            "supabase_error": r.text,
+        }
+    else:
+        return {
+            "ok": True,
+            "message": f"Item with id {item_id} has been updated.",
+            "item": r.json()[0],
+        }
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

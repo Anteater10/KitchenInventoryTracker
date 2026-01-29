@@ -8,27 +8,31 @@ export type Item = {
   quantity: number;
 };
 
+export type ItemPayload = {
+  id: string;
+  household_id: string;
+  display_name: string;
+  purchase_date: string;
+  expiration_date: string;
+  quantity: number;
+};
+
 export type ActivePicker = "purchase" | "expiration" | null;
 
 export const UNIT_OPTIONS = [
-  "each",
-  "oz",
-  "lb",
+  "ea",
   "g",
   "kg",
-  "mL",
-  "L",
-  "tsp",
-  "tbsp",
+  "oz",
+  "lb",
+  "ml",
+  "l",
+  "fl_oz",
   "cup",
-  "pint",
-  "quart",
-  "gallon",
-  "package",
-  "bag",
-  "box",
-  "can",
-  "bottle",
+  "tbps",
+  "tsp",
 ] as const;
 
 export type Unit = (typeof UNIT_OPTIONS)[number];
+
+export type ExpirationStatus = 'EXPIRED' | 'IMMEDIATE' | 'SOON' | 'GOOD_TO_GO';

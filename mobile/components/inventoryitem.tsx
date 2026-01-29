@@ -15,8 +15,7 @@ interface InventoryItemProps {
 export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
   return (
     <ThemedView style={styles.container}>
-      <Pressable>
-        <View style={styles.leftSection}>
+      <Pressable style={styles.leftSection} onPress={onPress}>
           {/* placeholder icon from ui folder */}
           <IconSymbol name="bag.fill" size={24} color="#888" />
           <View style={styles.textDetails}>
@@ -25,7 +24,6 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
               Qty: {item.quantity} • {calculateDaysToExpiration(item.expiration_date)}d left
             </ThemedText>
           </View>
-        </View>
       </Pressable>
       
       <View style={styles.rightSection}>

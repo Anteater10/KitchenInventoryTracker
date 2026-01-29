@@ -77,30 +77,31 @@ export default function InventoryScreen() {
     setEditingItem(null);
   };
 
-  const handleDelete = (item: Item) => {
-    Alert.alert(
-      "Delete item?",
-      `Are you sure you want to delete "${item.name}"?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            setInventoryItems((prev) =>
-              prev.filter((it) => it.id !== item.id)
-            );
-            if (editingItem?.id === item.id) setEditingItem(null); // if currently editing it
-          },
-        },
-      ]
-    );
-  };
-  
   const handleNewItem = (item: Item) => {
     setInventoryItems((prev) => [...prev, item]);
   };
 
+  const handleDelete = (item: Item) => {
+    Alert.alert('Delete item?', `Are you sure you want to delete '${item.name}'?`, [
+        {
+          text: 'Cancel', 
+          onPress: () => console.log('Cancel Pressed'),
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          onPress: () => {
+            console.log('Delete Pressed'),
+            setInventoryItems((prev) =>
+              prev.filter((it) => it.id !== item.id)
+            );
+            if (editingItem?.id === item.id) setEditingItem(null);
+          },
+          style: "destructive",
+        },
+      ]
+    );
+  };
 
   return (
     <ThemedView style={styles.container}>
@@ -160,7 +161,7 @@ export default function InventoryScreen() {
           <InventoryItem
             item={item}
             onPress={() => handleItemPress(item)}
-            onDeletePress={() => console.log("delete pressed:", item.id)}
+            onDeletePress={() => handleDelete(item)}
           />
         )}
         ListEmptyComponent={renderEmptyState}

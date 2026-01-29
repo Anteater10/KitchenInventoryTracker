@@ -35,12 +35,12 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
 
         <View style={styles.trashButton}>
         <Pressable onPress={onDeletePress}>
-        <IconSymbol
-          name="trash"
-          size={18}
-          color="#444"
-        />
-      </Pressable>
+          <IconSymbol
+            name="trash"
+            size={18}
+            color="#444"
+          />
+        </Pressable>
         </View>
       </View>
     </ThemedView>

@@ -8,22 +8,25 @@ import { calculateDaysToExpiration } from '../utils/expiration';
 
 interface InventoryItemProps {
   item: Item;
+  onPress?: () => void;
   onDeletePress?: () => void;
 }
 
-export default function InventoryItem({ item, onDeletePress }: InventoryItemProps) {
+export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
   return (
     <ThemedView style={styles.container}>
-      <View style={styles.leftSection}>
-        {/* placeholder icon from ui folder */}
-        <IconSymbol name="bag.fill" size={24} color="#888" />
-        <View style={styles.textDetails}>
-          <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
-          <ThemedText style={styles.subtext}>
-            Qty: {item.quantity} • {calculateDaysToExpiration(item.expiration_date)}d left
-          </ThemedText>
+      <Pressable>
+        <View style={styles.leftSection}>
+          {/* placeholder icon from ui folder */}
+          <IconSymbol name="bag.fill" size={24} color="#888" />
+          <View style={styles.textDetails}>
+            <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
+            <ThemedText style={styles.subtext}>
+              Qty: {item.quantity} • {calculateDaysToExpiration(item.expiration_date)}d left
+            </ThemedText>
+          </View>
         </View>
-      </View>
+      </Pressable>
       
       <View style={styles.rightSection}>
         <View style={styles.dateContainer}>

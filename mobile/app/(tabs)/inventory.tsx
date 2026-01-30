@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, View, Modal, Alert} from "react-native";
+import { FlatList, Pressable, StyleSheet, View, Modal, TouchableWithoutFeedback, Alert } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import InventoryItem from "@/components/inventoryitem";
@@ -36,22 +37,31 @@ export default function InventoryScreen() {
   const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
+  const [activeFilters, setActiveFilters] = useState<string[]>([]);
+  const [tempFilters, setTempFilters] = useState<string[]>([]);
+  // menu visibility state
+  const [isMenuVisible, setIsMenuVisible] = useState(false);
   // sort mode state
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
 
   // derived view
-  const visibleItems = useMemo(
-    () => sortItems(inventoryItems, sortKey),
-    [inventoryItems, sortKey]
-  );
+  const visibleItems = useMemo(() => {
+    let items = [...inventoryItems];
+    
+    // filter by category if any are selected
+    if (activeFilters.length > 0) {
+      items = items.filter(item => 
+        activeFilters.some(filter => item.name.toLowerCase().includes(filter.toLowerCase()))
+      );
+    }
 
-  // component to show when the list is empty
+    return sortItems(items, sortKey);
+  }, [inventoryItems, sortKey, activeFilters]);
+
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
       <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
-      <ThemedText style={styles.emptySubtitle}>
-        Add some items to start tracking!
-      </ThemedText>
+      <ThemedText style={styles.emptySubtitle}>Add some items to start tracking!</ThemedText>
     </View>
   );
 
@@ -60,17 +70,17 @@ export default function InventoryScreen() {
     setEditingItem(item);
   };
 
-  //update item after editing
+  // update item after editing
   const handleItemUpdate = (updatedItemPayload: ItemPayload) => {
-    //convert payload back to Item type
+    // convert payload back to Item type
     const updatedItem: Item = {
-    id: updatedItemPayload.id,
-    household_id: updatedItemPayload.household_id,
-    name: updatedItemPayload.display_name,
-    quantity: updatedItemPayload.quantity,
-    purchase_date: updatedItemPayload.purchase_date,
-    expiration_date: updatedItemPayload.expiration_date,
-  };
+      id: updatedItemPayload.id,
+      household_id: updatedItemPayload.household_id,
+      name: updatedItemPayload.display_name,
+      quantity: updatedItemPayload.quantity,
+      purchase_date: updatedItemPayload.purchase_date,
+      expiration_date: updatedItemPayload.expiration_date,
+    };
     setInventoryItems((prevItems) =>
       prevItems.map((item) => (item.id === updatedItem.id ? updatedItem : item))
     );
@@ -105,54 +115,31 @@ export default function InventoryScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <View style={styles.header}>
-        <ThemedText type="title">Kitchen Inventory</ThemedText>
+      <ThemedView style={styles.header}>
+        <View style={styles.titleRow}>
 
-        {inventoryItems.length > 0 && (
-          <ThemedText style={styles.subtitle}>
-            {inventoryItems.length} items currently tracked
-          </ThemedText>
-        )}
+          <View style={styles.leftAction}>
+            <AddItemForm householdId={householdId} />
+          </View>
 
-        {/* Sort toggle */}
-        <View style={styles.sortRow}>
-          <Pressable
-            onPress={() => setSortKey("expiration")}
-            style={[
-              styles.sortPill,
-              sortKey === "expiration" && styles.sortPillActive,
-            ]}
-          >
-            <ThemedText
-              style={[
-                styles.sortPillText,
-                sortKey === "expiration" && styles.sortPillTextActive,
-              ]}
-            >
-              Expiration
-            </ThemedText>
-          </Pressable>
+          <View style={styles.centeredTextGroup}>
+            <ThemedText type="title">Kitchen</ThemedText>
+            {inventoryItems.length > 0 && (
+              <ThemedText style={styles.subtitle}>
+                {inventoryItems.length} items tracked
+              </ThemedText>
+            )}
+          </View>
 
           <Pressable
-            onPress={() => setSortKey("alphabet")}
-            style={[
-              styles.sortPill,
-              sortKey === "alphabet" && styles.sortPillActive,
-            ]}
+            onPress={() => { setTempFilters(activeFilters); setIsMenuVisible(true); }}
+            style={({ pressed }) => [styles.iconButton, styles.rightAction, pressed && { opacity: 0.7 }]}
           >
-            <ThemedText
-              style={[
-                styles.sortPillText,
-                sortKey === "alphabet" && styles.sortPillTextActive,
-              ]}
-            >
-              A–Z
-            </ThemedText>
+            <Ionicons name="options-outline" size={24} color="#007AFF" />
+            {activeFilters.length > 0 && <View style={styles.filterDot} />}
           </Pressable>
         </View>
-
-        <AddItemForm householdId={householdId} onItemAdded={handleNewItem} />
-      </View>
+      </ThemedView>
 
       <FlatList
         data={visibleItems}
@@ -168,11 +155,71 @@ export default function InventoryScreen() {
         contentContainerStyle={styles.list}
       />
 
+      {/* sort and filter bottom sheet */}
+      <Modal
+        visible={isMenuVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsMenuVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsMenuVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <ThemedView style={styles.bottomSheet}>
+                <View style={styles.sheetHandle} />
+                
+                <View style={styles.sheetHeader}>
+                  <ThemedText style={styles.sheetTitle}>Sort & Filter</ThemedText>
+                  <Pressable onPress={() => {setTempFilters([]); setActiveFilters([]);}}>
+                    <ThemedText style={styles.resetText}>Reset</ThemedText>
+                  </Pressable>
+                </View>
+
+                <ThemedText style={styles.sectionTitle}>Sort By</ThemedText>
+                <View style={styles.pillContainer}>
+                  {['expiration', 'alphabet'].map((key) => (
+                    <Pressable 
+                      key={key}
+                      onPress={() => setSortKey(key as SortKey)}
+                      style={[styles.pill, sortKey === key && styles.pillActive]}
+                    >
+                      <ThemedText style={[styles.pillText, sortKey === key && styles.pillTextActive]}>
+                        {key === 'expiration' ? 'Expiration' : 'A-Z'}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <ThemedText style={styles.sectionTitle}>Categories</ThemedText>
+                <View style={styles.pillContainer}>
+                  {['Fridge', 'Pantry', 'Dairy', 'Produce'].map((cat) => (
+                    <Pressable 
+                      key={cat}
+                      onPress={() => setTempFilters(prev => prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat])}
+                      style={[styles.pill, tempFilters.includes(cat) && styles.pillActive]}
+                    >
+                      <ThemedText style={[styles.pillText, tempFilters.includes(cat) && styles.pillTextActive]}>
+                        {cat}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Pressable style={styles.applyButton} onPress={() => {setActiveFilters(tempFilters); setIsMenuVisible(false);}}>
+                  <ThemedText style={styles.applyButtonText}>Apply Filters</ThemedText>
+                </Pressable>
+              </ThemedView>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* edit modal */}
       <Modal visible={editingItem != null} animationType="slide">
         {editingItem && (
-          <View style={styles.modalPage}>
+          <ThemedView style={styles.modalPage}>
             <EditItemForm item={editingItem} onSubmit={handleItemUpdate} />
-          </View>
+          </ThemedView>
         )}
       </Modal>
     </ThemedView>
@@ -180,76 +227,155 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   header: {
     paddingTop: 60,
     paddingHorizontal: 20,
     paddingBottom: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(150, 150, 150, 0.3)",
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(150, 150, 150, 0.2)', 
+  },
+  titleRow: {
+    flexDirection: "row",
+    justifyContent: "center",
     alignItems: "center",
+    width: '100%',
+    position: 'relative',
+    minHeight: 44,
+  },
+  centeredTextGroup: {
+    alignItems: 'center',
+  },
+  leftAction: {
+    position: 'absolute',
+    left: 0,
+    zIndex: 10,
+  },
+  rightAction: {
+    position: 'absolute',
+    right: 0,
+    zIndex: 10,
+  },
+  iconButton: {
+    padding: 8,
+    backgroundColor: 'rgba(150, 150, 150, 0.15)',
+    borderRadius: 12,
+  },
+  filterDot: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    width: 10,
+    height: 10,
+    backgroundColor: '#007AFF',
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: 'white',
   },
   subtitle: {
+    fontSize: 14,
     opacity: 0.6,
-    marginTop: 4,
+    marginTop: 2,
   },
-
-  sortRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 12,
-  },
-  sortPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(150,150,150,0.3)",
-  },
-  sortPillActive: {
-    backgroundColor: "#111827",
-    borderColor: "#111827",
-  },
-  sortPillText: {
-    fontSize: 12,
-    fontWeight: "600",
-    opacity: 0.8,
-  },
-  sortPillTextActive: {
-    color: "white",
-    opacity: 1,
-  },
-
   list: {
-    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 12,
     paddingBottom: 40,
   },
   emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
+    marginTop: 100,
     alignItems: "center",
-    paddingHorizontal: 40,
-    paddingTop: 100,
   },
   emptyTitle: {
     fontSize: 20,
     fontWeight: "bold",
-    textAlign: "center",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    textAlign: "center",
     opacity: 0.6,
-    lineHeight: 20,
+    textAlign: "center",
   },
-
-  modalPage: {
+  modalOverlay: {
     flex: 1,
-    backgroundColor: "white",
-    paddingTop: 60,
-    paddingHorizontal: 20,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  bottomSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 40,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    backgroundColor: "rgba(150, 150, 150, 0.3)",
+    borderRadius: 2,
+    alignSelf: "center",
+    marginBottom: 20,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    textAlign: "center",
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    opacity: 0.5,
+    textTransform: 'uppercase',
+    marginTop: 20,
+    marginBottom: 12,
+  },
+  pillContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: 'rgba(150, 150, 150, 0.1)',
+  },
+  pillActive: {
+    backgroundColor: '#007AFF',
+  },
+  pillText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  pillTextActive: {
+    color: 'white',
+  },
+  applyButton: {
+    marginTop: 30,
+    backgroundColor: '#007AFF',
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  applyButtonText: {
+    color: 'white',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  resetText: {
+    color: "#FF3B30",
+    fontWeight: "600",
+  },
+  modalPage: { 
+    flex: 1, 
+    paddingTop: 60, 
+    paddingHorizontal: 20 
   },
 });

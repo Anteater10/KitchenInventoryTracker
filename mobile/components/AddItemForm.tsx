@@ -252,10 +252,11 @@ export default function AddItemForm({
                       <Picker
                         selectedValue={draftUnit}
                         onValueChange={(val) => setDraftUnit(val as Unit)}
-                        style={{ height: 216 }}
+                        style={{ height: 216, backgroundColor: "white" }}
+                        itemStyle={{ color: "#111827" }}  
                       >
                         {UNIT_OPTIONS.map((u) => (
-                          <Picker.Item key={u} label={u} value={u} />
+                          <Picker.Item key={u} label={u} value={u} color="#111827" />
                         ))}
                       </Picker>
                     </View>
@@ -311,6 +312,7 @@ export default function AddItemForm({
                   value={draftPurchaseDate}
                   mode="date"
                   display="spinner"
+                  textColor="#111827"
                   onChange={(_, selected) => {
                     if (selected) setDraftPurchaseDate(selected);
                   }}
@@ -319,7 +321,7 @@ export default function AddItemForm({
                   style={{ alignSelf: "flex-end", padding: 8 }}
                   onPress={commitPicker}
                 >
-                  <Text style={{ fontWeight: "600" }}>Done</Text>
+                  <Text style={{ fontWeight: "600", color: "#111827" }}>Done</Text>
                 </Pressable>
               </View>
             )}
@@ -343,6 +345,7 @@ export default function AddItemForm({
                   value={draftExpirationDate}
                   mode="date"
                   display="spinner"
+                  textColor="#111827"
                   minimumDate={purchaseDate ?? undefined}
                   onChange={(_, selected) => {
                     if (selected) setDraftExpirationDate(selected);
@@ -352,7 +355,7 @@ export default function AddItemForm({
                   style={{ alignSelf: "flex-end", padding: 8 }}
                   onPress={commitPicker}
                 >
-                  <Text style={{ fontWeight: "600" }}>Done</Text>
+                  <Text style={{ fontWeight: "600", color: "#111827" }}>Done</Text>
                 </Pressable>
               </View>
             )}

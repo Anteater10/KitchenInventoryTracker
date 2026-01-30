@@ -3,30 +3,45 @@ import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 import { IconSymbol } from './ui/icon-symbol';
 import { Item } from '../types/item';
+import { Pressable } from 'react-native';
 import { calculateDaysToExpiration } from '../utils/expiration';
 
 interface InventoryItemProps {
   item: Item;
+  onPress?: () => void;
+  onDeletePress?: () => void;
 }
 
-export default function InventoryItem({ item }: InventoryItemProps) {
+export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
   return (
     <ThemedView style={styles.container}>
-      <View style={styles.leftSection}>
-        {/* placeholder icon from ui folder */}
-        <IconSymbol name="bag.fill" size={24} color="#888" />
-        <View style={styles.textDetails}>
-          <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
-          <ThemedText style={styles.subtext}>
-            Qty: {item.quantity} • {calculateDaysToExpiration(item.expiration_date)}d left
+      <Pressable style={styles.leftSection} onPress={onPress}>
+          {/* placeholder icon from ui folder */}
+          <IconSymbol name="bag.fill" size={24} color="#888" />
+          <View style={styles.textDetails}>
+            <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
+            <ThemedText style={styles.subtext}>
+              Qty: {item.quantity} • {calculateDaysToExpiration(item.expiration_date)}d left
+            </ThemedText>
+          </View>
+      </Pressable>
+      
+      <View style={styles.rightSection}>
+        <View style={styles.dateContainer}>
+          <ThemedText style={styles.dateText}>
+            Exp: {new Date(item.expiration_date).toLocaleDateString()}
           </ThemedText>
         </View>
-      </View>
-      
-      <View style={styles.dateContainer}>
-        <ThemedText style={styles.dateText}>
-          Exp: {new Date(item.expiration_date).toLocaleDateString()}
-        </ThemedText>
+
+        <View style={styles.trashButton}>
+        <Pressable onPress={onDeletePress}>
+          <IconSymbol
+            name="trash"
+            size={18}
+            color="#444"
+          />
+        </Pressable>
+        </View>
       </View>
     </ThemedView>
   );
@@ -64,4 +79,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  rightSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  trashButton: {
+    padding: 6,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.03)',
+  },
+  
 });

@@ -176,19 +176,20 @@ export default function InventoryScreen() {
                 </View>
 
                 <ThemedText style={styles.sectionTitle}>Sort By</ThemedText>
-                <View style={styles.pillContainer}>
-                  {['expiration', 'alphabet'].map((key) => (
-                    <Pressable 
-                      key={key}
-                      onPress={() => setSortKey(key as SortKey)}
-                      style={[styles.pill, sortKey === key && styles.pillActive]}
-                    >
-                      <ThemedText style={[styles.pillText, sortKey === key && styles.pillTextActive]}>
-                        {key === 'expiration' ? 'Expiration' : 'A-Z'}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
+                  <View style={styles.pillContainer}>
+                    {['expiration', 'alphabet', 'addDate'].map((key) => (
+                      <Pressable 
+                        key={key}
+                        onPress={() => setSortKey(key as SortKey)}
+                        style={[styles.pill, sortKey === key && styles.pillActive]}
+                      >
+                        <ThemedText style={[styles.pillText, sortKey === key && styles.pillTextActive]}>
+                          {key === 'expiration' ? 'Expiration' : 
+                          key === 'alphabet' ? 'A-Z' : 'Date Added'} 
+                        </ThemedText>
+                      </Pressable>
+                    ))}
+                  </View>
 
                 <ThemedText style={styles.sectionTitle}>Categories</ThemedText>
                 <View style={styles.pillContainer}>

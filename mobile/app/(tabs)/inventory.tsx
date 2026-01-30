@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, View, Modal } from "react-native";
+import { FlatList, Pressable, StyleSheet, View, Modal, Alert} from "react-native";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import InventoryItem from "@/components/inventoryitem";
@@ -81,6 +81,27 @@ export default function InventoryScreen() {
     setInventoryItems((prev) => [...prev, item]);
   };
 
+  const handleDelete = (item: Item) => {
+    Alert.alert('Delete item?', `Are you sure you want to delete '${item.name}'?`, [
+        {
+          text: 'Cancel', 
+          onPress: () => console.log('Cancel Pressed'),
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          onPress: () => {
+            console.log('Delete Pressed'),
+            setInventoryItems((prev) =>
+              prev.filter((it) => it.id !== item.id)
+            );
+            if (editingItem?.id === item.id) setEditingItem(null);
+          },
+          style: "destructive",
+        },
+      ]
+    );
+  };
 
   return (
     <ThemedView style={styles.container}>
@@ -137,9 +158,11 @@ export default function InventoryScreen() {
         data={visibleItems}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <Pressable onPress={() => handleItemPress(item)}>
-            <InventoryItem item={item} />
-          </Pressable>
+          <InventoryItem
+            item={item}
+            onPress={() => handleItemPress(item)}
+            onDeletePress={() => handleDelete(item)}
+          />
         )}
         ListEmptyComponent={renderEmptyState}
         contentContainerStyle={styles.list}

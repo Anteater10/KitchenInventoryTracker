@@ -81,6 +81,31 @@ def get_household_inventory(household_id: str):
         "items": r.json()
     }
 
+@app.get("/recipes/search")
+def search_recipes(query: str, number: int = 10):
+    missing = require_spoonacular_key()
+    if missing:
+        return missing
+
+    r = requests.get(
+        "https://api.spoonacular.com/recipes/complexSearch",
+        params={
+            "apiKey": SPOONACULAR_API_KEY,
+            "query": query,
+            "number": number,
+            "addRecipeInformation": True,
+        },
+        timeout=8,
+    )
+    if r.status_code != 200:
+        return {
+            "ok": False,
+            "message": "Failed to fetch recipes",
+            "spoonacular_status": r.status_code,
+            "spoonacular_error": r.text,
+        }
+    return {"ok": True, "results": r.json().get("results", [])}
+
 
 @app.get("/recipes/by-ingredients/scored")
 def recipes_by_ingredients_scored(

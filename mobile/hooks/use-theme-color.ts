@@ -1,8 +1,9 @@
+// mobile/hooks/use-theme-color.ts
 /**
  * Learn more about light and dark modes:
  * https://docs.expo.dev/guides/color-schemes/
  */
-
+// mobile/hooks/use-theme-color.ts
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 

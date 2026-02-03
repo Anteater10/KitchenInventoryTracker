@@ -1,3 +1,4 @@
+# backend/app/main.py
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -7,7 +8,7 @@ import requests
 import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
-from datetime import date
+from datetime import date, timedelta
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -19,9 +20,11 @@ SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
 app = FastAPI()
 
+# DEV CORS: allow all so Expo Go / device can hit backend easily
+# (For production, lock this down to your actual domains)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8081"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -36,13 +39,42 @@ def require_spoonacular_key():
         }
     return None
 
+
+# --- Default expiration inference ---
+DEFAULT_SHELF_LIFE_DAYS = [
+    ("milk", 7),
+    ("spinach", 5),
+    ("lettuce", 7),
+    ("yogurt", 14),
+    ("egg", 21),
+    ("eggs", 21),
+    ("bread", 7),
+    ("chicken", 2),
+    ("beef", 3),
+    ("fish", 2),
+    ("cheese", 21),
+    ("rice", 365),
+    ("pasta", 365),
+    ("flour", 180),
+]
+
+
+def infer_default_expiration_days(canonical_name: str) -> Optional[int]:
+    n = (canonical_name or "").lower()
+    for key, days in DEFAULT_SHELF_LIFE_DAYS:
+        if key in n:
+            return days
+    return None
+
+
 @app.get("/")
 def read_root():
     return {
         "message": "Welcome to the KIT Backend API",
         "docs": "/docs",
-        "status": "online"
+        "status": "online",
     }
+
 
 @app.get("/health/db")
 def db_health():
@@ -50,15 +82,16 @@ def db_health():
         f"{SUPABASE_URL}/rest/v1/households?select=id",
         headers={
             "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}"
+            "Authorization": f"Bearer {SUPABASE_KEY}",
         },
-        timeout=5
+        timeout=5,
     )
     return {
         "ok": r.status_code == 200,
         "status": r.status_code,
-        "rows": len(r.json()) if r.status_code == 200 else None
+        "rows": len(r.json()) if r.status_code == 200 else None,
     }
+
 
 @app.get("/households/{household_id}/inventory")
 def get_household_inventory(household_id: str):
@@ -66,19 +99,15 @@ def get_household_inventory(household_id: str):
         f"{SUPABASE_URL}/rest/v1/inventory_items?household_id=eq.{household_id}&status=eq.active",
         headers={
             "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}"
+            "Authorization": f"Bearer {SUPABASE_KEY}",
         },
-        timeout=5
+        timeout=5,
     )
 
     if r.status_code != 200:
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
-    
-    return {
-        "ok": True,
-        "household_id": household_id,
-        "items": r.json()
-    }
+
+    return {"ok": True, "household_id": household_id, "items": r.json()}
 
 
 @app.get("/recipes/search")
@@ -133,7 +162,8 @@ def recipes_by_ingredients(ingredients: str, number: int = 10, ranking: int = 1)
         }
     return {"ok": True, "results": r.json()}
 
-class NewItemBody(BaseModel): 
+
+class NewItemBody(BaseModel):
     household_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
     quantity: float = Field(..., gt=0)
@@ -141,9 +171,17 @@ class NewItemBody(BaseModel):
     purchase_date: Optional[date] = None
     expiration_date: Optional[date] = None
 
+
 @app.post("/items")
 def create_item(payload: NewItemBody):
     purchase_date = payload.purchase_date or date.today()
+
+    # if expiration is missing, infer a default based on item name
+    expiration = payload.expiration_date
+    if expiration is None:
+        inferred_days = infer_default_expiration_days(payload.name.strip().lower())
+        if inferred_days is not None:
+            expiration = purchase_date + timedelta(days=inferred_days)
 
     insert_body = {
         "household_id": payload.household_id,
@@ -152,9 +190,10 @@ def create_item(payload: NewItemBody):
         "quantity": payload.quantity,
         "unit": payload.unit,
         "purchase_date": purchase_date.isoformat(),
-        "expiration_date": payload.expiration_date.isoformat() if payload.expiration_date else None,
+        "expiration_date": expiration.isoformat() if expiration else None,
         "status": "active",
     }
+
     r = requests.post(
         f"{SUPABASE_URL}/rest/v1/inventory_items",
         headers={
@@ -174,11 +213,8 @@ def create_item(payload: NewItemBody):
             "supabase_error": r.text,
         }
 
-    return {
-        "ok": True, 
-        "item": 
-        r.json()[0]
-    }
+    return {"ok": True, "item": r.json()[0]}
+
 
 @app.delete("/items/{item_id}")
 def delete_item(item_id: str):
@@ -188,7 +224,7 @@ def delete_item(item_id: str):
             "apikey": SUPABASE_KEY,
             "Authorization": f"Bearer {SUPABASE_KEY}",
         },
-        timeout=5
+        timeout=5,
     )
     if check.status_code != 200:
         return {
@@ -199,6 +235,7 @@ def delete_item(item_id: str):
         }
     if len(check.json()) == 0:
         return {"ok": False, "message": f"Item with id {item_id} was not found"}
+
     r = requests.delete(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
         headers={
@@ -206,7 +243,7 @@ def delete_item(item_id: str):
             "Authorization": f"Bearer {SUPABASE_KEY}",
             "Prefer": "return=minimal",
         },
-        timeout=5
+        timeout=5,
     )
     if r.status_code not in (200, 204):
         return {
@@ -215,11 +252,9 @@ def delete_item(item_id: str):
             "supabase_status": r.status_code,
             "supabase_error": r.text,
         }
-    return {
-        "ok": True,
-        "message": f"Item with id {item_id} has been deleted.",
-        "deleted_id": item_id,
-    }
+    return {"ok": True, "message": f"Item with id {item_id} has been deleted.", "deleted_id": item_id}
+
+
 @app.put("/items/{item_id}")
 def update_item(item_id: str, item: dict):
     r = requests.patch(
@@ -229,8 +264,8 @@ def update_item(item_id: str, item: dict):
             "Authorization": f"Bearer {SUPABASE_KEY}",
             "Content-Type": "application/json",
             "Prefer": "return=representation",
-        }, 
-        json = item,
+        },
+        json=item,
         timeout=5,
     )
     if r.status_code != 200:
@@ -240,12 +275,9 @@ def update_item(item_id: str, item: dict):
             "supabase_status": r.status_code,
             "supabase_error": r.text,
         }
-    else:
-        return {
-            "ok": True,
-            "message": f"Item with id {item_id} has been updated.",
-            "item": r.json()[0],
-        }
+
+    return {"ok": True, "message": f"Item with id {item_id} has been updated.", "item": r.json()[0]}
+
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

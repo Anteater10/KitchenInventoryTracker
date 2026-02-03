@@ -13,7 +13,7 @@ import Constants from "expo-constants";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
 import { UNIT_OPTIONS, type ActivePicker, type Item, type Unit } from "@/types/item";
-import { scheduleNotificationsForItem } from "@/utils/notifications";
+import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 
 export default function AddItemForm({

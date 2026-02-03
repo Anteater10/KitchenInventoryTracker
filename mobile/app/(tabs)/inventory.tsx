@@ -24,7 +24,7 @@ import { sortItems, type SortKey } from "@/utils/inventoryView";
 import {
   cancelItemNotifications,
   scheduleNotificationsForItem,
-} from "@/utils/notifications";
+} from "@/utils/notifications.native";
 
 // Backend Config
 const DEV_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';

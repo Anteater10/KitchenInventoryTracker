@@ -1,30 +1,23 @@
-// 
+if (typeof localStorage === "undefined" || localStorage === null) {
+  global.localStorage = {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
+    clear: () => {},
+    length: 0,
+    key: () => null,
+  } as any;
+}
+
 import { Stack } from "expo-router";
 import { useEffect } from "react";
-import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
 import { InventoryProvider } from "@/context/inventory-context";
-
-// Foreground behavior (shows banner while app is open)
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,      // legacy / iOS compatibility
-    shouldShowBanner: true,     // NEW (required)
-    shouldShowList: true,       // NEW (required)
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+import { initializeNotifications } from "@/utils/notifications";
 
 export default function RootLayout() {
   useEffect(() => {
-    // Android notification channel
-    if (Platform.OS === "android") {
-      Notifications.setNotificationChannelAsync("default", {
-        name: "default",
-        importance: Notifications.AndroidImportance.DEFAULT,
-      });
-    }
+    // This calls the real setup on Mobile and a "do-nothing" stub on Web/Server
+    initializeNotifications();
   }, []);
 
   return (

@@ -21,7 +21,7 @@ export default function RecipeCard({
         </View>
 
         <ThemedText style={styles.uses}>
-          Uses: {recipe.items.join(", ")}
+          Uses: {recipe.uses.join(", ")}
         </ThemedText>
 
         <View style={styles.metaRow}>

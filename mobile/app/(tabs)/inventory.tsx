@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, View, Modal, TouchableWithoutFeedback, Alert } from "react-native";
+import React, { useMemo, useState , useEffect } from "react";
+import { FlatList, Pressable, StyleSheet, View, Modal, TouchableWithoutFeedback, Alert, ActivityIndicator, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -8,6 +8,12 @@ import { Item, ItemPayload } from "@/types/item";
 import AddItemForm from "@/components/AddItemForm";
 import EditItemForm from "@/components/EditItemForm";
 import { sortItems, type SortKey } from "@/utils/inventoryView";
+
+const DEV_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
+
+export const API_BASE_URL = __DEV__ 
+  ? DEV_URL 
+  : 'https://your-production-url.fly.dev'; // TODO: change when deployed
 
 // to test the empty state, change this to an empty array: const MOCK_DATA: Item[] = [];
 const MOCK_DATA: Item[] = [
@@ -34,7 +40,7 @@ export default function InventoryScreen() {
   // inventory states
   const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee";
   const [householdId, setHouseholdId] = useState<string>(TEST_HOUSEHOLD_ID); // add logic for fetching household ID
-  const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
+  const [inventoryItems, setInventoryItems] = useState<Item[]>([]);          // if you want to use mock data input here
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
@@ -43,6 +49,34 @@ export default function InventoryScreen() {
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   // sort mode state
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
+  // loading state
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchInventory();
+  }, []);
+
+  const fetchInventory = async () => {
+  setLoading(true);
+  try {
+    const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`);
+    const data = await response.json();
+    
+    if (data.ok) {
+      // map backend display_name to frontend name field
+      const mappedItems = data.items.map((it: any) => ({
+        ...it,
+        name: it.display_name,
+      }));
+      setInventoryItems(mappedItems);
+    }
+  } catch (error) {
+    console.error("Fetch error:", error);
+    Alert.alert("Connection Error", "Could not reach the kitchen server.");
+  } finally {
+    setLoading(false);
+  }
+};
 
   // derived view
   const visibleItems = useMemo(() => {
@@ -71,20 +105,42 @@ export default function InventoryScreen() {
   };
 
   // update item after editing
-  const handleItemUpdate = (updatedItemPayload: ItemPayload) => {
-    // convert payload back to Item type
-    const updatedItem: Item = {
-      id: updatedItemPayload.id,
-      household_id: updatedItemPayload.household_id,
-      name: updatedItemPayload.display_name,
-      quantity: updatedItemPayload.quantity,
-      purchase_date: updatedItemPayload.purchase_date,
-      expiration_date: updatedItemPayload.expiration_date,
-    };
-    setInventoryItems((prevItems) =>
-      prevItems.map((item) => (item.id === updatedItem.id ? updatedItem : item))
-    );
-    setEditingItem(null);
+  const handleItemUpdate = async (updatedItemPayload: ItemPayload) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/items/${updatedItemPayload.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          display_name: updatedItemPayload.display_name,
+          quantity: updatedItemPayload.quantity,
+          purchase_date: updatedItemPayload.purchase_date,
+          expiration_date: updatedItemPayload.expiration_date,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.ok) {
+        // convert payload back to item type
+        const updatedItem: Item = {
+          id: data.item.id,
+          household_id: data.item.household_id,
+          name: data.item.display_name,
+          quantity: data.item.quantity,
+          purchase_date: data.item.purchase_date,
+          expiration_date: data.item.expiration_date,
+        };
+
+        setInventoryItems((prevItems) =>
+          prevItems.map((item) => (item.id === updatedItem.id ? updatedItem : item))
+        );
+      }
+    } catch (error) {
+      console.error("Update failed:", error);
+      Alert.alert("Error", "Failed to save changes to the server.");
+    } finally {
+      setEditingItem(null);
+    }
   };
 
   const handleNewItem = (item: Item) => {
@@ -92,39 +148,49 @@ export default function InventoryScreen() {
   };
 
   const handleDelete = (item: Item) => {
-    Alert.alert('Delete item?', `Are you sure you want to delete '${item.name}'?`, [
-        {
-          text: 'Cancel', 
-          onPress: () => console.log('Cancel Pressed'),
-          style: 'cancel',
-        },
-        {
-          text: 'Delete',
-          onPress: () => {
-            console.log('Delete Pressed'),
-            setInventoryItems((prev) =>
-              prev.filter((it) => it.id !== item.id)
-            );
-            if (editingItem?.id === item.id) setEditingItem(null);
-          },
-          style: "destructive",
-        },
-      ]
-    );
+    const message = `Are you sure you want to delete '${item.name}'?`;
+
+    if (Platform.OS === 'web') {
+      // for web
+      const confirmed = window.confirm(message);
+      if (confirmed) {
+        performDelete(item);
+      }
+    } else {
+      // native mobile alert
+      Alert.alert('Delete item?', message, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: "destructive", onPress: () => performDelete(item) },
+      ]);
+    }
+  };
+
+  // delete helper so we dont repeat code
+  const performDelete = async (item: Item) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json();
+      if (data.ok) {
+        setInventoryItems((prev) => prev.filter((it) => it.id !== item.id));
+      }
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   return (
     <ThemedView style={styles.container}>
       <ThemedView style={styles.header}>
         <View style={styles.titleRow}>
-
           <View style={styles.leftAction}>
             <AddItemForm householdId={householdId} onItemAdded={handleNewItem} />
           </View>
 
           <View style={styles.centeredTextGroup}>
             <ThemedText type="title">Kitchen</ThemedText>
-            {inventoryItems.length > 0 && (
+            {!loading && inventoryItems.length > 0 && (
               <ThemedText style={styles.subtitle}>
                 {inventoryItems.length} items tracked
               </ThemedText>
@@ -141,19 +207,28 @@ export default function InventoryScreen() {
         </View>
       </ThemedView>
 
-      <FlatList
-        data={visibleItems}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <InventoryItem
-            item={item}
-            onPress={() => handleItemPress(item)}
-            onDeletePress={() => handleDelete(item)}
-          />
-        )}
-        ListEmptyComponent={renderEmptyState}
-        contentContainerStyle={styles.list}
-      />
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#007AFF" />
+          <ThemedText style={styles.loadingText}>Fetching your kitchen...</ThemedText>
+        </View>
+      ) : (
+        <FlatList
+          data={visibleItems}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <InventoryItem
+              item={item}
+              onPress={() => handleItemPress(item)}
+              onDeletePress={() => handleDelete(item)}
+            />
+          )}
+          ListEmptyComponent={renderEmptyState}
+          contentContainerStyle={styles.list}
+          onRefresh={fetchInventory}
+          refreshing={loading}
+        />
+      )}
 
       {/* sort and filter bottom sheet */}
       <Modal
@@ -219,7 +294,11 @@ export default function InventoryScreen() {
       <Modal visible={editingItem != null} animationType="slide">
         {editingItem && (
           <ThemedView style={styles.modalPage}>
-            <EditItemForm item={editingItem} onSubmit={handleItemUpdate} />
+            <EditItemForm
+              item={editingItem}
+              onSubmit={handleItemUpdate}
+              onCancel={() => setEditingItem(null)}
+            />
           </ThemedView>
         )}
       </Modal>
@@ -378,5 +457,16 @@ const styles = StyleSheet.create({
     flex: 1, 
     paddingTop: 60, 
     paddingHorizontal: 20 
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 15,
+    fontSize: 16,
+    opacity: 0.7,
+    fontWeight: '500',
   },
 });

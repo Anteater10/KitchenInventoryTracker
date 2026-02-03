@@ -24,9 +24,10 @@ import {
 type EditItemFormProps = {
   item: Item;
   onSubmit: (updated: ItemPayload) => void;
+  onCancel: () => void;
 };
 
-export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
+export default function EditItemForm({item, onSubmit, onCancel}: EditItemFormProps) {
   const [display_name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity);
   const [purchaseDate, setPurchaseDate] = useState<Date>(
@@ -102,17 +103,7 @@ export default function EditItemForm({item, onSubmit}: EditItemFormProps) {
   };
 
   const cancelHandler = () => {
-    //submits original item 
-    const payload: ItemPayload = {
-    id: item.id,
-    household_id: item.household_id,
-    display_name: item.name,  
-    quantity: item.quantity,
-    purchase_date: item.purchase_date,
-    expiration_date: item.expiration_date,
-  };
-
-  onSubmit(payload);
+    onCancel();
   }
 
   return (

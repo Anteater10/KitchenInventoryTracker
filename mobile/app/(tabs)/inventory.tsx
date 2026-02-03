@@ -278,6 +278,7 @@ export default function InventoryScreen() {
             <EditItemForm
               item={editingItem}
               onSubmit={handleItemUpdate}
+              onClose={() => setEditingItem(null)}
             />
           </ThemedView>
         )}

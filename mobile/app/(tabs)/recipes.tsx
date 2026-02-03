@@ -1,37 +1,77 @@
 // app/(tabs)/recipes.tsx
-import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import Constants from "expo-constants";
+import { useEffect, useState } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import RecipeCard from "@/components/recipeCard";
 import { Recipe } from "@/types/recipe";
 
-const MOCK_RECIPES: Recipe[] = [
-  {
-    id: "r1",
-    title: "Creamy Spinach Pasta",
-    items: ["Whole Milk", "Fresh Spinach"],
-    totalIngredients: 7,
-    timeMinutes: 25,
-  },
-  {
-    id: "r2",
-    title: "Spinach Omelette",
-    items: ["Fresh Spinach", "Milk"],
-    totalIngredients: 5,
-    timeMinutes: 10,
-  },
-];
+const DEFAULT_INGREDIENTS = ["spinach", "milk"];
 
 export default function RecipesScreen() {
-  const [recipes] = useState<Recipe[]>(MOCK_RECIPES);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const API_BASE =
+    process.env.EXPO_PUBLIC_API_BASE ??
+    (() => {
+      const hostUri =
+        Constants.expoConfig?.hostUri ?? Constants.manifest?.debuggerHost;
+      const devHost = hostUri ? hostUri.split(":")[0] : null;
+      if (Platform.OS === "android") {
+        return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
+      }
+      return devHost ? `http://${devHost}:8000` : "http://127.0.0.1:8000";
+    })();
+
+  useEffect(() => {
+    const fetchByIngredients = async (ingredients: string[]) => {
+      setLoading(true);
+      setErrorMessage(null);
+      try {
+        const res = await fetch(
+          `${API_BASE}/recipes/by-ingredients?ingredients=${encodeURIComponent(
+            ingredients.join(",")
+          )}&number=10`
+        );
+        const data = await res.json();
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.message || "Failed to load recipes");
+        }
+
+        const mapped: Recipe[] = (data.results ?? []).map((item: any) => {
+          const used = (item.usedIngredients ?? []).map((u: any) => u.name);
+          const missed = (item.missedIngredients ?? []).map((m: any) => m.name);
+          return {
+            id: String(item.id),
+            title: item.title ?? "Untitled recipe",
+            items: [...used, ...missed],
+            totalIngredients: (used.length + missed.length) || 0,
+            timeMinutes: item.readyInMinutes ?? 0,
+          };
+        });
+        setRecipes(mapped);
+      } catch (err: any) {
+        setErrorMessage(err?.message ?? "Failed to load recipes");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchByIngredients(DEFAULT_INGREDIENTS);
+  }, [API_BASE]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
-      <ThemedText style={styles.emptyTitle}>No recipes yet</ThemedText>
+      <ThemedText style={styles.emptyTitle}>
+        {loading ? "Loading recipes..." : "No recipes yet"}
+      </ThemedText>
       <ThemedText style={styles.emptySubtitle}>
-        Add items close to expiring to generate recipes.
+        {errorMessage ??
+          "Add items close to expiring to generate recipes."}
       </ThemedText>
     </View>
   );

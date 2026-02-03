@@ -21,6 +21,8 @@ import {
   type Unit,
 } from "@/types/item";
 
+import Constants from "expo-constants";
+
 type EditItemFormProps = {
   item: Item;
   onSubmit: (updated: ItemPayload) => void;
@@ -37,28 +39,35 @@ export default function EditItemForm({item, onSubmit, onCancel}: EditItemFormPro
     item.expiration_date ? new Date(item.expiration_date) : new Date()
   );
 
-   /* for iOS date pickers*/
-  const [showPurchasePicker, setShowPurchasePicker] = useState(false);
-  const [showExpirationPicker, setShowExpirationPicker] = useState(false);
+  //  /* for iOS date pickers*/
+  // const [showPurchasePicker, setShowPurchasePicker] = useState(false);
+  // const [showExpirationPicker, setShowExpirationPicker] = useState(false);
+
+  //consistent pickers:
+  const [draftExpirationDate, setDraftExpirationDate] =
+    useState<Date>(expirationDate);
+  const [activePicker, setActivePicker] = useState<ActivePicker>(null);
+  const [draftPurchaseDate, setDraftPurchaseDate] = useState<Date>
+  (item.purchase_date ? new Date(item.purchase_date) : new Date());
 
   const hasChanged =
     display_name !== item.name ||
     quantity !== item.quantity ||
-    (purchaseDate.toISOString().split("T")[0] || null) !== item.purchase_date ||
+    purchaseDate.toISOString().split("T")[0] !== item.purchase_date ||
     expirationDate.toISOString().split("T")[0] !== item.expiration_date;
 
   const canSave =
     display_name.trim().length > 0 &&
     Number.isInteger(quantity) &&
     quantity > 0 &&
-    (purchaseDate != null && expirationDate >= purchaseDate) &&
+    (expirationDate >= purchaseDate) &&
     hasChanged;
 
 
   const openPurchasePicker = () => {
   if (Platform.OS === "android") {
     DateTimePickerAndroid.open({
-      value: purchaseDate || new Date(),
+      value: purchaseDate,
       mode: "date",
       onChange: (_e, selected) => {
         if (selected) {
@@ -67,36 +76,59 @@ export default function EditItemForm({item, onSubmit, onCancel}: EditItemFormPro
         }
       },
     });
-  } else {
-    setShowPurchasePicker(true);
   }
+  setDraftPurchaseDate(purchaseDate);
+  setActivePicker("purchase");
 };
 
   const openExpirationPicker = () => {
-  if (Platform.OS === "android") {
-    DateTimePickerAndroid.open({
-      value: expirationDate,
-      mode: "date",
-      minimumDate: purchaseDate ?? undefined,
-      onChange: (_e, selected) => {
-        if (selected) setExpirationDate(selected);
-      },
-    });
-  } else {
-    setShowExpirationPicker(true);
-  }
-};
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: expirationDate,
+        mode: "date",
+        minimumDate: purchaseDate,
+        onChange: (_e, selected) => {
+          if (selected) setExpirationDate(selected);
+        },
+      });
+      return;
+    }
+    setDraftExpirationDate(expirationDate);
+    setActivePicker("expiration");
+  };
+
+  const commitPicker = () => {
+    if (activePicker === "purchase") {
+      const nextPurchase = draftPurchaseDate;
+      setPurchaseDate(nextPurchase);
+      if (expirationDate < nextPurchase) setExpirationDate(nextPurchase);
+    }
+    if (activePicker === "expiration") setExpirationDate(draftExpirationDate);
+    setActivePicker(null);
+  };
 
   const submitHandler = () => {
     if (!canSave) return;
 
-     const payload: ItemPayload = {
-    id: item.id,
-    household_id: item.household_id,
-    display_name, //matches database
-    quantity,
-    purchase_date: purchaseDate.toISOString().split("T")[0], // YYYY-MM-DD
-    expiration_date: expirationDate.toISOString().split("T")[0],
+    const API_BASE =
+      process.env.EXPO_PUBLIC_API_BASE ??
+      (() => {
+        const hostUri =
+          Constants.expoConfig?.hostUri ?? Constants.manifest?.debuggerHost;
+        const devHost = hostUri ? hostUri.split(":")[0] : null;
+        if (Platform.OS === "android") {
+          return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
+        }
+        return devHost ? `http://${devHost}:8000` : "http://127.0.0.1:8000";
+      })();
+
+    const payload: ItemPayload = {
+      id: item.id,
+      household_id: item.household_id,
+      display_name, //matches database
+      quantity,
+      purchase_date: purchaseDate.toISOString().split("T")[0], // YYYY-MM-DD
+      expiration_date: expirationDate.toISOString().split("T")[0],
   };
 
     onSubmit(payload);
@@ -107,7 +139,7 @@ export default function EditItemForm({item, onSubmit, onCancel}: EditItemFormPro
   }
 
   return (
-    <KeyboardAvoidingView style = {{flex: 1}} behavior = "padding">
+    <KeyboardAvoidingView style = {{flex: 1, backgroundColor: '#fff'}} behavior = "padding">
     <View style={styles.card}>
       <Text style={styles.title}>Edit Item</Text>
 
@@ -131,53 +163,56 @@ export default function EditItemForm({item, onSubmit, onCancel}: EditItemFormPro
       <Text style={styles.label}>Purchase Date</Text>
       <Pressable onPress={openPurchasePicker} style={styles.dateButton}>
         <Text>
-          {purchaseDate
-            ? purchaseDate.toLocaleDateString()
-            : "Not set"}
+          {purchaseDate.toLocaleDateString()}
         </Text>
       </Pressable>
+      
+      {Platform.OS === "ios" &&
+          activePicker === "purchase" && (
+            <View>
+              <DateTimePicker
+                value={draftPurchaseDate}
+                mode="date"
+                display="spinner"
+                textColor="#111827" 
+                onChange={(_, selected) => {
+                  if (selected)
+                    setDraftPurchaseDate(selected);
+                }}
+              />
+              <Pressable
+                onPress={commitPicker}
+                style={styles.doneBtn}
+              >
+                <Text style={styles.doneText}>Done</Text>
+              </Pressable>
+            </View>
+          )}
 
       <Text style={styles.label}>Expiration Date *</Text>
       <Pressable onPress={openExpirationPicker} style={styles.dateButton}>
         <Text>{expirationDate.toLocaleDateString()}</Text>
       </Pressable>
+      
 
-
-      {showPurchasePicker && (
-        <Modal transparent animationType="slide">
-          <View style={styles.modalContainer}>
-            <DateTimePicker
-              value={purchaseDate}
-              mode="date"
-              display="spinner"
-              onChange={(_e, selected) => {
-                setShowPurchasePicker(false);
-                if (selected) {
-                  setPurchaseDate(selected);
-                  if (selected > expirationDate) setExpirationDate(selected);
-                }
-              }}
-            />
-          </View>
-        </Modal>
-      )}
-
-      {showExpirationPicker && (
-        <Modal transparent animationType="slide">
-          <View style={styles.modalContainer}>
-            <DateTimePicker
-              value={expirationDate}
-              mode="date"
-              minimumDate={purchaseDate}
-              display="spinner"
-              onChange={(_e, selected) => {
-                setShowExpirationPicker(false);
-                if (selected) setExpirationDate(selected);
-              }}
-            />
-          </View>
-        </Modal>
-      )}
+ {Platform.OS === "ios" &&
+   activePicker === "expiration" && (
+     <View>
+       <DateTimePicker
+         value={draftExpirationDate}
+         mode="date"
+         display="spinner"
+         minimumDate={purchaseDate ?? undefined}
+         textColor="#111827"
+         onChange={(_, selected) => {
+           if (selected) setDraftExpirationDate(selected);
+         }}
+       />
+     <Pressable onPress={commitPicker} style={styles.doneBtn}>
+        <Text style={styles.doneText}>Done</Text>
+     </Pressable>
+     </View>
+ )}
     
 
       <Pressable
@@ -247,6 +282,14 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.5,
   },
+  doneBtn: {
+  alignSelf: "flex-end",
+  padding: 8,
+},
+doneText: {
+  fontWeight: "600",
+  color: "#111827",
+},
 });
 
   

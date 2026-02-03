@@ -10,16 +10,11 @@ import {
   KeyboardAvoidingView,
 } from "react-native";
 import Constants from "expo-constants";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
-import {
-  UNIT_OPTIONS,
-  type ActivePicker,
-  type Item,
-  type Unit,
-} from "@/types/item";
+import { UNIT_OPTIONS, type ActivePicker, type Item, type Unit } from "@/types/item";
+import { scheduleNotificationsForItem } from "@/utils/notifications.native";
+import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 
 export default function AddItemForm({
   householdId,
@@ -32,38 +27,59 @@ export default function AddItemForm({
 
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState<number>(1);
+
   const [unit, setUnit] = useState<Unit>("ea");
   const [unitOpen, setUnitOpen] = useState(false);
-  const [draftUnit, setDraftUnit] = useState<Unit>(unit);
+  const [draftUnit, setDraftUnit] = useState<Unit>("ea");
 
   const [purchaseDate, setPurchaseDate] = useState<Date | null>(null);
   const [draftPurchaseDate, setDraftPurchaseDate] = useState<Date>(new Date());
-  const [expirationDate, setExpirationDate] = useState<Date>(new Date());
-  const [draftExpirationDate, setDraftExpirationDate] =
-    useState<Date>(expirationDate);
-  const [activePicker, setActivePicker] = useState<ActivePicker>(null);
 
+  // expiration should default to unknown; we can auto-fill via name rules
+  const [expirationDate, setExpirationDate] = useState<Date | null>(null);
+  const [draftExpirationDate, setDraftExpirationDate] = useState<Date>(new Date());
+
+  // prevents auto-default from overriding user's manual choice
+  const [expirationTouched, setExpirationTouched] = useState(false);
+
+  const [activePicker, setActivePicker] = useState<ActivePicker>(null);
 
   const canSave =
     name.trim().length > 0 &&
     Number.isInteger(quantity) &&
     quantity > 0 &&
-    (purchaseDate === null || expirationDate >= purchaseDate);
+    (purchaseDate === null || expirationDate === null || expirationDate >= purchaseDate);
 
+  const applySmartExpiration = (nextName: string, baseDate: Date) => {
+    if (expirationTouched) return;
+    const days = guessShelfLifeDays(nextName);
+    if (days === null) return;
+
+    const exp = addDays(baseDate, days);
+    setExpirationDate(exp);
+    setDraftExpirationDate(exp);
+  };
 
   const openPurchasePicker = () => {
     setActivePicker(null);
 
-    const base = purchaseDate || new Date();
+    const base = purchaseDate ?? new Date();
 
     if (Platform.OS === "android") {
       DateTimePickerAndroid.open({
         value: base,
         mode: "date",
         onChange: (_event, selected) => {
-          if (selected) {
-            setPurchaseDate(selected);
-            if (selected > expirationDate) setExpirationDate(selected);
+          if (!selected) return;
+
+          setPurchaseDate(selected);
+
+          // if user hasn't manually set expiration, recompute default based on name
+          if (!expirationTouched) {
+            applySmartExpiration(name, selected);
+          } else if (expirationDate && selected > expirationDate) {
+            // keep constraint: expiration >= purchase
+            setExpirationDate(selected);
           }
         },
       });
@@ -77,19 +93,26 @@ export default function AddItemForm({
   const openExpirationPicker = () => {
     setActivePicker(null);
 
+    const base = expirationDate ?? purchaseDate ?? new Date();
+
     if (Platform.OS === "android") {
       DateTimePickerAndroid.open({
-        value: expirationDate,
+        value: base,
         mode: "date",
         minimumDate: purchaseDate ?? undefined,
         onChange: (_event, selected) => {
-          if (selected) setExpirationDate(selected);
+          if (selected) {
+            setExpirationTouched(true);
+            setExpirationDate(selected);
+          }
         },
       });
       return;
     }
 
-    setDraftExpirationDate(expirationDate);
+    // iOS inline spinner
+    setExpirationTouched(true);
+    setDraftExpirationDate(base);
     setActivePicker("expiration");
   };
 
@@ -97,9 +120,19 @@ export default function AddItemForm({
     if (activePicker === "purchase") {
       const nextPurchase = draftPurchaseDate;
       setPurchaseDate(nextPurchase);
-      if (expirationDate < nextPurchase) setExpirationDate(nextPurchase);
+
+      if (!expirationTouched) {
+        applySmartExpiration(name, nextPurchase);
+      } else if (expirationDate && expirationDate < nextPurchase) {
+        setExpirationDate(nextPurchase);
+      }
     }
-    if (activePicker === "expiration") setExpirationDate(draftExpirationDate);
+
+    if (activePicker === "expiration") {
+      setExpirationTouched(true);
+      setExpirationDate(draftExpirationDate);
+    }
+
     setActivePicker(null);
   };
 
@@ -107,12 +140,19 @@ export default function AddItemForm({
     const now = new Date();
     setName("");
     setQuantity(1);
-    setPurchaseDate(null);
-    setExpirationDate(now);
-    setDraftPurchaseDate(now);
-    setDraftExpirationDate(now);
-    setActivePicker(null);
+
+    setUnit("ea");
+    setDraftUnit("ea");
     setUnitOpen(false);
+
+    setPurchaseDate(null);
+    setDraftPurchaseDate(now);
+
+    setExpirationDate(null);
+    setDraftExpirationDate(now);
+    setExpirationTouched(false);
+
+    setActivePicker(null);
   };
 
   const cancelHandler = () => {
@@ -127,7 +167,7 @@ export default function AddItemForm({
       process.env.EXPO_PUBLIC_API_BASE ??
       (() => {
         const hostUri =
-          Constants.expoConfig?.hostUri ?? Constants.manifest?.debuggerHost;
+          Constants.expoConfig?.hostUri ?? (Constants.manifest as any)?.debuggerHost;
         const devHost = hostUri ? hostUri.split(":")[0] : null;
         if (Platform.OS === "android") {
           return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
@@ -142,13 +182,13 @@ export default function AddItemForm({
       unit,
       purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
       expiration_date: expirationDate ? expirationDate.toISOString().slice(0, 10) : null,
-    }
+    };
 
     const res = await fetch(`${API_BASE}/items`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    })
+    });
 
     const data = await res.json();
 
@@ -160,13 +200,15 @@ export default function AddItemForm({
     const newItem: Item = {
       id: data.item.id,
       household_id: data.item.household_id,
-      name: data.item.display_name, // map display_name -> name
+      name: data.item.display_name,
       quantity: data.item.quantity,
       purchase_date: data.item.purchase_date,
-      expiration_date: data.item.expiration_date,
+      expiration_date: data.item.expiration_date ?? null,
     };
 
-  onItemAdded?.(newItem);
+    onItemAdded?.(newItem);
+    // schedule notifications for this item (if expiration exists)
+    scheduleNotificationsForItem(newItem);
 
     setOpen(false);
     resetForm();
@@ -175,21 +217,17 @@ export default function AddItemForm({
   return (
     <>
       <Pressable
-        onPress={() => setOpen(true)}
-        style={({ pressed }) => [
-          styles.trigger,
-          pressed && styles.triggerPressed,
-        ]}
+        onPress={() => {
+          // sync draft unit each time you open
+          setDraftUnit(unit);
+          setOpen(true);
+        }}
+        style={({ pressed }) => [styles.trigger, pressed && styles.triggerPressed]}
       >
         <Text style={styles.triggerText}>Add Item</Text>
       </Pressable>
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="fade"
-        onRequestClose={cancelHandler}
-      >
+      <Modal visible={open} transparent animationType="fade" onRequestClose={cancelHandler}>
         <Pressable style={styles.backdrop} onPress={cancelHandler} />
 
         <KeyboardAvoidingView
@@ -203,7 +241,10 @@ export default function AddItemForm({
             <TextInput
               value={name}
               onFocus={() => setActivePicker(null)}
-              onChangeText={setName}
+              onChangeText={(t) => {
+                setName(t);
+                applySmartExpiration(t, purchaseDate ?? new Date());
+              }}
               placeholder="e.g. Rice"
               style={styles.input}
               returnKeyType="done"
@@ -233,16 +274,10 @@ export default function AddItemForm({
                   </Pressable>
 
                   <Modal visible={unitOpen} transparent animationType="fade">
-                    <Pressable
-                      style={styles.backdrop}
-                      onPress={() => setUnitOpen(false)}
-                    />
+                    <Pressable style={styles.backdrop} onPress={() => setUnitOpen(false)} />
                     <View style={styles.unitSheet}>
                       <View style={styles.unitSheetHeader}>
-                        <Pressable
-                          onPress={() => setUnitOpen(false)}
-                          style={styles.sheetBtn}
-                        >
+                        <Pressable onPress={() => setUnitOpen(false)} style={styles.sheetBtn}>
                           <Text style={styles.sheetBtnText}>Cancel</Text>
                         </Pressable>
                         <Pressable
@@ -252,11 +287,7 @@ export default function AddItemForm({
                           }}
                           style={styles.sheetBtn}
                         >
-                          <Text
-                            style={[styles.sheetBtnText, { fontWeight: "700" }]}
-                          >
-                            Done
-                          </Text>
+                          <Text style={[styles.sheetBtnText, { fontWeight: "700" }]}>Done</Text>
                         </Pressable>
                       </View>
 
@@ -264,7 +295,7 @@ export default function AddItemForm({
                         selectedValue={draftUnit}
                         onValueChange={(val) => setDraftUnit(val as Unit)}
                         style={{ height: 216, backgroundColor: "white" }}
-                        itemStyle={{ color: "#111827" }}  
+                        itemStyle={{ color: "#111827" }}
                       >
                         {UNIT_OPTIONS.map((u) => (
                           <Picker.Item key={u} label={u} value={u} color="#111827" />
@@ -289,7 +320,6 @@ export default function AddItemForm({
             </View>
 
             <Text style={styles.label}>Purchase date (optional)</Text>
-
             <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
               <Pressable
                 onPress={openPurchasePicker}
@@ -298,7 +328,7 @@ export default function AddItemForm({
                   { flex: 1 },
                   pressed && styles.dateButtonPressed,
                 ]}
-                >
+              >
                 <Text style={styles.dateButtonText}>
                   {purchaseDate ? purchaseDate.toLocaleDateString() : "Not set"}
                 </Text>
@@ -306,11 +336,14 @@ export default function AddItemForm({
 
               {purchaseDate !== null && (
                 <Pressable
-                onPress={() => {
-                  setPurchaseDate(null);
-                  setActivePicker(null);
-                }}
-                style={[styles.btn, styles.btnGhost, { minWidth: 70, height: 44 }]}
+                  onPress={() => {
+                    setPurchaseDate(null);
+                    setDraftPurchaseDate(new Date());
+                    setActivePicker(null);
+                    // if we're still using smart defaults, recompute using "today" base
+                    if (!expirationTouched) applySmartExpiration(name, new Date());
+                  }}
+                  style={[styles.btn, styles.btnGhost, { minWidth: 70, height: 44 }]}
                 >
                   <Text style={[styles.btnText, styles.btnGhostText]}>Clear</Text>
                 </Pressable>
@@ -328,27 +361,40 @@ export default function AddItemForm({
                     if (selected) setDraftPurchaseDate(selected);
                   }}
                 />
-                <Pressable
-                  style={{ alignSelf: "flex-end", padding: 8 }}
-                  onPress={commitPicker}
-                >
+                <Pressable style={{ alignSelf: "flex-end", padding: 8 }} onPress={commitPicker}>
                   <Text style={{ fontWeight: "600", color: "#111827" }}>Done</Text>
                 </Pressable>
               </View>
             )}
 
-            <Text style={styles.label}>Expiration date *</Text>
-            <Pressable
-              onPress={openExpirationPicker}
-              style={({ pressed }) => [
-                styles.dateButton,
-                pressed && styles.dateButtonPressed,
-              ]}
-            >
-              <Text style={styles.dateButtonText}>
-                {expirationDate.toLocaleDateString()}
-              </Text>
-            </Pressable>
+            <Text style={styles.label}>Expiration date (optional)</Text>
+            <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+              <Pressable
+                onPress={openExpirationPicker}
+                style={({ pressed }) => [
+                  styles.dateButton,
+                  { flex: 1 },
+                  pressed && styles.dateButtonPressed,
+                ]}
+              >
+                <Text style={styles.dateButtonText}>
+                  {expirationDate ? expirationDate.toLocaleDateString() : "Not set"}
+                </Text>
+              </Pressable>
+
+              {expirationDate !== null && (
+                <Pressable
+                  onPress={() => {
+                    setExpirationTouched(true);
+                    setExpirationDate(null);
+                    setActivePicker(null);
+                  }}
+                  style={[styles.btn, styles.btnGhost, { minWidth: 70, height: 44 }]}
+                >
+                  <Text style={[styles.btnText, styles.btnGhostText]}>Clear</Text>
+                </Pressable>
+              )}
+            </View>
 
             {Platform.OS === "ios" && activePicker === "expiration" && (
               <View>
@@ -362,10 +408,7 @@ export default function AddItemForm({
                     if (selected) setDraftExpirationDate(selected);
                   }}
                 />
-                <Pressable
-                  style={{ alignSelf: "flex-end", padding: 8 }}
-                  onPress={commitPicker}
-                >
+                <Pressable style={{ alignSelf: "flex-end", padding: 8 }} onPress={commitPicker}>
                   <Text style={{ fontWeight: "600", color: "#111827" }}>Done</Text>
                 </Pressable>
               </View>
@@ -380,9 +423,7 @@ export default function AddItemForm({
                   pressed && styles.btnPressed,
                 ]}
               >
-                <Text style={[styles.btnText, styles.btnGhostText]}>
-                  Cancel
-                </Text>
+                <Text style={[styles.btnText, styles.btnGhostText]}>Cancel</Text>
               </Pressable>
 
               <Pressable
@@ -531,4 +572,3 @@ const styles = StyleSheet.create({
   btnText: { color: "white", fontWeight: "700" },
   btnGhostText: { color: "#111827" },
 });
-

@@ -1,3 +1,4 @@
+// mobile/types/recipe.ts
 export type Recipe = {
   id: string;
   title: string;

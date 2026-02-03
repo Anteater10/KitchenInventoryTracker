@@ -1,3 +1,4 @@
+// mobile/components/recipeCard.tsx
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "./themed-text";

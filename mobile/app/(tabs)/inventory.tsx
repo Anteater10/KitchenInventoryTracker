@@ -24,7 +24,7 @@ import { sortItems, type SortKey } from "@/utils/inventoryView";
 import {
   cancelItemNotifications,
   scheduleNotificationsForItem,
-} from "@/utils/notifications.native";
+} from "@/utils/notifications";
 
 // Backend Config
 const DEV_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
@@ -158,7 +158,10 @@ export default function InventoryScreen() {
             <ThemedText type="title">Kitchen</ThemedText>
             {!loading && <ThemedText style={styles.subtitle}>{inventoryItems.length} items tracked</ThemedText>}
           </View>
-          <Pressable onPress={() => { setTempFilters(activeFilters); setIsMenuVisible(true); }} style={styles.iconButton}>
+          <Pressable 
+            onPress={() => { setTempFilters(activeFilters); setIsMenuVisible(true); }} 
+            style={({pressed}) => [styles.iconButton, styles.rightAction, pressed && { opacity: 0.7 }]}
+          >
             <Ionicons name="options-outline" size={24} color="#007AFF" />
             {activeFilters.length > 0 && <View style={styles.filterDot} />}
           </Pressable>
@@ -186,8 +189,64 @@ export default function InventoryScreen() {
           refreshing={loading}
         />
       )}
+      <Modal
+        visible={isMenuVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsMenuVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsMenuVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <ThemedView style={styles.bottomSheet}>
+                <View style={styles.sheetHandle} />
+                
+                <View style={styles.sheetHeader}>
+                  <ThemedText style={styles.sheetTitle}>Sort & Filter</ThemedText>
+                  <Pressable onPress={() => {setTempFilters([]); setActiveFilters([]);}}>
+                    <ThemedText style={styles.resetText}>Reset</ThemedText>
+                  </Pressable>
+                </View>
 
-      {/* Filter Modal Logic... (Keep your existing Modal code here) */}
+                <ThemedText style={styles.sectionTitle}>Sort By</ThemedText>
+                  <View style={styles.pillContainer}>
+                    {['expiration', 'alphabet', 'addDate'].map((key) => (
+                      <Pressable 
+                        key={key}
+                        onPress={() => setSortKey(key as SortKey)}
+                        style={[styles.pill, sortKey === key && styles.pillActive]}
+                      >
+                        <ThemedText style={[styles.pillText, sortKey === key && styles.pillTextActive]}>
+                          {key === 'expiration' ? 'Expiration' : 
+                          key === 'alphabet' ? 'A-Z' : 'Date Added'} 
+                        </ThemedText>
+                      </Pressable>
+                    ))}
+                  </View>
+
+                <ThemedText style={styles.sectionTitle}>Categories</ThemedText>
+                <View style={styles.pillContainer}>
+                  {['Fridge', 'Pantry', 'Dairy', 'Produce'].map((cat) => (
+                    <Pressable 
+                      key={cat}
+                      onPress={() => setTempFilters(prev => prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat])}
+                      style={[styles.pill, tempFilters.includes(cat) && styles.pillActive]}
+                    >
+                      <ThemedText style={[styles.pillText, tempFilters.includes(cat) && styles.pillTextActive]}>
+                        {cat}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Pressable style={styles.applyButton} onPress={() => {setActiveFilters(tempFilters); setIsMenuVisible(false);}}>
+                  <ThemedText style={styles.applyButtonText}>Apply Filters</ThemedText>
+                </Pressable>
+              </ThemedView>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       <Modal visible={editingItem !== null} animationType="slide">
         {editingItem && (

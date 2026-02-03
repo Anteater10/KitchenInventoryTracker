@@ -34,10 +34,10 @@ export default function InventoryScreen() {
   // inventory states
   const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee";
   const [householdId, setHouseholdId] = useState<string>(TEST_HOUSEHOLD_ID); // add logic for fetching household ID
-  const [inventoryItems, setInventoryItems] = useState<Item[]>(MOCK_DATA);
+  const [inventoryItems, setInventoryItems] = useState<Item[]>([]);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
+  const [activeFilters, setActiveFilters] = useState<string[]>([]); //if you want to use mock data input here
   const [tempFilters, setTempFilters] = useState<string[]>([]);
   // menu visibility state
   const [isMenuVisible, setIsMenuVisible] = useState(false);

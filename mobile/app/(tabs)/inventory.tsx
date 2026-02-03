@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -25,50 +25,24 @@ import {
   cancelItemNotifications,
   scheduleNotificationsForItem,
 } from "@/utils/notifications";
-
-// Backend Config - Ensure this IP matches your laptop on UCSB Wi-Fi
-const COMPUTER_IP = '169.231.156.151'; 
-
-const DEV_URL = `http://${COMPUTER_IP}:8000`;
-export const API_BASE_URL = __DEV__ ? DEV_URL : 'https://your-production-url.fly.dev';
+import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 
 export default function InventoryScreen() {
-  const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee";
-  
-  const [householdId] = useState<string>(TEST_HOUSEHOLD_ID);
-  const [inventoryItems, setInventoryItems] = useState<Item[]>([]);
-  const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const {
+    householdId,
+    items: inventoryItems,
+    addItem,
+    updateItem,
+    deleteItem,
+    loading,
+    refreshInventory,
+  } = useInventory();
 
+  const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
   const [tempFilters, setTempFilters] = useState<string[]>([]);
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchInventory();
-  }, []);
-
-  const fetchInventory = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`);
-      const data = await response.json();
-      if (data.ok) {
-        const mappedItems = data.items.map((it: any) => ({
-          ...it,
-          name: it.display_name,
-        }));
-        setInventoryItems(mappedItems);
-      }
-    } catch (error) {
-      console.error("Fetch error:", error);
-      Alert.alert("Connection Error", "Could not reach the kitchen server.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
     if (activeFilters.length > 0) {
@@ -101,9 +75,8 @@ export default function InventoryScreen() {
           expiration_date: data.item.expiration_date,
         };
 
-        setInventoryItems((prev) =>
-          prev.map((it) => (it.id === updatedItem.id ? updatedItem : it))
-        );
+        // update global context
+        updateItem(updatedItem);
 
         if (updatedItem.expiration_date) {
           await scheduleNotificationsForItem(updatedItem);
@@ -118,10 +91,6 @@ export default function InventoryScreen() {
     }
   };
 
-  const handleNewItem = (item: Item) => {
-    setInventoryItems((prev) => [...prev, item]);
-  };
-
   const handleDelete = (item: Item) => {
     const message = `Are you sure you want to delete '${item.name}'?`;
     const onConfirm = async () => {
@@ -129,8 +98,9 @@ export default function InventoryScreen() {
         const response = await fetch(`${API_BASE_URL}/items/${item.id}`, { method: 'DELETE' });
         const data = await response.json();
         if (data.ok) {
+          // update global context
+          deleteItem(item.id);
           await cancelItemNotifications(item.id);
-          setInventoryItems((prev) => prev.filter((it) => it.id !== item.id));
         }
       } catch (error) {
         Alert.alert("Error", "Failed to delete item.");
@@ -152,7 +122,7 @@ export default function InventoryScreen() {
       <ThemedView style={styles.header}>
         <View style={styles.titleRow}>
           <View style={styles.leftAction}>
-            <AddItemForm householdId={householdId} onItemAdded={handleNewItem} />
+            <AddItemForm householdId={householdId} onItemAdded={(item) => addItem(item)} />
           </View>
           <View style={styles.centeredTextGroup}>
             <ThemedText type="title">Kitchen</ThemedText>
@@ -183,10 +153,10 @@ export default function InventoryScreen() {
               onDeletePress={() => handleDelete(item)}
             />
           )}
+          onRefresh={refreshInventory}
+          refreshing={loading}
           ListEmptyComponent={<ThemedText style={{ textAlign: 'center', marginTop: 50 }}>Kitchen is empty!</ThemedText>}
           contentContainerStyle={styles.list}
-          onRefresh={fetchInventory}
-          refreshing={loading}
         />
       )}
       <Modal
@@ -200,7 +170,6 @@ export default function InventoryScreen() {
             <TouchableWithoutFeedback>
               <ThemedView style={styles.bottomSheet}>
                 <View style={styles.sheetHandle} />
-                
                 <View style={styles.sheetHeader}>
                   <ThemedText style={styles.sheetTitle}>Sort & Filter</ThemedText>
                   <Pressable onPress={() => {setTempFilters([]); setActiveFilters([]);}}>
@@ -208,6 +177,7 @@ export default function InventoryScreen() {
                   </Pressable>
                 </View>
 
+  
                 <ThemedText style={styles.sectionTitle}>Sort By</ThemedText>
                   <View style={styles.pillContainer}>
                     {['expiration', 'alphabet', 'addDate'].map((key) => (

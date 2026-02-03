@@ -1,10 +1,10 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, Pressable, Platform } from 'react-native';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 import { IconSymbol } from './ui/icon-symbol';
 import { Item } from '../types/item';
-import { Pressable } from 'react-native';
 import { calculateDaysToExpiration } from '../utils/expiration';
+import { Ionicons } from "@expo/vector-icons";
 
 interface InventoryItemProps {
   item: Item;
@@ -13,13 +13,19 @@ interface InventoryItemProps {
 }
 
 export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
+  const isApple = Platform.OS === 'ios';
+
   return (
     <ThemedView style={styles.container}>
       <Pressable style={styles.leftSection} onPress={onPress}>
-          {/* placeholder icon from ui folder */}
-          <IconSymbol name="bag.fill" size={24} color="#888" />
+          {isApple ? (
+            <IconSymbol name="bag.fill" size={24} color="#888" />
+          ) : (
+            <Ionicons name="bag-handle" size={24} color="#888" />
+          )}
+          
           <View style={styles.textDetails}>
-            <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
+            <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
             <ThemedText style={styles.subtext}>
               Qty: {item.quantity} • {calculateDaysToExpiration(item.expiration_date)}d left
             </ThemedText>
@@ -33,15 +39,19 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
           </ThemedText>
         </View>
 
-        <View style={styles.trashButton}>
-        <Pressable onPress={onDeletePress}>
-          <IconSymbol
-            name="trash"
-            size={18}
-            color="#444"
-          />
+        <Pressable 
+          onPress={onDeletePress} 
+          style={({ pressed }) => [
+            styles.trashButton, 
+            pressed && { opacity: 0.6 }
+          ]}
+        >
+          {isApple ? (
+            <IconSymbol name="trash" size={18} color="#FF3B30" />
+          ) : (
+            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+          )}
         </Pressable>
-        </View>
       </View>
     </ThemedView>
   );

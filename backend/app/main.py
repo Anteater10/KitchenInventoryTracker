@@ -15,6 +15,7 @@ load_dotenv(ENV_PATH)
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
 app = FastAPI()
 
@@ -25,6 +26,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def require_spoonacular_key():
+    if not SPOONACULAR_API_KEY:
+        return {
+            "ok": False,
+            "message": "Missing SPOONACULAR_API_KEY in backend/.env",
+        }
+    return None
 
 @app.get("/")
 def read_root():
@@ -69,6 +79,59 @@ def get_household_inventory(household_id: str):
         "household_id": household_id,
         "items": r.json()
     }
+
+
+@app.get("/recipes/search")
+def search_recipes(query: str, number: int = 10):
+    missing = require_spoonacular_key()
+    if missing:
+        return missing
+
+    r = requests.get(
+        "https://api.spoonacular.com/recipes/complexSearch",
+        params={
+            "apiKey": SPOONACULAR_API_KEY,
+            "query": query,
+            "number": number,
+            "addRecipeInformation": True,
+        },
+        timeout=8,
+    )
+    if r.status_code != 200:
+        return {
+            "ok": False,
+            "message": "Failed to fetch recipes",
+            "spoonacular_status": r.status_code,
+            "spoonacular_error": r.text,
+        }
+    return {"ok": True, "results": r.json().get("results", [])}
+
+
+@app.get("/recipes/by-ingredients")
+def recipes_by_ingredients(ingredients: str, number: int = 10, ranking: int = 1):
+    missing = require_spoonacular_key()
+    if missing:
+        return missing
+
+    r = requests.get(
+        "https://api.spoonacular.com/recipes/findByIngredients",
+        params={
+            "apiKey": SPOONACULAR_API_KEY,
+            "ingredients": ingredients,
+            "number": number,
+            "ranking": ranking,
+            "ignorePantry": True,
+        },
+        timeout=8,
+    )
+    if r.status_code != 200:
+        return {
+            "ok": False,
+            "message": "Failed to fetch recipes by ingredients",
+            "spoonacular_status": r.status_code,
+            "spoonacular_error": r.text,
+        }
+    return {"ok": True, "results": r.json()}
 
 class NewItemBody(BaseModel): 
     household_id: str = Field(..., min_length=1)

@@ -119,7 +119,7 @@ export default function InventoryScreen() {
         <View style={styles.titleRow}>
 
           <View style={styles.leftAction}>
-            <AddItemForm householdId={householdId} />
+            <AddItemForm householdId={householdId} onItemAdded={handleNewItem} />
           </View>
 
           <View style={styles.centeredTextGroup}>

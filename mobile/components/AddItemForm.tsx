@@ -9,6 +9,7 @@ import {
   Modal,
   KeyboardAvoidingView,
 } from "react-native";
+import Constants from "expo-constants";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
@@ -122,7 +123,17 @@ export default function AddItemForm({
   const submitHandler = async () => {
     if (!canSave) return;
 
-    const API_BASE = Platform.OS === "android" ? "http://10.0.2.2:8000" : "http://127.0.0.1:8000";
+    const API_BASE =
+      process.env.EXPO_PUBLIC_API_BASE ??
+      (() => {
+        const hostUri =
+          Constants.expoConfig?.hostUri ?? Constants.manifest?.debuggerHost;
+        const devHost = hostUri ? hostUri.split(":")[0] : null;
+        if (Platform.OS === "android") {
+          return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
+        }
+        return devHost ? `http://${devHost}:8000` : "http://127.0.0.1:8000";
+      })();
 
     const payload = {
       household_id: householdId,

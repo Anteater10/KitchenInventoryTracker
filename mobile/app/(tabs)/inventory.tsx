@@ -26,8 +26,10 @@ import {
   scheduleNotificationsForItem,
 } from "@/utils/notifications";
 
-// Backend Config
-const DEV_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
+// Backend Config - Ensure this IP matches your laptop on UCSB Wi-Fi
+const COMPUTER_IP = '169.231.156.151'; 
+
+const DEV_URL = `http://${COMPUTER_IP}:8000`;
 export const API_BASE_URL = __DEV__ ? DEV_URL : 'https://your-production-url.fly.dev';
 
 export default function InventoryScreen() {
@@ -99,12 +101,10 @@ export default function InventoryScreen() {
           expiration_date: data.item.expiration_date,
         };
 
-        // UI Update
         setInventoryItems((prev) =>
           prev.map((it) => (it.id === updatedItem.id ? updatedItem : it))
         );
 
-        // Notification Logic
         if (updatedItem.expiration_date) {
           await scheduleNotificationsForItem(updatedItem);
         } else {

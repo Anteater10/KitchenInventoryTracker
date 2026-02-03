@@ -1,10 +1,9 @@
-
 export type Item = {
   id: string;
   household_id: string;
   name: string;
   purchase_date: string; // ISO format
-  expiration_date: string; // ISO format
+  expiration_date: string | null; // allow unknown
   quantity: number;
 };
 
@@ -13,7 +12,7 @@ export type ItemPayload = {
   household_id: string;
   display_name: string;
   purchase_date: string;
-  expiration_date: string;
+  expiration_date: string | null;
   quantity: number;
 };
 
@@ -35,4 +34,4 @@ export const UNIT_OPTIONS = [
 
 export type Unit = (typeof UNIT_OPTIONS)[number];
 
-export type ExpirationStatus = 'EXPIRED' | 'IMMEDIATE' | 'SOON' | 'GOOD_TO_GO';
+export type ExpirationStatus = "EXPIRED" | "IMMEDIATE" | "SOON" | "GOOD_TO_GO";

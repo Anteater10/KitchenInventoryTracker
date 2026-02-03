@@ -1,9 +1,10 @@
-import { StyleSheet, View, Pressable } from "react-native";
-import { ThemedText } from "./themed-text";
-import { ThemedView } from "./themed-view";
-import { IconSymbol } from "./ui/icon-symbol";
-import { Item } from "../types/item";
+import { StyleSheet, View, Pressable, Platform } from 'react-native';
+import { ThemedText } from './themed-text';
+import { ThemedView } from './themed-view';
+import { IconSymbol } from './ui/icon-symbol';
+import { Item } from '../types/item';
 import { calculateDaysToExpiration, getExpirationStatusFromDate } from "../utils/expiration";
+import { Ionicons } from "@expo/vector-icons";
 
 interface InventoryItemProps {
   item: Item;
@@ -40,6 +41,7 @@ const STATUS_COLORS = {
 } as const;
 
 export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
+  const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
   const colors = STATUS_COLORS[status];
@@ -65,11 +67,16 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
       ]}
     >
       <Pressable style={styles.leftSection} onPress={onPress}>
-        <IconSymbol name="bag.fill" size={24} color="#888" />
-        <View style={styles.textDetails}>
-          <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
-          <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
-        </View>
+          {isApple ? (
+            <IconSymbol name="bag.fill" size={24} color="#888" />
+          ) : (
+            <Ionicons name="bag-handle" size={24} color="#888" />
+          )}
+          
+          <View style={styles.textDetails}>
+            <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
+            <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
+          </View>
       </Pressable>
 
       <View style={styles.rightSection}>
@@ -77,11 +84,19 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
           <ThemedText style={styles.dateText}>{expText}</ThemedText>
         </View>
 
-        <View style={styles.trashButton}>
-          <Pressable onPress={onDeletePress}>
-            <IconSymbol name="trash" size={18} color="#444" />
-          </Pressable>
-        </View>
+        <Pressable 
+          onPress={onDeletePress} 
+          style={({ pressed }) => [
+            styles.trashButton, 
+            pressed && { opacity: 0.6 }
+          ]}
+        >
+          {isApple ? (
+            <IconSymbol name="trash" size={18} color="#FF3B30" />
+          ) : (
+            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+          )}
+        </Pressable>
       </View>
     </ThemedView>
   );
@@ -97,7 +112,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(0,0,0,0.08)",
     borderLeftWidth: 5,
-    borderLeftColor: "transparent",
     borderRadius: 12,
     marginBottom: 10,
   },
@@ -131,8 +145,8 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   trashButton: {
-    padding: 6,
-    borderRadius: 6,
+    padding: 8,
+    borderRadius: 8,
     backgroundColor: "rgba(0,0,0,0.03)",
   },
 });

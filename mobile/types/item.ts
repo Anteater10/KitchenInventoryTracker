@@ -11,7 +11,7 @@ export type ItemPayload = {
   id: string;
   household_id: string;
   display_name: string;
-  purchase_date: string;
+  purchase_date: string | null;
   expiration_date: string | null;
   quantity: number;
 };

@@ -1,7 +1,9 @@
 export type Recipe = {
   id: string;
   title: string;
-  items: string[];        // list of used ingredients (ids)
+  uses: string[]; 
+  missing: string[];      
   totalIngredients: number;
   timeMinutes: number;
+  score?: number;
 };

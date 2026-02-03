@@ -8,6 +8,7 @@ import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date
+from services.inventory_match import score_and_sort_findbyingredients
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -81,38 +82,33 @@ def get_household_inventory(household_id: str):
     }
 
 
-@app.get("/recipes/search")
-def search_recipes(query: str, number: int = 10):
+@app.get("/recipes/by-ingredients/scored")
+def recipes_by_ingredients_scored(
+    household_id: str,
+    ingredients: str,
+    number: int = 10,
+    ranking: int = 1,
+):
+    """
+    Same Spoonacular call as /recipes/by-ingredients, but enriched with KIT matching/scoring.
+    We fetch household inventory to weight matches by expiration.
+    """
     missing = require_spoonacular_key()
     if missing:
         return missing
 
-    r = requests.get(
-        "https://api.spoonacular.com/recipes/complexSearch",
-        params={
-            "apiKey": SPOONACULAR_API_KEY,
-            "query": query,
-            "number": number,
-            "addRecipeInformation": True,
-        },
+    # pull household inventory
+    inv = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_items?household_id=eq.{household_id}&status=eq.active&select=id,canonical_name,display_name,expiration_date",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
         timeout=8,
     )
-    if r.status_code != 200:
-        return {
-            "ok": False,
-            "message": "Failed to fetch recipes",
-            "spoonacular_status": r.status_code,
-            "spoonacular_error": r.text,
-        }
-    return {"ok": True, "results": r.json().get("results", [])}
+    if inv.status_code != 200:
+        return {"ok": False, "message": "Failed to fetch inventory for scoring", "status": inv.status_code, "error": inv.text}
 
+    inventory_items = inv.json()
 
-@app.get("/recipes/by-ingredients")
-def recipes_by_ingredients(ingredients: str, number: int = 10, ranking: int = 1):
-    missing = require_spoonacular_key()
-    if missing:
-        return missing
-
+    # fetch recipes by ingredients from Spoonacular
     r = requests.get(
         "https://api.spoonacular.com/recipes/findByIngredients",
         params={
@@ -131,7 +127,11 @@ def recipes_by_ingredients(ingredients: str, number: int = 10, ranking: int = 1)
             "spoonacular_status": r.status_code,
             "spoonacular_error": r.text,
         }
-    return {"ok": True, "results": r.json()}
+
+    raw = r.json()
+    scored = score_and_sort_findbyingredients(raw, inventory_items)
+
+    return {"ok": True, "results": scored}
 
 class NewItemBody(BaseModel): 
     household_id: str = Field(..., min_length=1)

@@ -9,6 +9,7 @@ import RecipeCard from "@/components/recipeCard";
 import { Recipe } from "@/types/recipe";
 
 const DEFAULT_INGREDIENTS = ["spinach", "milk"];
+const householdId = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"; // test household id
 
 export default function RecipesScreen() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -33,9 +34,9 @@ export default function RecipesScreen() {
       setErrorMessage(null);
       try {
         const res = await fetch(
-          `${API_BASE}/recipes/by-ingredients?ingredients=${encodeURIComponent(
-            ingredients.join(",")
-          )}&number=10`
+          `${API_BASE}/recipes/by-ingredients/scored?household_id=${encodeURIComponent(
+            householdId
+          )}&ingredients=${encodeURIComponent(ingredients.join(","))}&number=10`
         );
         const data = await res.json();
         if (!res.ok || data.ok === false) {
@@ -43,14 +44,17 @@ export default function RecipesScreen() {
         }
 
         const mapped: Recipe[] = (data.results ?? []).map((item: any) => {
-          const used = (item.usedIngredients ?? []).map((u: any) => u.name);
-          const missed = (item.missedIngredients ?? []).map((m: any) => m.name);
+          const uses = item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name);
+          const missing = item.kit_match?.missing ?? (item.missedIngredients ?? []).map((m: any) => m.name);
+
           return {
             id: String(item.id),
             title: item.title ?? "Untitled recipe",
-            items: [...used, ...missed],
-            totalIngredients: (used.length + missed.length) || 0,
+            uses,
+            missing,
+            totalIngredients: uses.length + missing.length,
             timeMinutes: item.readyInMinutes ?? 0,
+            score: item.kit_match?.score ?? 0, // useful for debugging
           };
         });
         setRecipes(mapped);

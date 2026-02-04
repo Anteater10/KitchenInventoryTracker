@@ -1,4 +1,5 @@
-import { useState } from "react";
+// mobile/components/EditItemForm.tsx
+import { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -9,287 +10,241 @@ import {
   Modal,
   KeyboardAvoidingView,
 } from "react-native";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
-import { Picker } from "@react-native-picker/picker";
-import {
-  UNIT_OPTIONS,
-  type ActivePicker,
-  type Item,
-  type ItemPayload,
-  type Unit,
-} from "@/types/item";
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { Item, ItemPayload } from "@/types/item";
 
 import Constants from "expo-constants";
 
 type EditItemFormProps = {
   item: Item;
   onSubmit: (updated: ItemPayload) => void;
-  onCancel: () => void;
+  onCancel: () => void; 
 };
 
-export default function EditItemForm({item, onSubmit, onCancel}: EditItemFormProps) {
+function toISODate(d: Date) {
+  return d.toISOString().split("T")[0]; // YYYY-MM-DD
+}
+
+export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormProps) {
   const [display_name, setName] = useState(item.name);
-  const [quantity, setQuantity] = useState(item.quantity);
-  const [purchaseDate, setPurchaseDate] = useState<Date>(
-    item.purchase_date ? new Date(item.purchase_date) : new Date()
-  );
-  const [expirationDate, setExpirationDate] = useState<Date>(
-    item.expiration_date ? new Date(item.expiration_date) : new Date()
+  const [quantity, setQuantity] = useState<number>(item.quantity);
+
+  const [purchaseDate, setPurchaseDate] = useState<Date | null>(
+    item.purchase_date ? new Date(item.purchase_date) : null
   );
 
-  //  /* for iOS date pickers*/
-  // const [showPurchasePicker, setShowPurchasePicker] = useState(false);
-  // const [showExpirationPicker, setShowExpirationPicker] = useState(false);
+  const [expirationDate, setExpirationDate] = useState<Date | null>(
+    item.expiration_date ? new Date(item.expiration_date) : null
+  );
 
-  //consistent pickers:
-  const [draftExpirationDate, setDraftExpirationDate] =
-    useState<Date>(expirationDate);
-  const [activePicker, setActivePicker] = useState<ActivePicker>(null);
-  const [draftPurchaseDate, setDraftPurchaseDate] = useState<Date>
-  (item.purchase_date ? new Date(item.purchase_date) : new Date());
+  // iOS picker visibility
+  const [showPurchasePicker, setShowPurchasePicker] = useState(false);
+  const [showExpirationPicker, setShowExpirationPicker] = useState(false);
 
-  const hasChanged =
-    display_name !== item.name ||
-    quantity !== item.quantity ||
-    purchaseDate.toISOString().split("T")[0] !== item.purchase_date ||
-    expirationDate.toISOString().split("T")[0] !== item.expiration_date;
+  const hasChanged = useMemo(() => {
+    const purchaseIso = purchaseDate ? toISODate(purchaseDate) : null;
+    const expIso = expirationDate ? toISODate(expirationDate) : null;
 
-  const canSave =
-    display_name.trim().length > 0 &&
-    Number.isInteger(quantity) &&
-    quantity > 0 &&
-    (expirationDate >= purchaseDate) &&
-    hasChanged;
+    return (
+      display_name.trim() !== item.name ||
+      quantity !== item.quantity ||
+      purchaseIso !== (item.purchase_date ?? null) ||
+      expIso !== (item.expiration_date ?? null)
+    );
+  }, [display_name, quantity, purchaseDate, expirationDate, item]);
 
+  const canSave = useMemo(() => {
+    const nameOk = display_name.trim().length > 0;
+    const qtyOk = Number.isInteger(quantity) && quantity > 0;
+
+    const dateOk =
+      purchaseDate == null ||
+      expirationDate == null ||
+      expirationDate >= purchaseDate;
+
+    return nameOk && qtyOk && dateOk && hasChanged;
+  }, [display_name, quantity, purchaseDate, expirationDate, hasChanged]);
 
   const openPurchasePicker = () => {
-  if (Platform.OS === "android") {
-    DateTimePickerAndroid.open({
-      value: purchaseDate,
-      mode: "date",
-      onChange: (_e, selected) => {
-        if (selected) {
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: purchaseDate ?? new Date(),
+        mode: "date",
+        onChange: (_e, selected) => {
+          if (!selected) return;
           setPurchaseDate(selected);
-          if (selected > expirationDate) setExpirationDate(selected);
-        }
-      },
-    });
-  }
-  setDraftPurchaseDate(purchaseDate);
-  setActivePicker("purchase");
-};
+          if (expirationDate && selected > expirationDate) {
+            setExpirationDate(selected);
+          }
+        },
+      });
+    } else {
+      setShowPurchasePicker(true);
+    }
+  };
 
   const openExpirationPicker = () => {
     if (Platform.OS === "android") {
       DateTimePickerAndroid.open({
-        value: expirationDate,
+        value: expirationDate ?? purchaseDate ?? new Date(),
         mode: "date",
-        minimumDate: purchaseDate,
+        minimumDate: purchaseDate ?? undefined,
         onChange: (_e, selected) => {
-          if (selected) setExpirationDate(selected);
+          if (!selected) return;
+          setExpirationDate(selected);
         },
       });
-      return;
+    } else {
+      setShowExpirationPicker(true);
     }
-    setDraftExpirationDate(expirationDate);
-    setActivePicker("expiration");
   };
 
-  const commitPicker = () => {
-    if (activePicker === "purchase") {
-      const nextPurchase = draftPurchaseDate;
-      setPurchaseDate(nextPurchase);
-      if (expirationDate < nextPurchase) setExpirationDate(nextPurchase);
-    }
-    if (activePicker === "expiration") setExpirationDate(draftExpirationDate);
-    setActivePicker(null);
-  };
+  const clearExpiration = () => setExpirationDate(null);
+  const clearPurchase = () => setPurchaseDate(null);
 
   const submitHandler = () => {
     if (!canSave) return;
 
-    const API_BASE =
-      process.env.EXPO_PUBLIC_API_BASE ??
-      (() => {
-        const hostUri =
-          Constants.expoConfig?.hostUri ?? Constants.manifest?.debuggerHost;
-        const devHost = hostUri ? hostUri.split(":")[0] : null;
-        if (Platform.OS === "android") {
-          return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
-        }
-        return devHost ? `http://${devHost}:8000` : "http://127.0.0.1:8000";
-      })();
-
     const payload: ItemPayload = {
       id: item.id,
       household_id: item.household_id,
-      display_name, //matches database
+      display_name: display_name.trim(),
       quantity,
-      purchase_date: purchaseDate.toISOString().split("T")[0], // YYYY-MM-DD
-      expiration_date: expirationDate.toISOString().split("T")[0],
-  };
+      purchase_date: purchaseDate ? toISODate(purchaseDate) : null,
+      expiration_date: expirationDate ? toISODate(expirationDate) : null,
+    };
 
     onSubmit(payload);
   };
 
-  const cancelHandler = () => {
-    onCancel();
-  }
-
   return (
-    <KeyboardAvoidingView style = {{flex: 1, backgroundColor: '#fff'}} behavior = "padding">
-    <View style={styles.card}>
-      <Text style={styles.title}>Edit Item</Text>
+    <KeyboardAvoidingView 
+      style={{ flex: 1 }} 
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <View style={styles.card}>
+        <Text style={styles.title}>Edit Item</Text>
 
-      <Text style={styles.label}>Name *</Text>
-      <TextInput
-        value={display_name}
-        placeholder={item.name}
-        onChangeText={setName}
-        style={styles.input}
-      />
+        <Text style={styles.label}>Name *</Text>
+        <TextInput
+          value={display_name}
+          onChangeText={setName}
+          style={styles.input}
+          returnKeyType="done"
+        />
 
-      <Text style={styles.label}>Quantity *</Text>
-      <TextInput
-        value={String(quantity)}
-        placeholder={String(item.quantity)}
-        keyboardType="numeric"
-        onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
-        style={styles.input}
-      />
+        <Text style={styles.label}>Quantity *</Text>
+        <TextInput
+          value={String(quantity)}
+          keyboardType="numeric"
+          onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
+          style={styles.input}
+          returnKeyType="done"
+        />
 
-      <Text style={styles.label}>Purchase Date</Text>
-      <Pressable onPress={openPurchasePicker} style={styles.dateButton}>
-        <Text>
-          {purchaseDate.toLocaleDateString()}
-        </Text>
-      </Pressable>
-      
-      {Platform.OS === "ios" &&
-          activePicker === "purchase" && (
-            <View>
-              <DateTimePicker
-                value={draftPurchaseDate}
-                mode="date"
-                display="spinner"
-                textColor="#111827" 
-                onChange={(_, selected) => {
-                  if (selected)
-                    setDraftPurchaseDate(selected);
-                }}
-              />
-              <Pressable
-                onPress={commitPicker}
-                style={styles.doneBtn}
-              >
-                <Text style={styles.doneText}>Done</Text>
-              </Pressable>
-            </View>
+        <Text style={styles.label}>Purchase Date (optional)</Text>
+        <View style={styles.dateRow}>
+          <Pressable onPress={openPurchasePicker} style={[styles.dateButton, { flex: 1 }]}>
+            <Text style={styles.dateText}>
+              {purchaseDate ? purchaseDate.toLocaleDateString() : "Not set"}
+            </Text>
+          </Pressable>
+          {purchaseDate !== null && (
+            <Pressable onPress={clearPurchase} style={styles.clearBtn}>
+              <Text style={styles.clearBtnText}>Clear</Text>
+            </Pressable>
           )}
+        </View>
 
-      <Text style={styles.label}>Expiration Date *</Text>
-      <Pressable onPress={openExpirationPicker} style={styles.dateButton}>
-        <Text>{expirationDate.toLocaleDateString()}</Text>
-      </Pressable>
-      
+        <Text style={styles.label}>Expiration Date (optional)</Text>
+        <View style={styles.dateRow}>
+          <Pressable onPress={openExpirationPicker} style={[styles.dateButton, { flex: 1 }]}>
+            <Text style={styles.dateText}>
+              {expirationDate ? expirationDate.toLocaleDateString() : "Not set"}
+            </Text>
+          </Pressable>
+          {expirationDate !== null && (
+            <Pressable onPress={clearExpiration} style={styles.clearBtn}>
+              <Text style={styles.clearBtnText}>Clear</Text>
+            </Pressable>
+          )}
+        </View>
 
- {Platform.OS === "ios" &&
-   activePicker === "expiration" && (
-     <View>
-       <DateTimePicker
-         value={draftExpirationDate}
-         mode="date"
-         display="spinner"
-         minimumDate={purchaseDate ?? undefined}
-         textColor="#111827"
-         onChange={(_, selected) => {
-           if (selected) setDraftExpirationDate(selected);
-         }}
-       />
-     <Pressable onPress={commitPicker} style={styles.doneBtn}>
-        <Text style={styles.doneText}>Done</Text>
-     </Pressable>
-     </View>
- )}
-    
+        {/* iOS Modals for Pickers */}
+        <Modal visible={showPurchasePicker && Platform.OS === "ios"} transparent animationType="slide">
+          <Pressable style={styles.modalBackdrop} onPress={() => setShowPurchasePicker(false)} />
+          <View style={styles.modalSheet}>
+            <DateTimePicker
+              value={purchaseDate ?? new Date()}
+              mode="date"
+              display="spinner"
+              onChange={(_e, selected) => {
+                if (selected) {
+                  setPurchaseDate(selected);
+                  if (expirationDate && selected > expirationDate) setExpirationDate(selected);
+                }
+              }}
+            />
+            <Pressable style={styles.modalDone} onPress={() => setShowPurchasePicker(false)}>
+              <Text style={styles.modalDoneText}>Done</Text>
+            </Pressable>
+          </View>
+        </Modal>
 
-      <Pressable
-        onPress={submitHandler}
-        disabled={!canSave}
-        style={[styles.btn, !canSave && styles.disabled]}
-      >
-        <Text style={styles.btnText}>Save Changes</Text>
-      </Pressable>
+        <Modal visible={showExpirationPicker && Platform.OS === "ios"} transparent animationType="slide">
+          <Pressable style={styles.modalBackdrop} onPress={() => setShowExpirationPicker(false)} />
+          <View style={styles.modalSheet}>
+            <DateTimePicker
+              value={expirationDate ?? purchaseDate ?? new Date()}
+              mode="date"
+              minimumDate={purchaseDate ?? undefined}
+              display="spinner"
+              onChange={(_e, selected) => {
+                if (selected) setExpirationDate(selected);
+              }}
+            />
+            <Pressable style={styles.modalDone} onPress={() => setShowExpirationPicker(false)}>
+              <Text style={styles.modalDoneText}>Done</Text>
+            </Pressable>
+          </View>
+        </Modal>
 
-       <Pressable
-        onPress={cancelHandler}
-        style={[styles.btn]}
-      >
-        <Text style={styles.btnText}>Cancel Changes</Text>
-      </Pressable>
+        <View style={styles.actionsRow}>
+          <Pressable onPress={onCancel} style={[styles.btn, styles.btnGhost]}>
+            <Text style={[styles.btnText, styles.btnGhostText]}>Cancel</Text>
+          </Pressable>
 
-    </View>
+          <Pressable
+            onPress={submitHandler}
+            disabled={!canSave}
+            style={[styles.btn, !canSave && styles.btnDisabled]}
+          >
+            <Text style={styles.btnText}>Save Changes</Text>
+          </Pressable>
+        </View>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    padding: 16,
-    gap: 10,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: "700",
-    marginBottom: 6,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#374151",
-  },
-  modalContainer: {
-  flex: 1,
-  justifyContent: "flex-end",
-  backgroundColor: "rgba(0,0,0,0.3)",
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
-    padding: 10,
-    fontSize: 16,
-  },
-  dateButton: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
-    padding: 12,
-  },
-  btn: {
-    marginTop: 10,
-    backgroundColor: "#111827",
-    padding: 12,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  btnText: {
-    color: "white",
-    fontWeight: "700",
-  },
-  disabled: {
-    opacity: 0.5,
-  },
-  doneBtn: {
-  alignSelf: "flex-end",
-  padding: 8,
-},
-doneText: {
-  fontWeight: "600",
-  color: "#111827",
-},
+  card: { padding: 16, gap: 10 },
+  title: { fontSize: 18, fontWeight: "700", marginBottom: 6 },
+  label: { fontSize: 12, fontWeight: "600", color: "#374151" },
+  input: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, padding: 10, fontSize: 16 },
+  dateRow: { flexDirection: "row", gap: 10, alignItems: "center" },
+  dateButton: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, padding: 12 },
+  dateText: { fontSize: 16, color: "#111827" },
+  clearBtn: { minWidth: 70, height: 44, borderRadius: 12, borderWidth: 1, borderColor: "#E5E7EB", alignItems: "center", justifyContent: "center" },
+  clearBtnText: { fontWeight: "700", color: "#111827" },
+  actionsRow: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 12 },
+  btn: { backgroundColor: "#111827", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", minWidth: 120 },
+  btnText: { color: "white", fontWeight: "700" },
+  btnGhost: { backgroundColor: "transparent", borderWidth: 1, borderColor: "#E5E7EB" },
+  btnGhostText: { color: "#111827" },
+  btnDisabled: { opacity: 0.5 },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
+  modalSheet: { backgroundColor: "white", paddingTop: 10, paddingBottom: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  modalDone: { alignSelf: "flex-end", paddingHorizontal: 14, paddingVertical: 10 },
+  modalDoneText: { fontWeight: "700", color: "#111827", fontSize: 16 },
 });
-
-  

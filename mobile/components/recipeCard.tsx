@@ -1,3 +1,4 @@
+// mobile/components/recipeCard.tsx
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "./themed-text";
@@ -20,7 +21,7 @@ export default function RecipeCard({
         </View>
 
         <ThemedText style={styles.uses}>
-          Uses: {recipe.items.join(", ")}
+          Uses: {recipe.uses.join(", ")}
         </ThemedText>
 
         <View style={styles.metaRow}>

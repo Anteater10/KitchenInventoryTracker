@@ -2,6 +2,7 @@
 import { FlatList, Pressable, StyleSheet, View, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -12,6 +13,7 @@ const DEFAULT_INGREDIENTS = ["spinach", "milk"];
 const householdId = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"; // test household id
 
 export default function RecipesScreen() {
+  const router = useRouter();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -107,9 +109,7 @@ export default function RecipesScreen() {
         renderItem={({ item }) => (
           <RecipeCard
             recipe={item}
-            onPress={() => {
-              /* navigate to recipe detail */
-            }}
+            onPress={() => router.push(`/recipes/${item.id}`)}
           />
         )}
         ListEmptyComponent={renderEmptyState}

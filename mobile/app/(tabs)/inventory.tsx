@@ -55,6 +55,13 @@ export default function InventoryScreen() {
     return sortItems(items, sortKey);
   }, [inventoryItems, sortKey, activeFilters]);
 
+  const renderEmptyState = () => (
+    <View style={styles.emptyContainer}>
+      <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
+      <ThemedText style={styles.emptySubtitle}>Add some items to start tracking!</ThemedText>
+    </View>
+  );
+
   const handleItemUpdate = async (updatedItemPayload: ItemPayload) => {
     try {
       const response = await fetch(`${API_BASE_URL}/items/${updatedItemPayload.id}`, {
@@ -121,6 +128,7 @@ export default function InventoryScreen() {
     <ThemedView style={styles.container}>
       <ThemedView style={styles.header}>
         <View style={styles.titleRow}>
+
           <View style={styles.leftAction}>
             <AddItemForm householdId={householdId} onItemAdded={(item) => addItem(item)} />
           </View>
@@ -223,11 +231,7 @@ export default function InventoryScreen() {
       <Modal visible={editingItem !== null} animationType="slide">
         {editingItem && (
           <ThemedView style={styles.modalPage}>
-            <EditItemForm
-              item={editingItem}
-              onSubmit={handleItemUpdate}
-              onCancel={() => setEditingItem(null)}
-            />
+            <EditItemForm item={editingItem} onSubmit={handleItemUpdate} onCancel={() => setEditingItem(null)}/>
           </ThemedView>
         )}
       </Modal>
@@ -389,11 +393,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 15,
-    fontSize: 16,
-    opacity: 0.7,
-    fontWeight: '500',
   },
 });

@@ -33,11 +33,11 @@ export const API_BASE_URL = __DEV__ ? DEV_URL : 'https://your-production-url.fly
 export default function InventoryScreen() {
   const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee";
   
-  const [householdId] = useState<string>(TEST_HOUSEHOLD_ID);
-  const [inventoryItems, setInventoryItems] = useState<Item[]>([]);
+  const [householdId, setHouseholdId] = useState<string>(TEST_HOUSEHOLD_ID); // add logic for fetching household ID
+  const [inventoryItems, setInventoryItems] = useState<Item[]>([]); //if you want to use mock data input here
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
+  const [activeFilters, setActiveFilters] = useState<string[]>([]); 
   const [tempFilters, setTempFilters] = useState<string[]>([]);
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
@@ -78,6 +78,13 @@ export default function InventoryScreen() {
     }
     return sortItems(items, sortKey);
   }, [inventoryItems, sortKey, activeFilters]);
+
+  const renderEmptyState = () => (
+    <View style={styles.emptyContainer}>
+      <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
+      <ThemedText style={styles.emptySubtitle}>Add some items to start tracking!</ThemedText>
+    </View>
+  );
 
   const handleItemUpdate = async (updatedItemPayload: ItemPayload) => {
     try {
@@ -131,6 +138,7 @@ export default function InventoryScreen() {
         if (data.ok) {
           await cancelItemNotifications(item.id);
           setInventoryItems((prev) => prev.filter((it) => it.id !== item.id));
+          if (editingItem?.id === item.id) setEditingItem(null);
         }
       } catch (error) {
         Alert.alert("Error", "Failed to delete item.");
@@ -151,6 +159,7 @@ export default function InventoryScreen() {
     <ThemedView style={styles.container}>
       <ThemedView style={styles.header}>
         <View style={styles.titleRow}>
+
           <View style={styles.leftAction}>
             <AddItemForm householdId={householdId} onItemAdded={handleNewItem} />
           </View>
@@ -180,23 +189,16 @@ export default function InventoryScreen() {
               onDeletePress={() => handleDelete(item)}
             />
           )}
-          ListEmptyComponent={<ThemedText style={{ textAlign: 'center', marginTop: 50 }}>Kitchen is empty!</ThemedText>}
+          ListEmptyComponent={renderEmptyState}
           contentContainerStyle={styles.list}
           onRefresh={fetchInventory}
           refreshing={loading}
         />
       )}
-
-      {/* Filter Modal Logic... (Keep your existing Modal code here) */}
-
       <Modal visible={editingItem !== null} animationType="slide">
         {editingItem && (
           <ThemedView style={styles.modalPage}>
-            <EditItemForm
-              item={editingItem}
-              onSubmit={handleItemUpdate}
-              onCancel={() => setEditingItem(null)}
-            />
+            <EditItemForm item={editingItem} onSubmit={handleItemUpdate} onCancel={() => setEditingItem(null)}/>
           </ThemedView>
         )}
       </Modal>
@@ -358,11 +360,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 15,
-    fontSize: 16,
-    opacity: 0.7,
-    fontWeight: '500',
   },
 });

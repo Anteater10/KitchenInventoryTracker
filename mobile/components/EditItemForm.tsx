@@ -13,6 +13,8 @@ import {
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Item, ItemPayload } from "@/types/item";
 
+import Constants from "expo-constants";
+
 type EditItemFormProps = {
   item: Item;
   onSubmit: (updated: ItemPayload) => void;
@@ -39,7 +41,6 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
   const [showPurchasePicker, setShowPurchasePicker] = useState(false);
   const [showExpirationPicker, setShowExpirationPicker] = useState(false);
 
-  // ✅ Compute change detection safely with null dates
   const hasChanged = useMemo(() => {
     const purchaseIso = purchaseDate ? toISODate(purchaseDate) : null;
     const expIso = expirationDate ? toISODate(expirationDate) : null;
@@ -52,7 +53,6 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
     );
   }, [display_name, quantity, purchaseDate, expirationDate, item]);
 
-  // ✅ Validation logic
   const canSave = useMemo(() => {
     const nameOk = display_name.trim().length > 0;
     const qtyOk = Number.isInteger(quantity) && quantity > 0;

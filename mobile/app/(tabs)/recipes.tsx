@@ -1,6 +1,7 @@
 // app/(tabs)/recipes.tsx
 import { FlatList, Pressable, StyleSheet, View, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useEffect, useState, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -12,6 +13,7 @@ const DEFAULT_INGREDIENTS = ["spinach", "milk"];
 const householdId = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"; // test household id
 
 export default function RecipesScreen() {
+  const router = useRouter();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -82,7 +84,10 @@ export default function RecipesScreen() {
           data={recipes}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
-            <RecipeCard recipe={item} onPress={() => {}} />
+            <RecipeCard
+              recipe={item}
+              onPress={() => router.push(`/recipes/${item.id}`)}
+            />
           )}
           onRefresh={() => fetchByIngredients(DEFAULT_INGREDIENTS)}
           refreshing={loading}

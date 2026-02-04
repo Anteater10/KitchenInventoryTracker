@@ -119,7 +119,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
 
   return (
     <KeyboardAvoidingView 
-      style={{ flex: 1 }} 
+      style={styles.screen} 
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.card}>
@@ -130,6 +130,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
           value={display_name}
           onChangeText={setName}
           style={styles.input}
+          placeholderTextColor="#9CA3AF"
           returnKeyType="done"
         />
 
@@ -139,6 +140,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
           keyboardType="numeric"
           onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
           style={styles.input}
+          placeholderTextColor="#9CA3AF"
           returnKeyType="done"
         />
 
@@ -178,6 +180,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
               value={purchaseDate ?? new Date()}
               mode="date"
               display="spinner"
+              textColor="#111827"
               onChange={(_e, selected) => {
                 if (selected) {
                   setPurchaseDate(selected);
@@ -199,6 +202,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
               mode="date"
               minimumDate={purchaseDate ?? undefined}
               display="spinner"
+              textColor="#111827"
               onChange={(_e, selected) => {
                 if (selected) setExpirationDate(selected);
               }}
@@ -228,23 +232,71 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 16, gap: 10 },
-  title: { fontSize: 18, fontWeight: "700", marginBottom: 6 },
+  screen: {
+    flex: 1,
+    backgroundColor: "white",
+  },
+  card: { 
+    padding: 16, 
+    gap: 10,
+    backgroundColor: "white",
+  },
+  title: { fontSize: 18, fontWeight: "700", marginBottom: 6, color: "#111827" },
   label: { fontSize: 12, fontWeight: "600", color: "#374151" },
-  input: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, padding: 10, fontSize: 16 },
+  input: { 
+    borderWidth: 1, 
+    borderColor: "#E5E7EB", 
+    borderRadius: 12, 
+    padding: 10, 
+    fontSize: 16,
+    color: "#111827",
+    backgroundColor: "white",
+  },
   dateRow: { flexDirection: "row", gap: 10, alignItems: "center" },
-  dateButton: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, padding: 12 },
+  dateButton: { 
+    borderWidth: 1, 
+    borderColor: "#E5E7EB", 
+    borderRadius: 12, 
+    padding: 12,
+    backgroundColor: "white",
+  },
   dateText: { fontSize: 16, color: "#111827" },
-  clearBtn: { minWidth: 70, height: 44, borderRadius: 12, borderWidth: 1, borderColor: "#E5E7EB", alignItems: "center", justifyContent: "center" },
+  clearBtn: { 
+    minWidth: 70, 
+    height: 44, 
+    borderRadius: 12, 
+    borderWidth: 1, 
+    borderColor: "#E5E7EB", 
+    alignItems: "center", 
+    justifyContent: "center",
+    backgroundColor: "white",
+  },
   clearBtnText: { fontWeight: "700", color: "#111827" },
   actionsRow: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 12 },
-  btn: { backgroundColor: "#111827", paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", minWidth: 120 },
+  btn: { 
+    backgroundColor: "#111827", 
+    paddingVertical: 12, 
+    paddingHorizontal: 14, 
+    borderRadius: 12, 
+    alignItems: "center", 
+    minWidth: 120 
+  },
   btnText: { color: "white", fontWeight: "700" },
-  btnGhost: { backgroundColor: "transparent", borderWidth: 1, borderColor: "#E5E7EB" },
+  btnGhost: { 
+    backgroundColor: "transparent", 
+    borderWidth: 1, 
+    borderColor: "#E5E7EB" 
+  },
   btnGhostText: { color: "#111827" },
   btnDisabled: { opacity: 0.5 },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
-  modalSheet: { backgroundColor: "white", paddingTop: 10, paddingBottom: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  modalSheet: { 
+    backgroundColor: "white", 
+    paddingTop: 10, 
+    paddingBottom: 14, 
+    borderTopLeftRadius: 16, 
+    borderTopRightRadius: 16 
+  },
   modalDone: { alignSelf: "flex-end", paddingHorizontal: 14, paddingVertical: 10 },
   modalDoneText: { fontWeight: "700", color: "#111827", fontSize: 16 },
 });

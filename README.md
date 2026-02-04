@@ -12,6 +12,7 @@ Kitchen Inventory Tracker (KIT) is a mobile application that helps households re
 | Hung Khuu            | Hungkhuu04      |
 | Timothy Wu           | timothytwu      |
 | Nathan Ngo           | ngostream       |
+| Jasmine Tan          | jasminetan0510  |
 
 ---
 

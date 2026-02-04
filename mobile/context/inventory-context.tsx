@@ -1,15 +1,23 @@
 import React, { createContext, useContext, useMemo, useState, useEffect } from "react";
 import type { Item } from "@/types/item";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 
 // Backend Config
-const COMPUTER_IP = '169.231.156.151'; // IMPORTANT: CHANGE TO YOUR IP
+const API_BASE =
+  process.env.EXPO_PUBLIC_API_BASE ??
+  (() => {
+    // grab host ip from expo manifrest
+    const hostUri = Constants.expoConfig?.hostUri ?? (Constants.manifest as any)?.debuggerHost;
+    const devHost = hostUri ? hostUri.split(":")[0] : null;
+    
+    if (Platform.OS === "android") {
+      return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
+    }
+    return devHost ? `http://${devHost}:8000` : "http://localhost:8000";
+  })();
 
-const DEV_URL = __DEV__ 
-  ? `http://${COMPUTER_IP}:8000` 
-  : 'https://your-production-url.fly.dev';
-
-export const API_BASE_URL = DEV_URL;
+export const API_BASE_URL = __DEV__ ? API_BASE : 'https://your-production-url.fly.dev';
 
 type InventoryCtx = {
   householdId: string;

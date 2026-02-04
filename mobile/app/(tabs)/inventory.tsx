@@ -138,7 +138,7 @@ export default function InventoryScreen() {
         </View>
       </ThemedView>
 
-      {loading ? (
+      {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#007AFF" />
         </View>
@@ -155,7 +155,9 @@ export default function InventoryScreen() {
           )}
           onRefresh={refreshInventory}
           refreshing={loading}
-          ListEmptyComponent={<ThemedText style={{ textAlign: 'center', marginTop: 50 }}>Kitchen is empty!</ThemedText>}
+          ListEmptyComponent={
+            !loading ? <ThemedText>Kitchen is empty!</ThemedText> : null
+          }
           contentContainerStyle={styles.list}
         />
       )}

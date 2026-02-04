@@ -44,6 +44,8 @@ export default function AddItemForm({
 
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
 
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
   const canSave =
     name.trim().length > 0 &&
     Number.isInteger(quantity) &&
@@ -161,7 +163,9 @@ export default function AddItemForm({
   };
 
   const submitHandler = async () => {
-    if (!canSave) return;
+    if (!canSave || isSubmitting) return;
+
+    setIsSubmitting(true);
 
     const API_BASE =
       process.env.EXPO_PUBLIC_API_BASE ??
@@ -194,6 +198,7 @@ export default function AddItemForm({
 
     if (!res.ok || data.ok === false) {
       console.log("Create failed:", res.status, data);
+      setIsSubmitting(false);
       return;
     }
 
@@ -212,6 +217,7 @@ export default function AddItemForm({
 
     setOpen(false);
     resetForm();
+    setIsSubmitting(false);
   };
 
   return (
@@ -428,14 +434,16 @@ export default function AddItemForm({
 
               <Pressable
                 onPress={submitHandler}
-                disabled={!canSave}
+                disabled={!canSave || isSubmitting}
                 style={({ pressed }) => [
                   styles.btn,
-                  !canSave && styles.btnDisabled,
+                  (!canSave || isSubmitting) && styles.btnDisabled,
                   pressed && canSave && styles.btnPressed,
                 ]}
               >
-                <Text style={styles.btnText}>Save</Text>
+                <Text style={styles.btnText}>
+                  {isSubmitting ? "Saving..." : "Save"}
+                </Text>
               </Pressable>
             </View>
           </View>

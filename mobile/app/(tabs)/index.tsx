@@ -35,7 +35,7 @@ export default function HomeScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedText type="title">Dashboard</ThemedText>
+      <ThemedText type="title" style={styles.headerTitle}>Dashboard</ThemedText>
 
       <View style={styles.row}>
         <StatCard title="Expired" value={counts.EXPIRED} />
@@ -44,7 +44,7 @@ export default function HomeScreen() {
       </View>
 
       {urgent.length === 0 ? (
-        <ThemedText style={styles.placeholder}>Nothing urgent right now 🎉</ThemedText>
+        <ThemedText style={styles.placeholder}>Nothing urgent right now!</ThemedText>
       ) : (
         <ThemedView style={styles.card}>
           <ThemedText style={styles.cardTitle}>Top priorities</ThemedText>
@@ -80,7 +80,11 @@ function StatCard({ title, value }: { title: string; value: number }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingTop: 70, paddingHorizontal: 20 },
-  placeholder: { marginTop: 12, opacity: 0.7 },
+  headerTitle: {
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  placeholder: { textAlign: 'center', marginTop: 12, opacity: 0.7 },
 
   row: { flexDirection: "row", gap: 10, marginTop: 16 },
 

@@ -1,13 +1,13 @@
 // app/(tabs)/recipes.tsx
-import { FlatList, Pressable, StyleSheet, View, Platform } from "react-native";
+import { FlatList, Pressable, StyleSheet, View, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import RecipeCard from "@/components/recipeCard";
 import { Recipe } from "@/types/recipe";
+import { API_BASE_URL } from "@/context/inventory-context";
 
 const DEFAULT_INGREDIENTS = ["spinach", "milk"];
 const householdId = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"; // test household id
@@ -15,72 +15,44 @@ const householdId = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"; // test household id
 export default function RecipesScreen() {
   const router = useRouter();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const API_BASE =
-    process.env.EXPO_PUBLIC_API_BASE ??
-    (() => {
-      const hostUri =
-        Constants.expoConfig?.hostUri ?? Constants.manifest?.debuggerHost;
-      const devHost = hostUri ? hostUri.split(":")[0] : null;
-      if (Platform.OS === "android") {
-        return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
+  const fetchByIngredients = useCallback(async (ingredients: string[]) => {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/recipes/by-ingredients/scored?household_id=${encodeURIComponent(
+          householdId
+        )}&ingredients=${encodeURIComponent(ingredients.join(","))}&number=10`
+      );
+      const data = await res.json();
+      
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.message || "Failed to load recipes");
       }
-      return devHost ? `http://${devHost}:8000` : "http://127.0.0.1:8000";
-    })();
+
+      const mapped: Recipe[] = (data.results ?? []).map((item: any) => ({
+        id: String(item.id),
+        title: item.title ?? "Untitled recipe",
+        uses: item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name),
+        missing: item.kit_match?.missing ?? (item.missedIngredients ?? []).map((m: any) => m.name),
+        totalIngredients: (item.kit_match?.uses?.length ?? 0) + (item.kit_match?.missing?.length ?? 0),
+        timeMinutes: item.readyInMinutes ?? 0,
+        score: item.kit_match?.score ?? 0, // useful for debugging
+      }));
+      setRecipes(mapped);
+    } catch (err: any) {
+      setErrorMessage(err?.message ?? "Failed to load recipes");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchByIngredients = async (ingredients: string[]) => {
-      setLoading(true);
-      setErrorMessage(null);
-      try {
-        const res = await fetch(
-          `${API_BASE}/recipes/by-ingredients/scored?household_id=${encodeURIComponent(
-            householdId
-          )}&ingredients=${encodeURIComponent(ingredients.join(","))}&number=10`
-        );
-        const data = await res.json();
-        if (!res.ok || data.ok === false) {
-          throw new Error(data.message || "Failed to load recipes");
-        }
-
-        const mapped: Recipe[] = (data.results ?? []).map((item: any) => {
-          const uses = item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name);
-          const missing = item.kit_match?.missing ?? (item.missedIngredients ?? []).map((m: any) => m.name);
-
-          return {
-            id: String(item.id),
-            title: item.title ?? "Untitled recipe",
-            uses,
-            missing,
-            totalIngredients: uses.length + missing.length,
-            timeMinutes: item.readyInMinutes ?? 0,
-            score: item.kit_match?.score ?? 0, // useful for debugging
-          };
-        });
-        setRecipes(mapped);
-      } catch (err: any) {
-        setErrorMessage(err?.message ?? "Failed to load recipes");
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchByIngredients(DEFAULT_INGREDIENTS);
-  }, [API_BASE]);
-
-  const renderEmptyState = () => (
-    <View style={styles.emptyContainer}>
-      <ThemedText style={styles.emptyTitle}>
-        {loading ? "Loading recipes..." : "No recipes yet"}
-      </ThemedText>
-      <ThemedText style={styles.emptySubtitle}>
-        {errorMessage ??
-          "Add items close to expiring to generate recipes."}
-      </ThemedText>
-    </View>
-  );
+  }, [fetchByIngredients]);
 
   return (
     <ThemedView style={styles.container}>
@@ -89,7 +61,7 @@ export default function RecipesScreen() {
         <View style={styles.titleRow}>
           <View style={styles.centeredTextGroup}>
             <ThemedText type="title">Recipes</ThemedText>
-            {recipes.length > 0 && (
+            {!loading && recipes.length > 0 && (
               <ThemedText style={styles.subtitle}>
                 Based on expiring items
               </ThemedText>
@@ -102,19 +74,39 @@ export default function RecipesScreen() {
         </View>
       </ThemedView>
 
-      {/* List */}
-      <FlatList
-        data={recipes}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <RecipeCard
-            recipe={item}
-            onPress={() => router.push(`/recipes/${item.id}`)}
-          />
-        )}
-        ListEmptyComponent={renderEmptyState}
-        contentContainerStyle={styles.list}
-      />
+      {loading && recipes.length === 0 ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#007AFF" />
+          <ThemedText style={styles.loadingText}>Finding recipes...</ThemedText>
+        </View>
+      ) : (
+        <FlatList
+          data={recipes}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <RecipeCard
+              recipe={item}
+              onPress={() => 
+                router.push({
+                  pathname: "/recipes/[id]" as any,
+                  params: { id: item.id }
+                })
+              }
+            />
+          )}
+          onRefresh={() => fetchByIngredients(DEFAULT_INGREDIENTS)}
+          refreshing={loading}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <ThemedText style={styles.emptyTitle}>No recipes yet</ThemedText>
+              <ThemedText style={styles.emptySubtitle}>
+                {errorMessage ?? "Add items close to expiring to generate recipes."}
+              </ThemedText>
+            </View>
+          }
+          contentContainerStyle={styles.list}
+        />
+      )}
     </ThemedView>
   );
 }
@@ -129,6 +121,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(150,150,150,0.2)",
   },
   titleRow: {
+    flexDirection: 'row',
     justifyContent: "center",
     alignItems: "center",
     minHeight: 44,
@@ -155,9 +148,20 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 40,
   },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 15,
+    fontSize: 16,
+    opacity: 0.7,
+  },
   emptyContainer: {
     marginTop: 100,
     alignItems: "center",
+    paddingHorizontal: 40,
   },
   emptyTitle: {
     fontSize: 20,

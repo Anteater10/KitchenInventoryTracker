@@ -1,5 +1,7 @@
-import { useLocalSearchParams, Stack } from "expo-router";
-import { ScrollView, StyleSheet, View, Image } from "react-native";
+import { useLocalSearchParams, Stack, useRouter } from "expo-router";
+import { ScrollView, StyleSheet, View, Image, Pressable } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 
@@ -18,7 +20,8 @@ const MOCK_RECIPE = {
 };
 
 export default function RecipeDetailScreen() {
-  const { id } = useLocalSearchParams(); 
+  const { id } = useLocalSearchParams();
+  const router = useRouter();
 
   // for now, we just use the mock data directly
   const details = MOCK_RECIPE;
@@ -26,41 +29,61 @@ export default function RecipeDetailScreen() {
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ 
-        title: "Recipe Details",
-        headerBackTitle: "Back"
+        headerShown: false, // hide native header if you're making a custom back button
       }} />
       
-      <ScrollView contentContainerStyle={styles.content}>
-        <Image source={{ uri: details.image }} style={styles.heroImage} />
+      <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Pressable 
+            onPress={() => router.back()}
+            style={({ pressed }) => [styles.backButton, pressed && { opacity: 0.7 }]}
+          >
+            <Ionicons name="arrow-back" size={24} color="#007AFF" />
+            <ThemedText style={styles.backText}>Back to Recipes</ThemedText>
+          </Pressable>
 
-        <View style={styles.textContainer}>
-          <ThemedText type="title">{details.title}</ThemedText>
-          
-          <View style={styles.metaRow}>
-            <ThemedText style={styles.metaText}>⏱️ {details.readyInMinutes} mins</ThemedText>
-            <ThemedText style={styles.metaText}>👥 {details.servings} servings</ThemedText>
-            <ThemedText style={styles.metaText}>ID: {id}</ThemedText>
-          </View>
+          <Image source={{ uri: details.image }} style={styles.heroImage} />
 
-          <View style={styles.section}>
-            <ThemedText style={styles.header}>Ingredients</ThemedText>
-            {details.extendedIngredients.map((ing, index) => (
-              <ThemedText key={index} style={styles.body}>• {ing.original}</ThemedText>
-            ))}
-          </View>
+          <View style={styles.textContainer}>
+            <ThemedText type="title">{details.title}</ThemedText>
+            
+            <View style={styles.metaRow}>
+              <ThemedText style={styles.metaText}>⏱️ {details.readyInMinutes} mins</ThemedText>
+              <ThemedText style={styles.metaText}>👥 {details.servings} servings</ThemedText>
+              <ThemedText style={styles.metaText}>ID: {id}</ThemedText>
+            </View>
 
-          <View style={styles.section}>
-            <ThemedText style={styles.header}>Instructions</ThemedText>
-            <ThemedText style={styles.body}>{details.instructions}</ThemedText>
+            <View style={styles.section}>
+              <ThemedText style={styles.header}>Ingredients</ThemedText>
+              {details.extendedIngredients.map((ing, index) => (
+                <ThemedText key={index} style={styles.body}>• {ing.original}</ThemedText>
+              ))}
+            </View>
+
+            <View style={styles.section}>
+              <ThemedText style={styles.header}>Instructions</ThemedText>
+              <ThemedText style={styles.body}>{details.instructions}</ThemedText>
+            </View>
           </View>
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </SafeAreaView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    gap: 8,
+  },
+  backText: {
+    fontSize: 16,
+    color: '#007AFF',
+    fontWeight: '600',
+  },
   heroImage: { width: '100%', height: 250, backgroundColor: '#ccc' },
   content: { paddingBottom: 40 },
   textContainer: { padding: 20 },

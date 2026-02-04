@@ -1,7 +1,7 @@
 # backend/services/inventory_match.py
 from __future__ import annotations
 from typing import Any, Dict, List, Optional
-from app.utils.expiration import days_left, expiration_weight
+from utils.expiration import days_left, expiration_weight
 
 def _norm(s: Optional[str]) -> str:
     return (s or "").strip().lower()

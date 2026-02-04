@@ -1,9 +1,14 @@
+// mobile/utils/notifications.native.ts
 import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Item } from "@/types/item";
 import { Platform } from "react-native";
 
 const KEY = (itemId: string) => `notif_ids:${itemId}`;
+
+// DEV-only: for testing notifications without waiting until 9am.
+// In production, notifications will schedule at 9:00 AM local time.
+const DEV_TEST_DELAY_SECONDS = 10;
 
 export async function initializeNotifications() {
   Notifications.setNotificationHandler({
@@ -24,22 +29,29 @@ export async function initializeNotifications() {
   }
 }
 
-function atNineAM(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9, 0, 0);
-}
-
 function addDays(d: Date, delta: number) {
   const x = new Date(d);
   x.setDate(x.getDate() + delta);
   return x;
 }
 
+// Use dev-time override for quick testing, otherwise schedule at 9:00 AM.
+function notificationTime(base: Date) {
+  if (__DEV__) {
+    return new Date(Date.now() + DEV_TEST_DELAY_SECONDS * 1000);
+  }
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate(), 9, 0, 0);
+}
+
 export async function cancelItemNotifications(itemId: string) {
   const raw = await AsyncStorage.getItem(KEY(itemId));
   if (!raw) return;
+
   try {
     const ids: string[] = JSON.parse(raw);
-    await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id)));
+    await Promise.all(
+      ids.map((id) => Notifications.cancelScheduledNotificationAsync(id))
+    );
     await AsyncStorage.removeItem(KEY(itemId));
   } catch (e) {
     console.error("Failed to cancel notifications:", e);
@@ -55,23 +67,42 @@ export async function ensureNotificationPermissions(): Promise<boolean> {
   return true;
 }
 
+/**
+ * Schedules TWO notifications for items nearing expiration (Issue #22):
+ * - 7 days before expiration @ 9:00 AM (or DEV delay)
+ * - 3 days before expiration @ 9:00 AM (or DEV delay)
+ *
+ * Also cancels any previously scheduled notifications for this item first.
+ */
 export async function scheduleNotificationsForItem(item: Item) {
   if (!item.expiration_date) return;
-  
+
   const ok = await ensureNotificationPermissions();
   if (!ok) return;
 
+  // remove previously scheduled notifications for this item
   await cancelItemNotifications(item.id);
 
   const exp = new Date(item.expiration_date);
   if (isNaN(exp.getTime())) return;
 
   const now = new Date();
-  const triggers = [
-    { when: atNineAM(addDays(exp, -7)), title: "Expiring soon", body: `${item.name} expires in 1 week.` },
-    { when: atNineAM(addDays(exp, -3)), title: "Expiring very soon", body: `${item.name} expires in 3 days.` },
-    { when: atNineAM(exp), title: "Expires today", body: `${item.name} expires today.` },
-  ].filter((t) => t.when.getTime() > now.getTime());
+
+  const candidates = [
+    {
+      when: notificationTime(addDays(exp, -7)),
+      title: "Expiring soon",
+      body: `${item.name} expires in 7 days.`,
+    },
+    {
+      when: notificationTime(addDays(exp, -3)),
+      title: "Expiring very soon",
+      body: `${item.name} expires in 3 days.`,
+    },
+  ];
+
+  // only schedule future notifications
+  const triggers = candidates.filter((t) => t.when.getTime() > now.getTime());
 
   const ids: string[] = [];
   for (const t of triggers) {
@@ -84,5 +115,6 @@ export async function scheduleNotificationsForItem(item: Item) {
     });
     ids.push(id);
   }
+
   await AsyncStorage.setItem(KEY(item.id), JSON.stringify(ids));
 }

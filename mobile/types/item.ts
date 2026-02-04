@@ -1,3 +1,4 @@
+// mobile/types/item.ts
 export type Item = {
   id: string;
   household_id: string;

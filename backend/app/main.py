@@ -9,7 +9,7 @@ import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date, timedelta
-from services.inventory_match import score_and_sort_findbyingredients
+from app.services.inventory_match import score_and_sort_findbyingredients
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"

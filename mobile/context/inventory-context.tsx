@@ -1,3 +1,4 @@
+// mobile/context/inventory-context.tsx
 import React, { createContext, useContext, useMemo, useState, useEffect } from "react";
 import type { Item } from "@/types/item";
 import { Platform } from "react-native";

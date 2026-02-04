@@ -3,7 +3,7 @@ import type { Item } from "@/types/item";
 import { Platform } from "react-native";
 
 // Backend Config
-const COMPUTER_IP = '169.231.156.151'; 
+const COMPUTER_IP = '169.231.156.151'; // IMPORTANT: CHANGE TO YOUR IP
 
 const DEV_URL = __DEV__ 
   ? `http://${COMPUTER_IP}:8000` 

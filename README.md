@@ -108,3 +108,102 @@ Permissions are enforced at the household level to ensure shared data remains co
 ## Project Status
 
 This project is currently in the planning and early implementation phase. Initial development will focus on receipt scanning, shared inventory management, and basic expiration tracking, with additional features added incrementally.
+
+---
+
+## Installation
+
+### Prerequisites
+- Node.js >= 20.19.4 (recommended 20.20.0)
+- npm (bundled with Node.js)
+- Python >= 3.13
+- Git
+- Expo CLI: `npm install -g expo-cli`
+- EAS CLI (for building APK/IPA): `npm install -g eas-cli`
+- Android Studio (for Android emulator) or Xcode (for iOS simulator)
+
+### Dependencies
+- **Expo / React Native**: mobile UI and device integrations
+- **expo-router**: file-based routing
+- **@react-navigation/\***: navigation primitives
+- **@react-native-community/datetimepicker**: date input controls
+- **@react-native-picker/picker**: unit picker
+- **FastAPI**: backend REST API
+- **requests**: backend HTTP client for Supabase + Spoonacular
+- **Supabase**: database + REST API
+
+### Installation Steps
+1) Clone and install mobile dependencies:
+```bash
+git clone https://github.com/ucsb-cs184-w26/team12-KIT.git
+cd team12-KIT/mobile
+npm install
+```
+
+2) Configure mobile environment (local dev):
+Create `mobile/.env`:
+```
+EXPO_PUBLIC_API_BASE=http://<YOUR_LAN_IP>:8000
+```
+
+3) Install backend dependencies and set environment:
+```bash
+cd ../backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+Create `backend/.env`:
+```
+SUPABASE_URL=https://<your-project>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<your-supabase-service-role-key>
+SPOONACULAR_API_KEY=<your-spoonacular-key>
+```
+
+4) Start the backend:
+```bash
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+5) Start the mobile app:
+```bash
+cd ../mobile
+npx expo start
+```
+
+### Installation Packages (Android/iOS)
+We support Android and iOS. For a device-installable package:
+1) Log in to Expo:
+```bash
+eas login
+```
+2) Create a preview build:
+```bash
+cd mobile
+eas build -p android --profile preview
+eas build -p ios --profile preview
+```
+3) Install the generated APK/IPA from the EAS build URL.
+
+For local testing without a package, install **Expo Go** on your device and scan the QR code from `npx expo start`.
+
+### Functionality
+1) Open the app and navigate to the Inventory tab.
+2) Add items with quantities and dates.
+3) View expiring items and open the Recipes tab to fetch suggestions.
+4) Edit or delete items to keep inventory accurate.
+
+### Known Problems
+- Physical devices must be on the same LAN as the backend; otherwise API requests will fail.
+- iOS/Android production builds require valid EAS credentials and provisioning profiles.
+- Recipe data depends on the external Spoonacular API and may be rate-limited.
+
+### Contributing
+Fork it!
+Create your feature branch: `git checkout -b my-new-feature`
+Commit your changes: `git commit -am 'Add some feature'`
+Push to the branch: `git push origin my-new-feature`
+Submit a pull request :D
+
+### License
+See `LICENSE`.

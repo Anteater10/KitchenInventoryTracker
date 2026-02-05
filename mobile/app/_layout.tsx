@@ -1,3 +1,4 @@
+// mobile/app/_layout.tsx
 if (typeof localStorage === "undefined" || localStorage === null) {
   global.localStorage = {
     getItem: () => null,

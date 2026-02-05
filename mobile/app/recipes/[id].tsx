@@ -1,3 +1,4 @@
+// mobile/app/recipes/[id].tsx
 import { useLocalSearchParams, Stack, useRouter } from "expo-router";
 import { ScrollView, StyleSheet, View, Image, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";

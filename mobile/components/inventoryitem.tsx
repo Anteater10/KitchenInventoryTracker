@@ -1,3 +1,4 @@
+// mobile/components/inventoryitem.tsx
 import { StyleSheet, View, Pressable, Platform } from 'react-native';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';

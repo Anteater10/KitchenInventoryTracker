@@ -1,3 +1,4 @@
+// mobile/utils/inventoryView.ts
 import { Item } from "@/types/item";
 
 export type SortKey = "expiration" | "alphabet" | "addDate";

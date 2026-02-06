@@ -10,12 +10,13 @@ import {
   Modal,
   KeyboardAvoidingView,
 } from "react-native";
-import Constants from "expo-constants";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
 import { UNIT_OPTIONS, type ActivePicker, type Item, type Unit } from "@/types/item";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
+import { API_BASE_URL } from "@/context/inventory-context";
+import { useAuth } from "@/context/auth-context";
 
 export default function AddItemForm({
   householdId,
@@ -24,6 +25,7 @@ export default function AddItemForm({
   householdId: string;
   onItemAdded?: (item: Item) => void;
 }) {
+  const { session } = useAuth();
   const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
@@ -168,18 +170,6 @@ export default function AddItemForm({
 
     setIsSubmitting(true);
 
-    const API_BASE =
-      process.env.EXPO_PUBLIC_API_BASE ??
-      (() => {
-        const hostUri =
-          Constants.expoConfig?.hostUri ?? (Constants.manifest as any)?.debuggerHost;
-        const devHost = hostUri ? hostUri.split(":")[0] : null;
-        if (Platform.OS === "android") {
-          return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
-        }
-        return devHost ? `http://${devHost}:8000` : "http://127.0.0.1:8000";
-      })();
-
     const payload = {
       household_id: householdId,
       name: name.trim(),
@@ -189,9 +179,14 @@ export default function AddItemForm({
       expiration_date: expirationDate ? expirationDate.toISOString().slice(0, 10) : null,
     };
 
-    const res = await fetch(`${API_BASE}/items`, {
+    const res = await fetch(`${API_BASE_URL}/items`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {}),
+      },
       body: JSON.stringify(payload),
     });
 

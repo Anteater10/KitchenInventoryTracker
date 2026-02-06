@@ -3,6 +3,7 @@ import React, { createContext, useContext, useMemo, useState, useEffect } from "
 import type { Item } from "@/types/item";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
+import { useAuth } from "@/context/auth-context";
 
 // Backend Config
 const API_BASE =
@@ -18,7 +19,7 @@ const API_BASE =
     return devHost ? `http://${devHost}:8000` : "http://localhost:8000";
   })();
 
-export const API_BASE_URL = __DEV__ ? API_BASE : 'https://your-production-url.fly.dev';
+export const API_BASE_URL = __DEV__ ? API_BASE : "https://your-production-url.fly.dev";
 
 type InventoryCtx = {
   householdId: string;
@@ -33,20 +34,29 @@ type InventoryCtx = {
 const Ctx = createContext<InventoryCtx | null>(null);
 
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
-  const TEST_HOUSEHOLD_ID = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee";
+  const { activeHouseholdId, session } = useAuth();
 
-  const [householdId] = useState(TEST_HOUSEHOLD_ID);
+  const householdId = activeHouseholdId ?? "";
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!householdId) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
     fetchInventory();
-  }, []);
+  }, [householdId, session?.access_token]);
 
   const fetchInventory = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`);
+      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`, {
+        headers: session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : undefined,
+      });
       const data = await response.json();
       if (data.ok) {
         const mappedItems = data.items.map((it: any) => ({

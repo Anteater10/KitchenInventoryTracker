@@ -141,22 +141,23 @@ npm install
 ```
 
 2) Configure mobile environment (local dev):
-Create `mobile/.env`:
+Copy `mobile/.env.example` to `mobile/.env` and fill in values:
 ```
+EXPO_PUBLIC_SUPABASE_URL=https://<your-project>.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=<your-supabase-anon-key>
 EXPO_PUBLIC_API_BASE=http://<YOUR_LAN_IP>:8000
 ```
 
 3) Install backend dependencies and set environment:
 ```bash
 cd ../backend
-python -m venv .venv
-source .venv/bin/activate
 pip install -r requirements.txt
 ```
-Create `backend/.env`:
+Copy `backend/.env.example` to `backend/.env` and fill in values:
 ```
 SUPABASE_URL=https://<your-project>.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<your-supabase-service-role-key>
+SUPABASE_ANON_KEY=<your-supabase-anon-key>
 SPOONACULAR_API_KEY=<your-spoonacular-key>
 ```
 

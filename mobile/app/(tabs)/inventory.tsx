@@ -12,6 +12,7 @@ import {
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -26,8 +27,10 @@ import {
   scheduleNotificationsForItem,
 } from "@/utils/notifications";
 import { useInventory, API_BASE_URL } from "@/context/inventory-context";
+import { useAuth } from "@/context/auth-context";
 
 export default function InventoryScreen() {
+  const router = useRouter();
   const {
     householdId,
     items: inventoryItems,
@@ -37,6 +40,7 @@ export default function InventoryScreen() {
     loading,
     refreshInventory,
   } = useInventory();
+  const { session } = useAuth();
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
@@ -66,7 +70,12 @@ export default function InventoryScreen() {
     try {
       const response = await fetch(`${API_BASE_URL}/items/${updatedItemPayload.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}),
+        },
         body: JSON.stringify(updatedItemPayload),
       });
 
@@ -102,7 +111,12 @@ export default function InventoryScreen() {
     const message = `Are you sure you want to delete '${item.name}'?`;
     const onConfirm = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/items/${item.id}`, { method: 'DELETE' });
+        const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+          method: "DELETE",
+          headers: session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : undefined,
+        });
         const data = await response.json();
         if (data.ok) {
           // update global context
@@ -136,13 +150,24 @@ export default function InventoryScreen() {
             <ThemedText type="title">Kitchen</ThemedText>
             {!loading && <ThemedText style={styles.subtitle}>{inventoryItems.length} items tracked</ThemedText>}
           </View>
-          <Pressable 
-            onPress={() => { setTempFilters(activeFilters); setIsMenuVisible(true); }} 
-            style={({pressed}) => [styles.iconButton, styles.rightAction, pressed && { opacity: 0.7 }]}
-          >
-            <Ionicons name="options-outline" size={24} color="#007AFF" />
-            {activeFilters.length > 0 && <View style={styles.filterDot} />}
-          </Pressable>
+          <View style={styles.rightActions}>
+            <Pressable
+              onPress={() => router.push("/(auth)/household")}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Ionicons name="people-outline" size={22} color="#007AFF" />
+            </Pressable>
+            <Pressable 
+              onPress={() => { setTempFilters(activeFilters); setIsMenuVisible(true); }} 
+              style={({pressed}) => [styles.iconButton, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name="options-outline" size={24} color="#007AFF" />
+              {activeFilters.length > 0 && <View style={styles.filterDot} />}
+            </Pressable>
+          </View>
         </View>
       </ThemedView>
 
@@ -264,10 +289,12 @@ const styles = StyleSheet.create({
     left: 0,
     zIndex: 10,
   },
-  rightAction: {
+  rightActions: {
     position: "absolute",
     right: 0,
     zIndex: 10,
+    flexDirection: "row",
+    gap: 8,
   },
   iconButton: {
     padding: 8,

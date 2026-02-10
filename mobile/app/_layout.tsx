@@ -10,10 +10,30 @@ if (typeof localStorage === "undefined" || localStorage === null) {
   } as any;
 }
 
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { useEffect } from "react";
+import { AuthProvider } from "@/context/auth-context";
 import { InventoryProvider } from "@/context/inventory-context";
 import { initializeNotifications } from "@/utils/notifications";
+import { useAuth } from "@/context/auth-context";
+
+function RootLayoutInner() {
+  const router = useRouter();
+  const { session, loading, activeHouseholdId } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+    if (!session) {
+      router.replace("/(auth)/login");
+      return;
+    }
+    if (!activeHouseholdId) {
+      router.replace("/(auth)/household");
+    }
+  }, [session, loading, activeHouseholdId, router]);
+
+  return <Stack screenOptions={{ headerShown: false }} />;
+}
 
 export default function RootLayout() {
   useEffect(() => {
@@ -22,8 +42,10 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <InventoryProvider>
-      <Stack screenOptions={{ headerShown: false }} />
-    </InventoryProvider>
+    <AuthProvider>
+      <InventoryProvider>
+        <RootLayoutInner />
+      </InventoryProvider>
+    </AuthProvider>
   );
 }

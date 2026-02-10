@@ -7,25 +7,36 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import RecipeCard from "@/components/recipeCard";
 import { Recipe } from "@/types/recipe";
-import { API_BASE_URL } from "@/context/inventory-context";
-
-const DEFAULT_INGREDIENTS = ["spinach", "milk"];
-const householdId = "c715a89e-2226-4fa7-8adc-c1bfb6d0b6ee"; // test household id
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
+import { useAuth } from "@/context/auth-context";
 
 export default function RecipesScreen() {
   const router = useRouter();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { items, householdId } = useInventory();
+  const { session } = useAuth();
 
   const fetchByIngredients = useCallback(async (ingredients: string[]) => {
     setLoading(true);
     setErrorMessage(null);
     try {
+      if (!householdId) {
+        setRecipes([]);
+        setErrorMessage("Select a household to see recipes.");
+        return;
+      }
       const res = await fetch(
         `${API_BASE_URL}/recipes/by-ingredients/scored?household_id=${encodeURIComponent(
           householdId
         )}&ingredients=${encodeURIComponent(ingredients.join(","))}&number=10`
+      ,
+        {
+          headers: session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : undefined,
+        }
       );
       const data = await res.json();
       
@@ -48,11 +59,22 @@ export default function RecipesScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [householdId, session?.access_token]);
 
   useEffect(() => {
-    fetchByIngredients(DEFAULT_INGREDIENTS);
-  }, [fetchByIngredients]);
+    const names = items
+      .map((it) => it.name)
+      .filter(Boolean)
+      .map((n) => n.trim())
+      .filter((n) => n.length > 0);
+    if (names.length === 0) {
+      setRecipes([]);
+      setLoading(false);
+      setErrorMessage("Add inventory items to get recipe suggestions.");
+      return;
+    }
+    fetchByIngredients(names);
+  }, [items, fetchByIngredients]);
 
   return (
     <ThemedView style={styles.container}>
@@ -68,9 +90,17 @@ export default function RecipesScreen() {
             )}
           </View>
 
-          <Pressable style={[styles.iconButton, styles.rightAction]}>
-            <Ionicons name="options-outline" size={24} color="#007AFF" />
-          </Pressable>
+          <View style={styles.rightActions}>
+            <Pressable
+              style={[styles.iconButton]}
+              onPress={() => router.push("/(auth)/household")}
+            >
+              <Ionicons name="people-outline" size={22} color="#007AFF" />
+            </Pressable>
+            <Pressable style={[styles.iconButton]}>
+              <Ionicons name="options-outline" size={24} color="#007AFF" />
+            </Pressable>
+          </View>
         </View>
       </ThemedView>
 
@@ -94,7 +124,7 @@ export default function RecipesScreen() {
               }
             />
           )}
-          onRefresh={() => fetchByIngredients(DEFAULT_INGREDIENTS)}
+          onRefresh={() => fetchByIngredients(items.map((it) => it.name))}
           refreshing={loading}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
@@ -129,9 +159,11 @@ const styles = StyleSheet.create({
   centeredTextGroup: {
     alignItems: "center",
   },
-  rightAction: {
+  rightActions: {
     position: "absolute",
     right: 0,
+    flexDirection: "row",
+    gap: 8,
   },
   iconButton: {
     padding: 8,

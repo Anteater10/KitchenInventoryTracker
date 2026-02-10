@@ -1,5 +1,5 @@
 # backend/app/main.py
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from pathlib import Path
@@ -17,6 +17,7 @@ load_dotenv(ENV_PATH)
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
 SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
 app = FastAPI()
@@ -39,6 +40,18 @@ def require_spoonacular_key():
             "message": "Missing SPOONACULAR_API_KEY in backend/.env",
         }
     return None
+
+
+def get_user_headers(request: Request):
+    auth_header = request.headers.get("authorization")
+    if not auth_header:
+        return None, {"ok": False, "message": "Missing Authorization header"}
+    if not SUPABASE_ANON_KEY:
+        return None, {"ok": False, "message": "Missing SUPABASE_ANON_KEY in backend/.env"}
+    return {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": auth_header,
+    }, None
 
 
 # --- Default expiration inference ---
@@ -95,13 +108,13 @@ def db_health():
 
 
 @app.get("/households/{household_id}/inventory")
-def get_household_inventory(household_id: str):
+def get_household_inventory(household_id: str, request: Request):
+    headers, error = get_user_headers(request)
+    if error:
+        return error
     r = requests.get(
         f"{SUPABASE_URL}/rest/v1/inventory_items?household_id=eq.{household_id}&status=eq.active",
-        headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}",
-        },
+        headers=headers,
         timeout=5,
     )
 
@@ -198,7 +211,10 @@ class NewItemBody(BaseModel):
 
 
 @app.post("/items")
-def create_item(payload: NewItemBody):
+def create_item(payload: NewItemBody, request: Request):
+    headers, error = get_user_headers(request)
+    if error:
+        return error
     purchase_date = payload.purchase_date or date.today()
 
     # if expiration is missing, infer a default based on item name
@@ -222,8 +238,7 @@ def create_item(payload: NewItemBody):
     r = requests.post(
         f"{SUPABASE_URL}/rest/v1/inventory_items",
         headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}",
+            **headers,
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         },
@@ -242,13 +257,13 @@ def create_item(payload: NewItemBody):
 
 
 @app.delete("/items/{item_id}")
-def delete_item(item_id: str):
+def delete_item(item_id: str, request: Request):
+    headers, error = get_user_headers(request)
+    if error:
+        return error
     check = requests.get(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id",
-        headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}",
-        },
+        headers=headers,
         timeout=5,
     )
     if check.status_code != 200:
@@ -264,8 +279,7 @@ def delete_item(item_id: str):
     r = requests.delete(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
         headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}",
+            **headers,
             "Prefer": "return=minimal",
         },
         timeout=5,
@@ -281,12 +295,14 @@ def delete_item(item_id: str):
 
 
 @app.put("/items/{item_id}")
-def update_item(item_id: str, item: dict):
+def update_item(item_id: str, item: dict, request: Request):
+    headers, error = get_user_headers(request)
+    if error:
+        return error
     r = requests.patch(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
         headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}",
+            **headers,
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         },

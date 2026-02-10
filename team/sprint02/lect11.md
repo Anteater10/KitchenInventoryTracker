@@ -1,5 +1,6 @@
-Tue Feb 10 KIT SCRUM MEETING Standup
+Tue Feb 10 KIT SCRUM MEETING
 
+# Standup
 Attendance: Evania Cheng, Hung Khuu, Jasmine Tan, Nathan Ngo, Siddhant Subramanian, Timothy Wu, William Chung
 
 Andy created 5 issues to do with expirations based on MVP feedback. Cursor Pro and Codex installed. No blockers
@@ -15,3 +16,10 @@ Timothy is going to work on making subfields for edit form optional, going to wo
 Jasmine is going to work on the daily notifications and the weekly summary reports. After William does the prioritizing expiring items, she can work on fetching recipes based on those. No blockers.
 
 Evania is going to work on the generate summary/reports story. No blockers.
+
+# Spring Planning
+3 new stories added to in progress:
+
+Story: Multi-User Household Invitation & Access Control - Hung
+Story: Scan Grocery Receipt/Barcodes to Populate Inventory - Timothy, Nathan
+Story: Generate weekly summary/report - Evania, Jasmine

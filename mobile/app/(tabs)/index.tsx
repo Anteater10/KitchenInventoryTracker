@@ -57,7 +57,8 @@ export default function HomeScreen() {
         .in("user_id", userIds);
       const byId = (profiles ?? []).reduce<Record<string, string | null>>(
         (acc, p) => {
-          acc[p.user_id] = p.display_name ?? null;
+          const name = (p.display_name ?? "").trim() || null;
+          acc[p.user_id] = name;
           return acc;
         },
         {}
@@ -167,7 +168,7 @@ export default function HomeScreen() {
             members.map((m) => (
               <View key={m.user_id} style={styles.memberRow}>
                 <ThemedText style={styles.memberName}>
-                  {m.display_name || m.user_id.slice(0, 8) + "…"}
+                  {m.display_name || "Member"}
                 </ThemedText>
                 <ThemedText style={styles.memberRole}>{m.role}</ThemedText>
               </View>

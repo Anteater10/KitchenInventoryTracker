@@ -7,4 +7,6 @@ export type Recipe = {
   totalIngredients: number;
   timeMinutes: number;
   score?: number;
+  usesExpiringSoon?: string[]; 
+  expiringCount?: number; 
 };

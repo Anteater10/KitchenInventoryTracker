@@ -18,15 +18,25 @@ import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 
+// export default function AddItemForm({
+//   householdId,
+//   onItemAdded,
+// }: {
+//   householdId: string;
+//   onItemAdded?: (item: Item) => void;
+// }) {
+
 export default function AddItemForm({
   householdId,
   onItemAdded,
+  onCancel,
 }: {
   householdId: string;
   onItemAdded?: (item: Item) => void;
+  onCancel?: () => void;
 }) {
   const { session } = useAuth();
-  const [open, setOpen] = useState(false);
+  //const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState<number>(1);
@@ -160,10 +170,10 @@ export default function AddItemForm({
     setActivePicker(null);
   };
 
-  const cancelHandler = () => {
-    setOpen(false);
-    resetForm();
-  };
+  // const cancelHandler = () => {
+  //   setOpen(false);
+  //   resetForm();
+  // };
 
   const submitHandler = async () => {
     if (!canSave || isSubmitting) return;
@@ -211,27 +221,14 @@ export default function AddItemForm({
     // schedule notifications for this item (if expiration exists)
     scheduleNotificationsForItem(newItem);
 
-    setOpen(false);
+    //setOpen(false);
+    
     resetForm();
     setIsSubmitting(false);
+    onCancel?.();
   };
 
   return (
-    <>
-      <Pressable
-        onPress={() => {
-          // sync draft unit each time you open
-          setDraftUnit(unit);
-          setOpen(true);
-        }}
-        style={({ pressed }) => [styles.trigger, pressed && styles.triggerPressed]}
-      >
-        <Text style={styles.triggerText}>Add Item</Text>
-      </Pressable>
-
-      <Modal visible={open} transparent animationType="fade" onRequestClose={cancelHandler}>
-        <Pressable style={styles.backdrop} onPress={cancelHandler} />
-
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.centerWrap}
@@ -418,8 +415,12 @@ export default function AddItemForm({
 
             <View style={styles.row}>
               <Pressable
-                onPress={cancelHandler}
-                style={({ pressed }) => [
+                //onPress={cancelHandler}
+                onPress={() => {
+                    resetForm();
+                    onCancel?.();
+                  }}
+               style={({ pressed }) => [
                   styles.btn,
                   styles.btnGhost,
                   pressed && styles.btnPressed,
@@ -444,21 +445,19 @@ export default function AddItemForm({
             </View>
           </View>
         </KeyboardAvoidingView>
-      </Modal>
-    </>
   );
 }
 
 const styles = StyleSheet.create({
-  trigger: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: "#111827",
-  },
-  triggerPressed: { opacity: 0.85 },
-  triggerText: { color: "white", fontWeight: "600" },
+  // trigger: {
+  //   alignSelf: "flex-start",
+  //   paddingHorizontal: 14,
+  //   paddingVertical: 10,
+  //   borderRadius: 10,
+  //   backgroundColor: "#111827",
+  // },
+  // triggerPressed: { opacity: 0.85 },
+  // triggerText: { color: "white", fontWeight: "600" },
 
   backdrop: {
     ...StyleSheet.absoluteFillObject,

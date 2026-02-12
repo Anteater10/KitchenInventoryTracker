@@ -46,6 +46,8 @@ export default function InventoryScreen() {
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
   const [tempFilters, setTempFilters] = useState<string[]>([]);
   const [isMenuVisible, setIsMenuVisible] = useState(false);
+  const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
+  const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
@@ -143,8 +145,20 @@ export default function InventoryScreen() {
       <ThemedView style={styles.header}>
         <View style={styles.titleRow}>
 
-          <View style={styles.leftAction}>
+          {/* <View style={styles.leftAction}>
             <AddItemForm householdId={householdId} onItemAdded={(item) => addItem(item)} />
+          </View> */}
+
+          <View style={styles.leftAction}>
+            <Pressable
+              onPress={() => setIsAddMenuVisible(true)}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Ionicons name="add" size={24} color="#007AFF" />
+            </Pressable>
           </View>
           <View style={styles.centeredTextGroup}>
             <ThemedText type="title">Kitchen</ThemedText>
@@ -188,9 +202,7 @@ export default function InventoryScreen() {
           )}
           onRefresh={refreshInventory}
           refreshing={loading}
-          ListEmptyComponent={
-            !loading ? <ThemedText>Kitchen is empty!</ThemedText> : null
-          }
+          ListEmptyComponent={!loading ? renderEmptyState : null}
           contentContainerStyle={styles.list}
         />
       )}
@@ -251,6 +263,71 @@ export default function InventoryScreen() {
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
+      </Modal>
+
+      <Modal
+        visible={isAddMenuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsAddMenuVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsAddMenuVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <ThemedView style={styles.bottomSheet}>
+                <View style={styles.sheetHandle} />
+
+                <ThemedText style={styles.sheetTitle}>Add Item</ThemedText>
+
+                <Pressable
+                  style={styles.addOption}
+                  onPress={() => {
+                    setIsAddMenuVisible(false);
+                    Alert.alert("Upload Photo", "Photo upload TBA");
+                  }}
+                >
+                  <Ionicons name="image-outline" size={22} color="#007AFF" />
+                  <ThemedText style={styles.addOptionText}>Upload Photo</ThemedText>
+                </Pressable>
+
+                <Pressable
+                  style={styles.addOption}
+                  onPress={() => {
+                    setIsAddMenuVisible(false);
+                    Alert.alert("Camera", "Camera TBA");
+                  }}
+                >
+                  <Ionicons name="camera-outline" size={22} color="#007AFF" />
+                  <ThemedText style={styles.addOptionText}>Open Camera</ThemedText>
+                </Pressable>
+
+                <Pressable
+                  style={styles.addOption}
+                  onPress={() => {
+                    setIsAddMenuVisible(false);
+                    setIsManualAddVisible(true);
+                  }}
+                >
+                  <Ionicons name="create-outline" size={22} color="#007AFF" />
+                  <ThemedText style={styles.addOptionText}>Manual Input</ThemedText>
+                </Pressable>
+              </ThemedView>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      <Modal visible={isManualAddVisible} animationType="slide">
+        <ThemedView style={styles.modalPage}>
+          <AddItemForm
+            householdId={householdId}
+            onItemAdded={(item) => {
+              addItem(item);
+              setIsManualAddVisible(false);
+            }}
+            onCancel={() => setIsManualAddVisible(false)}
+          />
+        </ThemedView>
       </Modal>
 
       <Modal visible={editingItem !== null} animationType="slide">
@@ -342,6 +419,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   bottomSheet: {
+    backgroundColor: "white",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 24,
@@ -421,4 +499,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  addOption: {
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 12,
+  paddingVertical: 16,
+  borderBottomWidth: 1,
+  borderBottomColor: "rgba(150,150,150,0.15)",
+},
+
+addOptionText: {
+  fontSize: 16,
+  fontWeight: "500",
+},
 });

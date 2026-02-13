@@ -40,11 +40,13 @@ export default function RecipeCard({
           </View>
 
           <View>
-            {recipe.expiringCount && recipe.expiringCount > 0 && (
+            {recipe.expiringCount ? recipe.expiringCount > 0 && (
               <ThemedView style={styles.expireBadge}>
-                <ThemedText style={styles.expireBadgeText}>{recipe.expiringCount} expiring</ThemedText>
+                <ThemedText style={styles.expireBadgeText}>
+                  {recipe.expiringCount} expiring
+                </ThemedText>
               </ThemedView>
-            )}
+            ) : null}
           </View>
         </View>
       </ThemedView>

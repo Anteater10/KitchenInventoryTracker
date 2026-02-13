@@ -13,7 +13,6 @@ const DEV_TEST_DELAY_SECONDS = 10;
 export async function initializeNotifications() {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
-      shouldShowAlert: true,
       shouldPlaySound: true,
       shouldSetBadge: false,
       shouldShowBanner: true,

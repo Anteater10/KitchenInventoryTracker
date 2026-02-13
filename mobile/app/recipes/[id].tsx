@@ -109,14 +109,14 @@ export default function RecipeDetailsScreen() {
         <View style={styles.textContainer}>
           <ThemedText type="title" style={styles.title}>{recipe.title}</ThemedText>
           
-          <View style={styles.metaRow}>
-            <View style={styles.metaBox}>
-              <ThemedText style={styles.metaValue}>{recipe.readyInMinutes}m</ThemedText>
-              <ThemedText style={styles.metaLabel}>TIME</ThemedText>
+          <View style={styles.pillRow}>
+            <View style={styles.pill}>
+              <ThemedText style={styles.pillLabel}>TIME</ThemedText>
+              <ThemedText style={styles.pillValue}>{recipe.readyInMinutes}m</ThemedText>
             </View>
-            <View style={styles.metaBox}>
-              <ThemedText style={styles.metaValue}>{recipe.servings}</ThemedText>
-              <ThemedText style={styles.metaLabel}>SERVINGS</ThemedText>
+            <View style={styles.pill}>
+              <ThemedText style={styles.pillLabel}>SERVINGS</ThemedText>
+              <ThemedText style={styles.pillValue}>{recipe.servings}</ThemedText>
             </View>
           </View>
 
@@ -179,22 +179,31 @@ const styles = StyleSheet.create({
     marginTop: -10, 
   },
   title: { fontSize: 28, lineHeight: 34, fontWeight: 'bold' },
-  metaRow: { 
+  pillRow: { 
     flexDirection: 'row', 
-    gap: 12, 
-    marginTop: 20, 
-    marginBottom: 10 
+    gap: 8, 
+    marginTop: 16, 
+    marginBottom: 8 
   },
-  metaBox: {
-    backgroundColor: 'rgba(150,150,150,0.1)',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 16,
+  pill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    minWidth: 100,
+    backgroundColor: 'rgba(150,150,150,0.1)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    gap: 6,
   },
-  metaValue: { fontSize: 16, fontWeight: 'bold' },
-  metaLabel: { fontSize: 10, fontWeight: '700', opacity: 0.5, marginTop: 2 },
+  pillLabel: { 
+    fontSize: 9, 
+    fontWeight: '800', 
+    opacity: 0.4, 
+    letterSpacing: 0.5 
+  },
+  pillValue: { 
+    fontSize: 13, 
+    fontWeight: '700' 
+  },
   sectionHeader: { 
     fontSize: 20, 
     fontWeight: 'bold', 

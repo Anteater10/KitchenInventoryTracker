@@ -20,6 +20,7 @@ export default function RecipeDetailsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const colorScheme = useColorScheme() ?? 'light';
+  const theme = Colors[colorScheme];
   
   const [recipe, setRecipe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -109,8 +110,14 @@ export default function RecipeDetailsScreen() {
           <ThemedText type="title" style={styles.title}>{recipe.title}</ThemedText>
           
           <View style={styles.metaRow}>
-            <ThemedText style={styles.metaLabel}>⏱️ {recipe.readyInMinutes}m</ThemedText>
-            <ThemedText style={styles.metaLabel}>👥 {recipe.servings} portions</ThemedText>
+            <View style={styles.metaBox}>
+              <ThemedText style={styles.metaValue}>{recipe.readyInMinutes}m</ThemedText>
+              <ThemedText style={styles.metaLabel}>TIME</ThemedText>
+            </View>
+            <View style={styles.metaBox}>
+              <ThemedText style={styles.metaValue}>{recipe.servings}</ThemedText>
+              <ThemedText style={styles.metaLabel}>SERVINGS</ThemedText>
+            </View>
           </View>
 
           <ThemedText style={styles.sectionHeader}>Ingredients</ThemedText>
@@ -169,11 +176,25 @@ const styles = StyleSheet.create({
   scrollContent: { paddingBottom: 100 },
   textContainer: { 
     padding: 24,
-    marginTop: -10,
+    marginTop: -10, 
   },
-  title: { fontSize: 28, lineHeight: 34 },
-  metaRow: { flexDirection: 'row', gap: 16, marginTop: 12, marginBottom: 24, opacity: 0.6 },
-  metaLabel: { fontSize: 14, fontWeight: '600' },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: 'bold' },
+  metaRow: { 
+    flexDirection: 'row', 
+    gap: 12, 
+    marginTop: 20, 
+    marginBottom: 10 
+  },
+  metaBox: {
+    backgroundColor: 'rgba(150,150,150,0.1)',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 16,
+    alignItems: 'center',
+    minWidth: 100,
+  },
+  metaValue: { fontSize: 16, fontWeight: 'bold' },
+  metaLabel: { fontSize: 10, fontWeight: '700', opacity: 0.5, marginTop: 2 },
   sectionHeader: { 
     fontSize: 20, 
     fontWeight: 'bold', 

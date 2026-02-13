@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, Share, StyleSheet, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/context/auth-context";
+import { API_BASE_URL } from "@/context/inventory-context";
 import { supabase } from "@/lib/supabase";
 
-type Household = { id: string; name: string };
+type Household = { id: string; name: string; invite_code: string | null };
 
 export default function HouseholdSetupScreen() {
   const router = useRouter();
   const {
     user,
+    session,
     memberships,
     activeHouseholdId,
     setActiveHouseholdId,
@@ -19,10 +21,11 @@ export default function HouseholdSetupScreen() {
   } = useAuth();
 
   const [householdName, setHouseholdName] = useState("");
-  const [joinId, setJoinId] = useState("");
+  const [joinCode, setJoinCode] = useState("");
   const [households, setHouseholds] = useState<Record<string, Household>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [generatingCodeFor, setGeneratingCodeFor] = useState<string | null>(null);
 
   useEffect(() => {
     const loadHouseholds = async () => {
@@ -30,14 +33,14 @@ export default function HouseholdSetupScreen() {
       const ids = memberships.map((m) => m.household_id);
       const { data, error } = await supabase
         .from("households")
-        .select("id, name")
+        .select("id, name, invite_code")
         .in("id", ids);
       if (error) {
         console.error("Failed to fetch households:", error);
         return;
       }
       const next = (data ?? []).reduce<Record<string, Household>>((acc, h) => {
-        acc[h.id] = h;
+        acc[h.id] = { id: h.id, name: h.name, invite_code: h.invite_code ?? null };
         return acc;
       }, {});
       setHouseholds(next);
@@ -45,69 +48,105 @@ export default function HouseholdSetupScreen() {
     loadHouseholds();
   }, [memberships]);
 
+  const authHeaders = (): Record<string, string> => {
+    const token = session?.access_token;
+    if (!token) return {};
+    return {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+  };
+
   const handleCreate = async () => {
-    if (!user) return;
+    if (!user || !session?.access_token) return;
     if (!householdName.trim()) {
       setError("Enter a household name.");
       return;
     }
     setSubmitting(true);
     setError(null);
-
-    const { data: household, error: createError } = await supabase
-      .from("households")
-      .insert({ name: householdName.trim(), created_by: user.id })
-      .select("id, name")
-      .single();
-
-    if (createError || !household) {
-      setError(createError?.message ?? "Failed to create household.");
-      setSubmitting(false);
-      return;
-    }
-
-    const { error: memberError } = await supabase.from("household_memberships").insert({
-      household_id: household.id,
-      user_id: user.id,
-      role: "owner",
+    const res = await fetch(`${API_BASE_URL}/households`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ name: householdName.trim() }),
     });
-
-    if (memberError) {
-      setError(memberError.message);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data?.message ?? "Failed to create household.");
       setSubmitting(false);
       return;
     }
-
+    if (!data.ok || !data.household) {
+      setError("Failed to create household.");
+      setSubmitting(false);
+      return;
+    }
     await refreshProfile();
-    await setActiveHouseholdId(household.id);
+    await setActiveHouseholdId(data.household.id);
     setHouseholdName("");
     setSubmitting(false);
     router.replace("/(tabs)");
   };
 
+  const handleGenerateInviteCode = async (householdId: string) => {
+    if (!session?.access_token) return;
+    setGeneratingCodeFor(householdId);
+    setError(null);
+    const res = await fetch(`${API_BASE_URL}/households/${householdId}/invite-code`, {
+      method: "PATCH",
+      headers: authHeaders(),
+    });
+    const data = await res.json().catch(() => ({}));
+    setGeneratingCodeFor(null);
+    if (!res.ok) {
+      setError(data?.message ?? "Failed to generate invite code.");
+      return;
+    }
+    const code = data.invite_code ?? data.household?.invite_code;
+    if (code) {
+      setHouseholds((prev) => ({
+        ...prev,
+        [householdId]: { ...prev[householdId], invite_code: code },
+      }));
+      try {
+        await Share.share({
+          message: `Join my household on KIT! Use this code: ${code}`,
+          title: "Household invite",
+        });
+      } catch {
+        // Share cancelled or not available
+      }
+    }
+  };
+
   const handleJoin = async () => {
-    if (!user) return;
-    if (!joinId.trim()) {
-      setError("Enter a household ID.");
+    if (!user || !session?.access_token) return;
+    const code = joinCode.trim().toUpperCase();
+    if (!code) {
+      setError("Enter an invite code (e.g. KIT-XJ9L).");
       return;
     }
     setSubmitting(true);
     setError(null);
-    const { error: joinError } = await supabase.from("household_memberships").insert({
-      household_id: joinId.trim(),
-      user_id: user.id,
-      role: "member",
+    const res = await fetch(`${API_BASE_URL}/households/join`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ invite_code: code }),
     });
-    if (joinError) {
-      setError(joinError.message);
-      setSubmitting(false);
+    const data = await res.json().catch(() => ({}));
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(data?.message ?? "Failed to join household.");
       return;
     }
-    await refreshProfile();
-    await setActiveHouseholdId(joinId.trim());
-    setJoinId("");
-    setSubmitting(false);
-    router.replace("/(tabs)");
+    if (data.ok && data.household?.id) {
+      await refreshProfile();
+      await setActiveHouseholdId(data.household.id);
+      setJoinCode("");
+      router.replace("/(tabs)");
+    } else {
+      setError("Failed to join household.");
+    }
   };
 
   return (
@@ -119,24 +158,63 @@ export default function HouseholdSetupScreen() {
       {memberships.length > 0 && (
         <View style={styles.section}>
           <ThemedText style={styles.sectionTitle}>Your Households</ThemedText>
-          {memberships.map((m) => (
-            <Pressable
-              key={m.household_id}
-              style={[
-                styles.row,
-                activeHouseholdId === m.household_id && styles.rowActive,
-              ]}
-              onPress={async () => {
-                await setActiveHouseholdId(m.household_id);
-                router.replace("/(tabs)");
-              }}
-            >
-              <ThemedText style={styles.rowText}>
-                {households[m.household_id]?.name ?? m.household_id}
-              </ThemedText>
-              <ThemedText style={styles.roleText}>{m.role}</ThemedText>
-            </Pressable>
-          ))}
+          {memberships.map((m) => {
+            const h = households[m.household_id];
+            const hasCode = !!h?.invite_code;
+            return (
+              <View
+                key={m.household_id}
+                style={[
+                  styles.row,
+                  activeHouseholdId === m.household_id && styles.rowActive,
+                ]}
+              >
+                <Pressable
+                  style={styles.rowMain}
+                  onPress={async () => {
+                    await setActiveHouseholdId(m.household_id);
+                    router.replace("/(tabs)");
+                  }}
+                >
+                  <ThemedText style={styles.rowText}>
+                    {h?.name ?? m.household_id}
+                  </ThemedText>
+                  <ThemedText style={styles.roleText}>{m.role}</ThemedText>
+                  {hasCode && (
+                    <ThemedText style={styles.inviteCodeText}>
+                      Invite: {h.invite_code}
+                    </ThemedText>
+                  )}
+                </Pressable>
+                {!hasCode ? (
+                  <Pressable
+                    style={styles.generateCodeBtn}
+                    onPress={() => handleGenerateInviteCode(m.household_id)}
+                    disabled={generatingCodeFor === m.household_id}
+                  >
+                    <ThemedText style={styles.generateCodeText}>
+                      {generatingCodeFor === m.household_id
+                        ? "Generating…"
+                        : "Generate invite code"}
+                    </ThemedText>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    style={styles.shareCodeBtn}
+                    onPress={() =>
+                      h?.invite_code &&
+                      Share.share({
+                        message: `Join my household on KIT! Use this code: ${h.invite_code}`,
+                        title: "Household invite",
+                      })
+                    }
+                  >
+                    <ThemedText style={styles.shareCodeText}>Share</ThemedText>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
         </View>
       )}
 
@@ -160,18 +238,19 @@ export default function HouseholdSetupScreen() {
       <View style={styles.section}>
         <ThemedText style={styles.sectionTitle}>Join a household</ThemedText>
         <TextInput
-          value={joinId}
-          onChangeText={setJoinId}
-          placeholder="Household ID"
+          value={joinCode}
+          onChangeText={setJoinCode}
+          placeholder="Invite code (e.g. KIT-XJ9L)"
           style={styles.input}
-          autoCapitalize="none"
+          autoCapitalize="characters"
+          autoCorrect={false}
         />
         <Pressable
           style={[styles.secondaryBtn, submitting && styles.btnDisabled]}
           onPress={handleJoin}
           disabled={submitting}
         >
-          <ThemedText style={styles.secondaryText}>Join</ThemedText>
+          <ThemedText style={styles.secondaryText}>Join with code</ThemedText>
         </Pressable>
       </View>
 
@@ -212,6 +291,8 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.6 },
   error: { color: "#DC2626", marginTop: 8 },
   row: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 12,
@@ -223,6 +304,22 @@ const styles = StyleSheet.create({
     borderColor: "#2563EB",
     backgroundColor: "rgba(37,99,235,0.08)",
   },
+  rowMain: { flex: 1 },
   rowText: { fontWeight: "600" },
   roleText: { fontSize: 12, opacity: 0.6, marginTop: 4 },
+  inviteCodeText: { fontSize: 12, opacity: 0.8, marginTop: 2 },
+  generateCodeBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: "rgba(37,99,235,0.15)",
+  },
+  generateCodeText: { fontSize: 12, color: "#2563EB", fontWeight: "600" },
+  shareCodeBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: "rgba(34,197,94,0.15)",
+  },
+  shareCodeText: { fontSize: 12, color: "#16a34a", fontWeight: "600" },
 });

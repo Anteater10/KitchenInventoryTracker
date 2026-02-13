@@ -81,6 +81,7 @@ Represents a shared workspace for inventory and receipts.
 - `name`
 - `created_by` (FK → `auth.users.id`)
 - `created_at`
+- `invite_code` (unique, indexed): short human-readable join code (e.g. `KIT-XJ9L`)
 
 ---
 

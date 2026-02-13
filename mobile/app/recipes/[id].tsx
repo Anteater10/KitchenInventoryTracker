@@ -6,9 +6,9 @@ import {
   ScrollView, 
   Pressable, 
   StyleSheet, 
-  useColorScheme, 
   View, 
-  Image 
+  Image, 
+  useColorScheme 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText } from "@/components/themed-text";
@@ -20,7 +20,6 @@ export default function RecipeDetailsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const colorScheme = useColorScheme() ?? 'light';
-  const theme = Colors[colorScheme];
   
   const [recipe, setRecipe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -31,21 +30,20 @@ export default function RecipeDetailsScreen() {
       try {
         setLoading(true);
         setError(null);
+        // fetch live data from backend
         const response = await fetch(`${API_BASE_URL}/recipes/${id}/information`);
         
-        if (!response.ok) {
-          throw new Error(`Server responded with ${response.status}`);
-        }
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
         
         const data = await response.json();
         if (data.ok && data.recipe) {
           setRecipe(data.recipe);
         } else {
-          throw new Error(data.message || "Recipe data is missing.");
+          throw new Error(data.message || "Failed to load recipe data");
         }
       } catch (e) {
-        console.error("Failed to fetch recipe:", e);
-        setError("Could not load recipe details. Please try again.");
+        console.error("Fetch error:", e);
+        setError("Could not connect to the recipe server.");
       } finally {
         setLoading(false);
       }
@@ -54,7 +52,6 @@ export default function RecipeDetailsScreen() {
     if (id) fetchRecipe();
   }, [id]);
 
-  // Loading State
   if (loading) {
     return (
       <ThemedView style={styles.centered}>
@@ -63,32 +60,29 @@ export default function RecipeDetailsScreen() {
     );
   }
 
-  // Error/Blank State Guard - Prevents the "blank page" issue
   if (error || !recipe) {
     return (
       <ThemedView style={styles.centered}>
-        <Ionicons name="alert-circle-outline" size={48} color="#FF3B30" />
         <ThemedText style={styles.errorText}>{error || "Recipe not found"}</ThemedText>
-        <Pressable 
-          onPress={() => router.back()} 
-          style={styles.retryButton}
-        >
+        <Pressable onPress={() => router.back()} style={styles.retryButton}>
           <ThemedText style={{ color: '#FFF', fontWeight: 'bold' }}>Go Back</ThemedText>
         </Pressable>
       </ThemedView>
     );
   }
 
-  // Format instructions into steps
+  // format spoonacular instructions
   const steps = recipe.instructions
-    ? recipe.instructions.replace(/<[^>]*>?/gm, '').split(/\. |\n/).filter((s: string) => s.trim().length > 0)
+    ? recipe.instructions
+        .replace(/<[^>]*>?/gm, '') // strip HTML tags
+        .split(/\. |\n/)
+        .filter((s: string) => s.trim().length > 0)
     : [];
 
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
       
-      {/* ✅ Modern iOS Floating Back Button (Non-Liquid) */}
       <View style={styles.backButtonContainer}>
         <Pressable 
           onPress={() => router.back()} 
@@ -104,7 +98,11 @@ export default function RecipeDetailsScreen() {
 
       <ScrollView bounces={true} contentContainerStyle={styles.scrollContent}>
         {recipe.image && (
-          <Image source={{ uri: recipe.image }} style={styles.heroImage} />
+          <Image 
+            source={{ uri: recipe.image }} 
+            style={styles.heroImage} 
+            resizeMode="cover"
+          />
         )}
 
         <View style={styles.textContainer}>
@@ -112,12 +110,12 @@ export default function RecipeDetailsScreen() {
           
           <View style={styles.metaRow}>
             <ThemedText style={styles.metaLabel}>⏱️ {recipe.readyInMinutes}m</ThemedText>
-            <ThemedText style={styles.metaLabel}>👥 {recipe.servings} servings</ThemedText>
+            <ThemedText style={styles.metaLabel}>👥 {recipe.servings} portions</ThemedText>
           </View>
 
           <ThemedText style={styles.sectionHeader}>Ingredients</ThemedText>
-          {recipe.extendedIngredients?.map((ing: any) => (
-            <View key={ing.id} style={styles.ingredientRow}>
+          {recipe.extendedIngredients?.map((ing: any, idx: number) => (
+            <View key={ing.id || idx} style={styles.ingredientRow}>
               <ThemedText style={styles.bullet}>•</ThemedText>
               <ThemedText style={styles.bodyText}>{ing.original}</ThemedText>
             </View>
@@ -132,7 +130,7 @@ export default function RecipeDetailsScreen() {
               </View>
             ))
           ) : (
-            <ThemedText style={styles.bodyText}>Check the source for full instructions.</ThemedText>
+            <ThemedText style={styles.bodyText}>Instructions unavailable.</ThemedText>
           )}
         </View>
       </ScrollView>
@@ -142,10 +140,10 @@ export default function RecipeDetailsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   backButtonContainer: {
     position: 'absolute',
-    top: 50,
+    top: 60,
     left: 20,
     zIndex: 10,
   },
@@ -163,14 +161,19 @@ const styles = StyleSheet.create({
   },
   heroImage: {
     width: '100%',
-    height: 300,
+    height: 340, 
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
     backgroundColor: '#ccc',
   },
-  scrollContent: { paddingBottom: 60 },
-  textContainer: { padding: 24 },
+  scrollContent: { paddingBottom: 100 },
+  textContainer: { 
+    padding: 24,
+    marginTop: -10,
+  },
   title: { fontSize: 28, lineHeight: 34 },
-  metaRow: { flexDirection: 'row', gap: 16, marginTop: 12, marginBottom: 24 },
-  metaLabel: { fontSize: 14, fontWeight: '600', opacity: 0.6 },
+  metaRow: { flexDirection: 'row', gap: 16, marginTop: 12, marginBottom: 24, opacity: 0.6 },
+  metaLabel: { fontSize: 14, fontWeight: '600' },
   sectionHeader: { 
     fontSize: 20, 
     fontWeight: 'bold', 
@@ -178,7 +181,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     color: '#007AFF' 
   },
-  ingredientRow: { flexDirection: 'row', marginBottom: 8, paddingRight: 10 },
+  ingredientRow: { flexDirection: 'row', marginBottom: 8 },
   bullet: { marginRight: 8, color: '#007AFF', fontWeight: 'bold' },
   stepRow: { flexDirection: 'row', marginBottom: 16, gap: 12 },
   stepNumber: { 
@@ -193,11 +196,6 @@ const styles = StyleSheet.create({
     lineHeight: 24 
   },
   bodyText: { fontSize: 16, lineHeight: 24, opacity: 0.8, flex: 1 },
-  errorText: { marginTop: 12, marginBottom: 24, textAlign: 'center', opacity: 0.7 },
-  retryButton: { 
-    backgroundColor: '#007AFF', 
-    paddingHorizontal: 24, 
-    paddingVertical: 12, 
-    borderRadius: 20 
-  },
+  errorText: { marginBottom: 20, opacity: 0.7 },
+  retryButton: { backgroundColor: '#007AFF', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 15 },
 });

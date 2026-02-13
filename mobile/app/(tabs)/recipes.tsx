@@ -120,12 +120,7 @@ export default function RecipesScreen() {
           renderItem={({ item }) => (
             <RecipeCard
               recipe={item}
-              onPress={() => 
-                router.push({
-                  pathname: "/recipes/[id]" as any,
-                  params: { id: item.id }
-                })
-              }
+              onPress={() => router.push(`/recipes/${item.id}`)}
             />
           )}
           onRefresh={() => fetchByIngredients(items.map((it) => it.name))}

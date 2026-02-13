@@ -448,6 +448,23 @@ def recipes_by_ingredients_scored(
 
     return {"ok": True, "results": scored}
 
+@app.get("/recipes/{recipe_id}/information")
+def get_recipe_info(recipe_id: int):
+    missing = require_spoonacular_key()
+    if missing:
+        return missing
+
+    r = requests.get(
+        f"https://api.spoonacular.com/recipes/{recipe_id}/information",
+        params={"apiKey": SPOONACULAR_API_KEY},
+        timeout=8
+    )
+    
+    if r.status_code != 200:
+        return {"ok": False, "message": "Failed to fetch recipe info", "status": r.status_code}
+    
+    return {"ok": True, "recipe": r.json()}
+
 
 class NewItemBody(BaseModel):
     household_id: str = Field(..., min_length=1)

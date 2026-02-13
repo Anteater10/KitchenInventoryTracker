@@ -113,12 +113,12 @@ export default function HouseholdSetupScreen() {
   return (
     <ThemedView style={styles.container}>
       <ThemedText type="title" style={styles.title}>
-        Household setup
+        Households
       </ThemedText>
 
       {memberships.length > 0 && (
         <View style={styles.section}>
-          <ThemedText style={styles.sectionTitle}>Your households</ThemedText>
+          <ThemedText style={styles.sectionTitle}>Your Households</ThemedText>
           {memberships.map((m) => (
             <Pressable
               key={m.household_id}

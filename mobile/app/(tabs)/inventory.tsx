@@ -10,9 +10,15 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
+  TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { BlurView } from 'expo-blur';
+
+// for themed colors
+import { useColorScheme } from 'react-native';
+import { Colors } from '@/constants/theme';
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -30,6 +36,9 @@ import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 
 export default function InventoryScreen() {
+  const colorScheme = useColorScheme() ?? 'light';
+  const theme = Colors[colorScheme];
+
   const router = useRouter();
   const {
     householdId,
@@ -49,8 +58,17 @@ export default function InventoryScreen() {
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
+  const [searchQuery, setSearchQuery] = useState('');
+
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
+
+    if (searchQuery) {
+      items = items.filter((item) =>
+        item.name.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+
     if (activeFilters.length > 0) {
       items = items.filter((item) =>
         activeFilters.some((filter) =>
@@ -59,7 +77,7 @@ export default function InventoryScreen() {
       );
     }
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, activeFilters]);
+  }, [inventoryItems, sortKey, activeFilters, searchQuery]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -192,7 +210,8 @@ export default function InventoryScreen() {
       ) : (
         <FlatList
           data={visibleItems}
-          keyExtractor={(it) => it.id}
+          keyExtractor={(item) => item.id}
+          stickyHeaderIndices={[0]}
           renderItem={({ item }) => (
             <InventoryItem
               item={item}
@@ -200,9 +219,36 @@ export default function InventoryScreen() {
               onDeletePress={() => handleDelete(item)}
             />
           )}
+          ListHeaderComponent={
+            <View style={styles.headerWrapper}>
+              {/* This container defines the pill shape */}
+              <View style={styles.searchPill}>
+                <BlurView 
+                  intensity={60} 
+                  tint={colorScheme === 'dark' ? 'dark' : 'light'}
+                  style={StyleSheet.absoluteFill}
+                />
+                
+                {/* The actual content of the search bar */}
+                <View style={styles.searchContent}>
+                  <Ionicons name="search" size={18} color={theme.icon} />
+                  <TextInput
+                    style={[styles.searchInput, { color: theme.text }]}
+                    placeholder="Search your kitchen..."
+                    placeholderTextColor={theme.icon}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    clearButtonMode="while-editing"
+                  />
+                </View>
+              </View>
+            </View>
+          }
           onRefresh={refreshInventory}
           refreshing={loading}
-          ListEmptyComponent={!loading ? renderEmptyState : null}
+          ListEmptyComponent={
+            !loading ? renderEmptyState : null
+          }
           contentContainerStyle={styles.list}
         />
       )}
@@ -393,6 +439,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     opacity: 0.6,
     marginTop: 2,
+  },
+  headerWrapper: {
+    paddingVertical: 6,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+  },
+  searchPill: {
+    height: 46,
+    borderRadius: 23,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(150,150,150,0.3)',
+  },
+  searchContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+  },
+  searchInput: {
+    flex: 1,
+    marginLeft: 10,
+    fontSize: 16,
   },
   list: {
     paddingHorizontal: 16,

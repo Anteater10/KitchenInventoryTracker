@@ -224,7 +224,7 @@ export default function InventoryScreen() {
               {/* This container defines the pill shape */}
               <View style={styles.searchPill}>
                 <BlurView 
-                  intensity={60} 
+                  intensity={40} 
                   tint={colorScheme === 'dark' ? 'dark' : 'light'}
                   style={StyleSheet.absoluteFill}
                 />

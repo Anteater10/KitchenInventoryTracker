@@ -10,7 +10,7 @@ import requests
 import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from services.inventory_match import score_and_sort_findbyingredients
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -370,6 +370,91 @@ def get_household_inventory(household_id: str, request: Request):
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
 
     return {"ok": True, "household_id": household_id, "items": r.json()}
+
+
+@app.get("/households/{household_id}/stats/last-7-days")
+def get_household_stats_last_7_days(household_id: str, request: Request):
+    """Return 7-day consumption and waste statistics for a household. Data grouped by status."""
+    headers, error = get_user_headers(request)
+    if error:
+        return error
+
+    seven_days_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+    r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_items"
+        f"?household_id=eq.{household_id}"
+        f"&status=in.(consumed,discarded)"
+        f"&updated_at=gte.{seven_days_ago}"
+        f"&select=id,status,quantity,unit,canonical_name,display_name",
+        headers=headers,
+        timeout=5,
+    )
+
+    if r.status_code != 200:
+        return {"ok": False, "error": "Failed to fetch stats", "status": r.status_code}
+
+    rows = r.json()
+
+    consumed = [x for x in rows if x.get("status") == "consumed"]
+    discarded = [x for x in rows if x.get("status") == "discarded"]
+
+    consumed_count = len(consumed)
+    consumed_qty = sum(float(x.get("quantity") or 0) for x in consumed)
+    discarded_count = len(discarded)
+    discarded_qty = sum(float(x.get("quantity") or 0) for x in discarded)
+
+    total_removed = consumed_qty + discarded_qty
+    waste_ratio = (discarded_qty / total_removed) if total_removed > 0 else 0.0
+
+    def most_common_unit(items: list) -> str:
+        if not items:
+            return "ea"
+        units = [x.get("unit") or "ea" for x in items]
+        return max(set(units), key=units.count)
+
+    most_wasted = None
+    if discarded:
+        by_cat: dict[str, list] = {}
+        for x in discarded:
+            cat = (x.get("canonical_name") or "").strip() or "unknown"
+            by_cat.setdefault(cat, []).append(x)
+        best_cat = max(by_cat.keys(), key=lambda c: sum(float(x.get("quantity") or 0) for x in by_cat[c]))
+        best_items = by_cat[best_cat]
+        best_qty = sum(float(x.get("quantity") or 0) for x in best_items)
+        best_unit = most_common_unit(best_items)
+        display = (best_items[0].get("display_name") or best_cat).strip()
+        if not display:
+            display = best_cat.title()
+        else:
+            display = display.title()
+        most_wasted = {
+            "canonical_name": best_cat,
+            "display_name": display,
+            "quantity": best_qty,
+            "unit": best_unit,
+            "message": f"You wasted {best_qty} {best_unit} of {display} this week",
+        }
+
+    return {
+        "ok": True,
+        "household_id": household_id,
+        "period_days": 7,
+        "by_status": {
+            "consumed": {
+                "count": consumed_count,
+                "total_quantity": consumed_qty,
+                "unit_summary": most_common_unit(consumed),
+            },
+            "discarded": {
+                "count": discarded_count,
+                "total_quantity": discarded_qty,
+                "unit_summary": most_common_unit(discarded),
+            },
+        },
+        "waste_ratio": round(waste_ratio, 4),
+        "most_wasted_category": most_wasted,
+    }
+
 
 @app.get("/recipes/search")
 def search_recipes(query: str, number: int = 10):

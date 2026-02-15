@@ -77,8 +77,8 @@ export default function CameraButton({
             // console.log("DATA:", data)
             // use data to autofill add form (or any other desired behavior)
 
-            // setModalOpen(false)
-            // setPreviewUri(null)
+            setModalOpen(false)
+            setPreviewUri(null)
             onSuccess?.(data)
         } catch (error) {
             onError?.("Upload Failed")

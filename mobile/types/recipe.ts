@@ -1,8 +1,11 @@
 // mobile/types/recipe.ts
 export interface Recipe {
-  id: number;
+  id: string;
   title: string;
-  image: string;
+  image?: string;
+  readyInMinutes?: number;
+  timeMinutes?: number;
+  score?: number;
   kit_match: {
     score: number;
     uses: string[];

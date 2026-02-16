@@ -10,11 +10,21 @@ def find_inventory_match(
     name: str,
     inventory_index: Dict[str, Dict[str, Any]],
 ) -> Optional[Dict[str, Any]]:
+    # direct match
     if name in inventory_index:
         return inventory_index[name]
+    
+    # flexible match
     for k, item in inventory_index.items():
-        if k and (k in name or name in k):
+        if k and (name in k or k in name):
             return item
+    # word by word match
+    name_words = set(name.split())
+    for k, item in inventory_index.items():
+        k_words = set(k.split())
+        if name_words & k_words:
+            return item
+            
     return None
 
 def build_inventory_index(inventory_items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:

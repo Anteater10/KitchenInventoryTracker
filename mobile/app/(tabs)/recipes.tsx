@@ -47,16 +47,19 @@ export default function RecipesScreen() {
       let mapped: Recipe[] = (data.results ?? []).map((item: any) => ({
         id: String(item.id),
         title: item.title ?? "Untitled recipe",
-        uses: item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name),
-        missing: item.kit_match?.missing ?? (item.missedIngredients ?? []).map((m: any) => m.name),
-        totalIngredients: (item.kit_match?.uses?.length ?? 0) + (item.kit_match?.missing?.length ?? 0),
+        kit_match: {
+          score: item.kit_match?.score ?? 0,
+          uses: item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name),
+          missing: item.kit_match?.missing ?? (item.missedIngredients ?? []).map((m: any) => m.name),
+          uses_expiring_soon: item.kit_match?.uses_expiring_soon ?? [],
+        },
+        readyInMinutes: item.readyInMinutes ?? 0,
         timeMinutes: item.readyInMinutes ?? 0,
-        score: item.kit_match?.score ?? 0, // useful for debugging
-        usesExpiringSoon: item.kit_match?.uses_expiring_soon ?? [],
-        expiringCount: (item.kit_match?.uses_expiring_soon ?? []).length,
+        score: item.kit_match?.score ?? 0,
+        totalIngredients: (item.kit_match?.uses?.length ?? 0) + (item.kit_match?.missing?.length ?? 0),
       }));
 
-      mapped = mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+      mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
       setRecipes(mapped);
     } catch (err: any) {
       setErrorMessage(err?.message ?? "Failed to load recipes");

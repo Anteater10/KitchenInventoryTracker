@@ -1,12 +1,12 @@
 // mobile/types/recipe.ts
-export type Recipe = {
-  id: string;
+export interface Recipe {
+  id: number;
   title: string;
-  uses: string[]; 
-  missing: string[];      
-  totalIngredients: number;
-  timeMinutes: number;
-  score?: number;
-  usesExpiringSoon?: string[]; 
-  expiringCount?: number; 
-};
+  image: string;
+  kit_match: {
+    score: number;
+    uses: string[];
+    missing: string[];
+    uses_expiring_soon: string[];
+  };
+}

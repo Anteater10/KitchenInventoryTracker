@@ -54,7 +54,7 @@ def enrich_findbyingredients_recipe(
 
     uses = []
     missing = []
-    weighted_match = 0.0
+    expiring_count = 0
     uses_expiring_soon = []
 
     for u in used:
@@ -65,36 +65,35 @@ def enrich_findbyingredients_recipe(
 
         inv = find_inventory_match(name, inventory_index)
         dleft = days_left(inv.get("expiration_date")) if inv else None
-        w = expiration_weight(dleft)
-        weighted_match += w
-
+        
         uses.append(u.get("name") or name_raw)
 
+        # items expiring within a 3 day window
         if dleft is not None and 0 <= dleft <= 3:
+            expiring_count += 1
             uses_expiring_soon.append(u.get("name") or name_raw)
 
     for m in missed:
         mname = m.get("name")
-        if mname:
-            missing.append(mname)
+        if mname: missing.append(mname)
 
     used_count = len(uses)
-    missed_count = len(missing)
-    denom = used_count + missed_count if (used_count + missed_count) > 0 else 1
-    match_ratio = used_count / denom
-
-    # temporary scoring formula; to be tuned later
-    score = weighted_match + (match_ratio * 2.0) - (missed_count * 1.0)
+    total_needed = used_count + len(missing)
+    
+    # inventory match ratio
+    s_match = used_count / total_needed if total_needed > 0 else 0
+    
+    # ratio of items used that are expiring soon
+    s_exp = expiring_count / used_count if used_count > 0 else 0
+    
+    # 0-100 Score (40% match / 60% expiration)
+    final_score = round(((0.4 * s_match) + (0.6 * s_exp)) * 100)
 
     out = dict(recipe)
     out["kit_match"] = {
         "uses": uses,
         "missing": missing,
-        "used_count": used_count,
-        "missed_count": missed_count,
-        "match_ratio": match_ratio,
-        "weighted_match": weighted_match,
-        "score": score,
+        "score": final_score, # match %
         "uses_expiring_soon": uses_expiring_soon,
     }
     return out

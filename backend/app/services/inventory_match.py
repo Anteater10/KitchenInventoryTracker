@@ -95,6 +95,8 @@ def enrich_findbyingredients_recipe(
         "missing": missing,
         "score": final_score, # match %
         "uses_expiring_soon": uses_expiring_soon,
+        "match_ratio": round(s_match, 2),
+        "sustainability_ratio": round(s_exp, 2),
     }
     return out
 

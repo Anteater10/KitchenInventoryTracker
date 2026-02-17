@@ -117,3 +117,46 @@ export async function scheduleNotificationsForItem(item: Item) {
 
   await AsyncStorage.setItem(KEY(item.id), JSON.stringify(ids));
 }
+
+function weeklyTrigger(): Notifications.NotificationTriggerInput {
+  // if (__DEV__) {
+  //   return {
+  //     type: Notifications.SchedulableTriggerInputTypes.DATE,
+  //     date: new Date(Date.now() + DEV_TEST_DELAY_SECONDS * 1000),
+  //   };
+  // }
+
+  // Prod: Sunday @7PM (local)
+  return {
+    type: Notifications.SchedulableTriggerInputTypes.CALENDAR,
+    weekday: 1,
+    hour: 19,
+    minute: 0,
+    repeats: true,
+  };
+}
+
+/**
+ * Schedules a weekly notif on Sundays @7PM
+ *
+ */
+export async function weeklySummaryNotification() {
+  const ok = await ensureNotificationPermissions();
+  if (!ok) return;
+
+  const storageKey = "weekly-summary-notif-id";
+  const existingId = await AsyncStorage.getItem(storageKey);
+  if (existingId) {
+    await Notifications.cancelScheduledNotificationAsync(existingId);
+  }
+
+  const id = await Notifications.scheduleNotificationAsync({
+    content: {
+      title: "KIT Weekly Check-in",
+      body: "It’s Sunday! Check your weekly KIT report.",
+    },
+    trigger: weeklyTrigger(),
+  });
+
+  await AsyncStorage.setItem(storageKey, id);
+}

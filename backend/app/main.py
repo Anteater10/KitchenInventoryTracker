@@ -9,7 +9,12 @@ import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date, timedelta
+from contextlib import asynccontextmanager
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+import logging
 from services.inventory_match import score_and_sort_findbyingredients
+from services.notifications import check_and_notify_expiring_items
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -20,7 +25,46 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
 SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
-app = FastAPI()
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+# Initialize scheduler
+scheduler = BackgroundScheduler()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Lifespan context manager for FastAPI startup/shutdown.
+    Starts the notification scheduler on app startup.
+    """
+    # Startup: Start the scheduler
+    logger.info("Starting notification scheduler...")
+    scheduler.start()
+    
+    # Schedule daily check at 9:00 AM (adjust timezone as needed)
+    scheduler.add_job(
+        check_and_notify_expiring_items,
+        trigger=CronTrigger(hour=9, minute=0),  # 9:00 AM daily
+        id="daily_expiration_check",
+        name="Check for expiring items daily",
+        replace_existing=True,
+    )
+    logger.info("✅ Notification scheduler started. Daily checks scheduled for 9:00 AM.")
+    
+    yield
+    
+    # Shutdown: Stop the scheduler
+    logger.info("Shutting down notification scheduler...")
+    scheduler.shutdown()
+    logger.info("Notification scheduler stopped.")
+
+
+app = FastAPI(lifespan=lifespan)
 
 # DEV CORS: allow all so Expo Go / device can hit backend easily
 # (For production, lock this down to your actual domains)
@@ -318,6 +362,51 @@ def update_item(item_id: str, item: dict, request: Request):
         }
 
     return {"ok": True, "message": f"Item with id {item_id} has been updated.", "item": r.json()[0]}
+
+
+@app.post("/notifications/check")
+def trigger_notification_check(request: Request):
+    """
+    Manually trigger a notification check (useful for testing).
+    Requires authentication.
+    """
+    headers, error = get_user_headers(request)
+    if error:
+        return error
+    
+    try:
+        result = check_and_notify_expiring_items()
+        return {
+            "ok": True,
+            "message": "Notification check completed",
+            "results": result,
+        }
+    except Exception as e:
+        logger.error(f"Error during notification check: {e}")
+        return {
+            "ok": False,
+            "message": f"Error during notification check: {str(e)}",
+        }
+
+
+@app.get("/notifications/status")
+def get_notification_status():
+    """
+    Get the status of the notification scheduler.
+    """
+    jobs = scheduler.get_jobs()
+    return {
+        "ok": True,
+        "scheduler_running": scheduler.running,
+        "scheduled_jobs": [
+            {
+                "id": job.id,
+                "name": job.name,
+                "next_run": job.next_run_time.isoformat() if job.next_run_time else None,
+            }
+            for job in jobs
+        ],
+    }
 
 
 if __name__ == "__main__":

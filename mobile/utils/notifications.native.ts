@@ -9,6 +9,7 @@ const KEY = (itemId: string) => `notif_ids:${itemId}`;
 // DEV-only: for testing notifications without waiting until 9am.
 // In production, notifications will schedule at 9:00 AM local time.
 const DEV_TEST_DELAY_SECONDS = 10;
+const WEEKLY_KEY = "weekly_notif_id:sunday_7pm";
 
 export async function initializeNotifications() {
   Notifications.setNotificationHandler({
@@ -27,6 +28,9 @@ export async function initializeNotifications() {
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }
+  const ok = await ensureNotificationPermissions();
+  if (!ok) return;
+  await scheduleWeeklySunday7pmReminder();
 }
 
 function addDays(d: Date, delta: number) {
@@ -117,4 +121,48 @@ export async function scheduleNotificationsForItem(item: Item) {
   }
 
   await AsyncStorage.setItem(KEY(item.id), JSON.stringify(ids));
+}
+
+/** Cancels the weekly reminder (if scheduled). */
+export async function cancelWeeklyReminder() {
+  const existing = await AsyncStorage.getItem(WEEKLY_KEY);
+  if (existing) {
+    try {
+      await Notifications.cancelScheduledNotificationAsync(existing);
+    } catch (e) {
+      console.warn("Failed to cancel weekly reminder:", e);
+    }
+    await AsyncStorage.removeItem(WEEKLY_KEY);
+  }
+}
+
+/**
+ * Schedules a repeating weekly local notification:
+ * Every Sunday at 7:00 PM (device local time).
+ *
+ * DEV TIP (optional): if you want to test quickly, switch the trigger below to:
+ *   { type: "timeInterval", seconds: 15, repeats: true }
+ */
+export async function scheduleWeeklySunday7pmReminder() {
+  await cancelWeeklyReminder();
+
+  // const trigger: Notifications.NotificationTriggerInput = __DEV__
+  // ? ({ seconds: 15, repeats: true } as Notifications.NotificationTriggerInput) // timeInterval
+  // : ({ weekday: 1, hour: 19, minute: 0, repeats: true } as Notifications.NotificationTriggerInput); // calendar (Sun 7pm)
+
+  const trigger: Notifications.NotificationTriggerInput = __DEV__
+  ? ({ seconds: 15, repeats: true } as Notifications.NotificationTriggerInput) // timeInterval
+  : ({ weekday: 1, hour: 19, minute: 0, repeats: true } as Notifications.NotificationTriggerInput); // calendar
+
+  const id = await Notifications.scheduleNotificationAsync({
+    content: {
+      title: "KIT Weekly Check-in",
+      body: "It’s Sunday — review your inventory and remove anything expired.",
+      sound: "defautl",
+    },
+    trigger,
+  });
+
+  await AsyncStorage.setItem(WEEKLY_KEY, id);
+  return id;
 }

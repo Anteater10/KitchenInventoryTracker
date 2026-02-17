@@ -19,3 +19,11 @@ export async function ensureNotificationPermissions(): Promise<boolean> {
 export async function scheduleNotificationsForItem(item: Item) {
   return Promise.resolve();
 }
+
+export async function scheduleWeeklySunday7pmReminder() {
+  return Promise.resolve(undefined);
+}
+
+export async function cancelWeeklyReminder() {
+  return Promise.resolve();
+}

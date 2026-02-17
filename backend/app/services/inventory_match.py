@@ -89,15 +89,19 @@ def enrich_findbyingredients_recipe(
 
     used_count = len(uses)
     total_needed = used_count + len(missing)
-    
-    # inventory match ratio
+
+    # base Match (0.0 to 1.0), how much of this can i make?
     s_match = used_count / total_needed if total_needed > 0 else 0
-    
-    # ratio of items used that are expiring soon
-    s_exp = expiring_count / used_count if used_count > 0 else 0
-    
-    # 0-100 Score (40% match / 60% expiration)
-    final_score = round(((0.4 * s_match) + (0.6 * s_exp)) * 100)
+
+    # expiring item, give it a flat 20% boost, add 10% for every additional expiring item.
+    if expiring_count > 0:
+        s_exp = 0.20 + (expiring_count * 0.10)
+    else:
+        s_exp = 0.0
+
+    # 70% ingredient match
+    raw_score = (s_match * 0.7) + s_exp
+    final_score = min(round(raw_score * 100), 100)
 
     out = dict(recipe)
     out["kit_match"] = {

@@ -44,20 +44,24 @@ export default function RecipesScreen() {
         throw new Error(data.message || "Failed to load recipes");
       }
 
-      let mapped: Recipe[] = (data.results ?? []).map((item: any) => ({
-        id: String(item.id),
-        title: item.title ?? "Untitled recipe",
-        kit_match: {
-          score: item.kit_match?.score ?? 0,
-          uses: item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name),
-          missing: item.kit_match?.missing ?? (item.missedIngredients ?? []).map((m: any) => m.name),
-          uses_expiring_soon: item.kit_match?.uses_expiring_soon ?? [],
-        },
-        readyInMinutes: item.readyInMinutes ?? 0,
-        timeMinutes: item.readyInMinutes ?? 0,
-        score: item.kit_match?.score ?? 0,
-        totalIngredients: (item.kit_match?.uses?.length ?? 0) + (item.kit_match?.missing?.length ?? 0),
-      }));
+      let mapped: Recipe[] = (data.results ?? []).map((item: any) => {
+        const kitScore = item.kit_match?.score ?? 0;
+
+        return {
+          id: String(item.id),
+          title: item.title ?? "Untitled recipe",
+          kit_match: {
+            score: kitScore,
+            uses: item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name),
+            missing: item.kit_match?.missing ?? (item.missedIngredients ?? []).map((m: any) => m.name),
+            uses_expiring_soon: item.kit_match?.uses_expiring_soon ?? [],
+          },
+          score: kitScore,
+          readyInMinutes: item.readyInMinutes ?? 0,
+          timeMinutes: item.readyInMinutes ?? 0,
+          totalIngredients: (item.usedIngredients?.length ?? 0) + (item.missedIngredients?.length ?? 0),
+        };
+      });
 
       mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
       setRecipes(mapped);

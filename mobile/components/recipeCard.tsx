@@ -38,6 +38,16 @@ export default function RecipeCard({
               {recipe.totalIngredients} ingredients
             </ThemedText>
           </View>
+
+          <View>
+            {recipe.expiringCount ? recipe.expiringCount > 0 && (
+              <ThemedView style={styles.expireBadge}>
+                <ThemedText style={styles.expireBadgeText}>
+                  {recipe.expiringCount} expiring
+                </ThemedText>
+              </ThemedView>
+            ) : null}
+          </View>
         </View>
       </ThemedView>
     </Pressable>
@@ -78,5 +88,17 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 13,
     opacity: 0.7,
+  },
+  expireBadge: {
+    backgroundColor: "#FFEDD5",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
+  expireBadgeText: {
+    color: "#B45309",
+    fontSize: 12,
+    fontWeight: "600",
   },
 });

@@ -14,7 +14,6 @@ const WEEKLY_KEY = "weekly_notif_id:sunday_7pm";
 export async function initializeNotifications() {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
-      shouldShowAlert: true,
       shouldPlaySound: true,
       shouldSetBadge: false,
       shouldShowBanner: true,

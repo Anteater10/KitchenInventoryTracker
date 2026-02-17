@@ -1,9 +1,11 @@
 # backend/app/main.py
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from pathlib import Path
 import os
+import random
 import requests
 import uvicorn
 from pydantic import BaseModel, Field
@@ -98,6 +100,47 @@ def get_user_headers(request: Request):
     }, None
 
 
+def get_user_id(request: Request) -> Optional[str]:
+    """Resolve authenticated user id from JWT via Supabase Auth. Returns None if missing/invalid."""
+    auth_header = request.headers.get("authorization")
+    if not auth_header or not SUPABASE_URL:
+        return None
+    r = requests.get(
+        f"{SUPABASE_URL}/auth/v1/user",
+        headers={"Authorization": auth_header, "apikey": SUPABASE_ANON_KEY or ""},
+        timeout=5,
+    )
+    if r.status_code != 200:
+        return None
+    data = r.json()
+    return (data.get("id") or data.get("sub")) if isinstance(data, dict) else None
+
+
+# Human-readable invite code: KIT-XXXX (uppercase letters + digits 2-9, exclude ambiguous 0/O, 1/I/L)
+INVITE_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def generate_invite_code() -> str:
+    return "KIT-" + "".join(random.choices(INVITE_CODE_CHARS, k=4))
+
+
+def ensure_unique_invite_code() -> str:
+    """Generate an invite_code that does not yet exist in households. Retries on collision."""
+    for _ in range(10):
+        code = generate_invite_code()
+        r = requests.get(
+            f"{SUPABASE_URL}/rest/v1/households?invite_code=eq.{code}&select=id",
+            headers={
+                "apikey": SUPABASE_KEY,
+                "Authorization": f"Bearer {SUPABASE_KEY}",
+            },
+            timeout=5,
+        )
+        if r.status_code == 200 and len(r.json()) == 0:
+            return code
+    raise RuntimeError("Could not generate unique invite code")
+
+
 # --- Default expiration inference ---
 DEFAULT_SHELF_LIFE_DAYS = [
     ("milk", 7),
@@ -151,6 +194,211 @@ def db_health():
     }
 
 
+class CreateHouseholdBody(BaseModel):
+    name: str = Field(..., min_length=1)
+
+
+@app.post("/households")
+def create_household(payload: CreateHouseholdBody, request: Request):
+    """Create a household and an owner membership. Returns the new household with a unique invite_code."""
+    if not SUPABASE_KEY:
+        return {"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"}
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+    try:
+        invite_code = ensure_unique_invite_code()
+    except RuntimeError as e:
+        return JSONResponse(status_code=500, content={"ok": False, "message": str(e)})
+    name = payload.name.strip()
+    insert_household = {
+        "name": name,
+        "created_by": user_id,
+        "invite_code": invite_code,
+    }
+    r = requests.post(
+        f"{SUPABASE_URL}/rest/v1/households",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json=insert_household,
+        timeout=8,
+    )
+    if r.status_code not in (200, 201):
+        return {
+            "ok": False,
+            "message": "Failed to create household",
+            "supabase_status": r.status_code,
+            "supabase_error": r.text,
+        }
+    rows = r.json()
+    household = rows[0] if isinstance(rows, list) and rows else rows
+    household_id = household.get("id")
+    if not household_id:
+        return {"ok": False, "message": "Household created but no id returned"}
+    member_r = requests.post(
+        f"{SUPABASE_URL}/rest/v1/household_memberships",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal",
+        },
+        json={
+            "household_id": household_id,
+            "user_id": user_id,
+            "role": "owner",
+        },
+        timeout=8,
+    )
+    if member_r.status_code not in (200, 201, 204):
+        return {
+            "ok": False,
+            "message": "Household created but failed to add owner membership",
+            "household_id": household_id,
+            "supabase_status": member_r.status_code,
+        }
+    return {"ok": True, "household": household}
+
+
+class JoinHouseholdBody(BaseModel):
+    invite_code: str = Field(..., min_length=1)
+
+
+@app.post("/households/join")
+def join_household(payload: JoinHouseholdBody, request: Request):
+    """Join a household by invite code. Adds the current user as a member."""
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+    if not SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+    code = payload.invite_code.strip().upper()
+    r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/households?invite_code=eq.{code}&select=id,name",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+        },
+        timeout=5,
+    )
+    if r.status_code != 200:
+        return {"ok": False, "message": "Failed to look up household", "status": r.status_code}
+    rows = r.json()
+    if not rows:
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": "Invalid or expired invite code"},
+        )
+    household = rows[0]
+    household_id = household["id"]
+    member_r = requests.post(
+        f"{SUPABASE_URL}/rest/v1/household_memberships",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal",
+        },
+        json={"household_id": household_id, "user_id": user_id, "role": "member"},
+        timeout=8,
+    )
+    if member_r.status_code in (200, 201, 204):
+        return {"ok": True, "household": household}
+    if member_r.status_code == 409:
+        return JSONResponse(
+            status_code=409,
+            content={"ok": False, "message": "You are already a member of this household"},
+        )
+    return {
+        "ok": False,
+        "message": "Failed to join household",
+        "supabase_status": member_r.status_code,
+        "supabase_error": member_r.text,
+    }
+
+
+@app.patch("/households/{household_id}/invite-code")
+def generate_household_invite_code(household_id: str, request: Request):
+    """Generate an invite code for an existing household that has none. Caller must be a member."""
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+    if not SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+    # Check user is a member of this household
+    mem_r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{user_id}&select=household_id",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+        },
+        timeout=5,
+    )
+    if mem_r.status_code != 200 or len(mem_r.json()) == 0:
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "You are not a member of this household"},
+        )
+    # Get current household (invite_code)
+    h_r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/households?id=eq.{household_id}&select=id,name,invite_code",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+        },
+        timeout=5,
+    )
+    if h_r.status_code != 200 or len(h_r.json()) == 0:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Household not found"})
+    household = h_r.json()[0]
+    if household.get("invite_code"):
+        return {"ok": True, "household": household}
+    try:
+        invite_code = ensure_unique_invite_code()
+    except RuntimeError as e:
+        return JSONResponse(status_code=500, content={"ok": False, "message": str(e)})
+    patch_r = requests.patch(
+        f"{SUPABASE_URL}/rest/v1/households?id=eq.{household_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json={"invite_code": invite_code},
+        timeout=8,
+    )
+    if patch_r.status_code != 200:
+        return {
+            "ok": False,
+            "message": "Failed to set invite code",
+            "supabase_status": patch_r.status_code,
+            "supabase_error": patch_r.text,
+        }
+    updated = patch_r.json()
+    out = updated[0] if isinstance(updated, list) and updated else updated
+    return {"ok": True, "household": out, "invite_code": invite_code}
+
+
 @app.get("/households/{household_id}/inventory")
 def get_household_inventory(household_id: str, request: Request):
     headers, error = get_user_headers(request)
@@ -166,6 +414,91 @@ def get_household_inventory(household_id: str, request: Request):
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
 
     return {"ok": True, "household_id": household_id, "items": r.json()}
+
+
+@app.get("/households/{household_id}/stats/last-7-days")
+def get_household_stats_last_7_days(household_id: str, request: Request):
+    """Return 7-day consumption and waste statistics for a household. Data grouped by status."""
+    headers, error = get_user_headers(request)
+    if error:
+        return error
+
+    seven_days_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+    r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_items"
+        f"?household_id=eq.{household_id}"
+        f"&status=in.(consumed,discarded)"
+        f"&updated_at=gte.{seven_days_ago}"
+        f"&select=id,status,quantity,unit,canonical_name,display_name",
+        headers=headers,
+        timeout=5,
+    )
+
+    if r.status_code != 200:
+        return {"ok": False, "error": "Failed to fetch stats", "status": r.status_code}
+
+    rows = r.json()
+
+    consumed = [x for x in rows if x.get("status") == "consumed"]
+    discarded = [x for x in rows if x.get("status") == "discarded"]
+
+    consumed_count = len(consumed)
+    consumed_qty = sum(float(x.get("quantity") or 0) for x in consumed)
+    discarded_count = len(discarded)
+    discarded_qty = sum(float(x.get("quantity") or 0) for x in discarded)
+
+    total_removed = consumed_qty + discarded_qty
+    waste_ratio = (discarded_qty / total_removed) if total_removed > 0 else 0.0
+
+    def most_common_unit(items: list) -> str:
+        if not items:
+            return "ea"
+        units = [x.get("unit") or "ea" for x in items]
+        return max(set(units), key=units.count)
+
+    most_wasted = None
+    if discarded:
+        by_cat: dict[str, list] = {}
+        for x in discarded:
+            cat = (x.get("canonical_name") or "").strip() or "unknown"
+            by_cat.setdefault(cat, []).append(x)
+        best_cat = max(by_cat.keys(), key=lambda c: sum(float(x.get("quantity") or 0) for x in by_cat[c]))
+        best_items = by_cat[best_cat]
+        best_qty = sum(float(x.get("quantity") or 0) for x in best_items)
+        best_unit = most_common_unit(best_items)
+        display = (best_items[0].get("display_name") or best_cat).strip()
+        if not display:
+            display = best_cat.title()
+        else:
+            display = display.title()
+        most_wasted = {
+            "canonical_name": best_cat,
+            "display_name": display,
+            "quantity": best_qty,
+            "unit": best_unit,
+            "message": f"You wasted {best_qty} {best_unit} of {display} this week",
+        }
+
+    return {
+        "ok": True,
+        "household_id": household_id,
+        "period_days": 7,
+        "by_status": {
+            "consumed": {
+                "count": consumed_count,
+                "total_quantity": consumed_qty,
+                "unit_summary": most_common_unit(consumed),
+            },
+            "discarded": {
+                "count": discarded_count,
+                "total_quantity": discarded_qty,
+                "unit_summary": most_common_unit(discarded),
+            },
+        },
+        "waste_ratio": round(waste_ratio, 4),
+        "most_wasted_category": most_wasted,
+    }
+
 
 @app.get("/recipes/search")
 def search_recipes(query: str, number: int = 10):
@@ -243,6 +576,23 @@ def recipes_by_ingredients_scored(
     scored = score_and_sort_findbyingredients(raw, inventory_items)
 
     return {"ok": True, "results": scored}
+
+@app.get("/recipes/{recipe_id}/information")
+def get_recipe_info(recipe_id: int):
+    missing = require_spoonacular_key()
+    if missing:
+        return missing
+
+    r = requests.get(
+        f"https://api.spoonacular.com/recipes/{recipe_id}/information",
+        params={"apiKey": SPOONACULAR_API_KEY},
+        timeout=8
+    )
+    
+    if r.status_code != 200:
+        return {"ok": False, "message": "Failed to fetch recipe info", "status": r.status_code}
+    
+    return {"ok": True, "recipe": r.json()}
 
 
 class NewItemBody(BaseModel):

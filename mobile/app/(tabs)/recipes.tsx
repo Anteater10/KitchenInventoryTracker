@@ -44,7 +44,7 @@ export default function RecipesScreen() {
         throw new Error(data.message || "Failed to load recipes");
       }
 
-      const mapped: Recipe[] = (data.results ?? []).map((item: any) => ({
+      let mapped: Recipe[] = (data.results ?? []).map((item: any) => ({
         id: String(item.id),
         title: item.title ?? "Untitled recipe",
         uses: item.kit_match?.uses ?? (item.usedIngredients ?? []).map((u: any) => u.name),
@@ -52,7 +52,11 @@ export default function RecipesScreen() {
         totalIngredients: (item.kit_match?.uses?.length ?? 0) + (item.kit_match?.missing?.length ?? 0),
         timeMinutes: item.readyInMinutes ?? 0,
         score: item.kit_match?.score ?? 0, // useful for debugging
+        usesExpiringSoon: item.kit_match?.uses_expiring_soon ?? [],
+        expiringCount: (item.kit_match?.uses_expiring_soon ?? []).length,
       }));
+
+      mapped = mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
       setRecipes(mapped);
     } catch (err: any) {
       setErrorMessage(err?.message ?? "Failed to load recipes");
@@ -116,12 +120,7 @@ export default function RecipesScreen() {
           renderItem={({ item }) => (
             <RecipeCard
               recipe={item}
-              onPress={() => 
-                router.push({
-                  pathname: "/recipes/[id]" as any,
-                  params: { id: item.id }
-                })
-              }
+              onPress={() => router.push(`/recipes/${item.id}`)}
             />
           )}
           onRefresh={() => fetchByIngredients(items.map((it) => it.name))}

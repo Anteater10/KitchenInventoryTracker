@@ -1,96 +1,231 @@
 // mobile/app/recipes/[id].tsx
-import { useLocalSearchParams, Stack, useRouter } from "expo-router";
-import { ScrollView, StyleSheet, View, Image, Pressable } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { 
+  ActivityIndicator, 
+  ScrollView, 
+  Pressable, 
+  StyleSheet, 
+  View, 
+  Image, 
+  useColorScheme 
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { API_BASE_URL } from "@/context/inventory-context";
+import { Colors } from '@/constants/theme';
 
-const MOCK_RECIPE = {
-  title: "Placeholder Spaghetti Carbonara",
-  readyInMinutes: 20,
-  servings: 4,
-  image: "https://images.unsplash.com/photo-1612874742237-6526221588e3?q=80&w=1000&auto=format&fit=crop",
-  extendedIngredients: [
-    { original: "200g Spaghetti" },
-    { original: "100g Pancetta" },
-    { original: "2 Large Eggs" },
-    { original: "50g Pecorino Romano" },
-  ],
-  instructions: "1. Boil water and cook pasta. 2. Fry pancetta until crispy. 3. Mix eggs and cheese in a bowl. 4. Combine everything with a splash of pasta water."
-};
-
-export default function RecipeDetailScreen() {
+export default function RecipeDetailsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const colorScheme = useColorScheme() ?? 'light';
+  const theme = Colors[colorScheme];
+  
+  const [recipe, setRecipe] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // for now, we just use the mock data directly
-  const details = MOCK_RECIPE;
+  useEffect(() => {
+    const fetchRecipe = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        // fetch live data from backend
+        const response = await fetch(`${API_BASE_URL}/recipes/${id}/information`);
+        
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        
+        const data = await response.json();
+        if (data.ok && data.recipe) {
+          setRecipe(data.recipe);
+        } else {
+          throw new Error(data.message || "Failed to load recipe data");
+        }
+      } catch (e) {
+        console.error("Fetch error:", e);
+        setError("Could not connect to the recipe server.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (id) fetchRecipe();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <ThemedView style={styles.centered}>
+        <ActivityIndicator size="large" color="#007AFF" />
+      </ThemedView>
+    );
+  }
+
+  if (error || !recipe) {
+    return (
+      <ThemedView style={styles.centered}>
+        <ThemedText style={styles.errorText}>{error || "Recipe not found"}</ThemedText>
+        <Pressable onPress={() => router.back()} style={styles.retryButton}>
+          <ThemedText style={{ color: '#FFF', fontWeight: 'bold' }}>Go Back</ThemedText>
+        </Pressable>
+      </ThemedView>
+    );
+  }
+
+  // format spoonacular instructions
+  const steps = recipe.instructions
+    ? recipe.instructions
+        .replace(/<[^>]*>?/gm, '') // strip HTML tags
+        .split(/\. |\n/)
+        .filter((s: string) => s.trim().length > 0)
+    : [];
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ 
-        headerShown: false, // hide native header if you're making a custom back button
-      }} />
+      <Stack.Screen options={{ headerShown: false }} />
       
-      <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Pressable 
-            onPress={() => router.back()}
-            style={({ pressed }) => [styles.backButton, pressed && { opacity: 0.7 }]}
-          >
-            <Ionicons name="arrow-back" size={24} color="#007AFF" />
-            <ThemedText style={styles.backText}>Back to Recipes</ThemedText>
-          </Pressable>
+      <View style={styles.backButtonContainer}>
+        <Pressable 
+          onPress={() => router.back()} 
+          style={({ pressed }) => [
+            styles.backCircle, 
+            { backgroundColor: colorScheme === 'dark' ? '#2C2C2E' : '#FFFFFF' },
+            pressed && { opacity: 0.7 }
+          ]}
+        >
+          <Ionicons name="chevron-back" size={24} color="#007AFF" />
+        </Pressable>
+      </View>
 
-          <Image source={{ uri: details.image }} style={styles.heroImage} />
+      <ScrollView bounces={true} contentContainerStyle={styles.scrollContent}>
+        {recipe.image && (
+          <Image 
+            source={{ uri: recipe.image }} 
+            style={styles.heroImage} 
+            resizeMode="cover"
+          />
+        )}
 
-          <View style={styles.textContainer}>
-            <ThemedText type="title">{details.title}</ThemedText>
-            
-            <View style={styles.metaRow}>
-              <ThemedText style={styles.metaText}>⏱️ {details.readyInMinutes} mins</ThemedText>
-              <ThemedText style={styles.metaText}>👥 {details.servings} servings</ThemedText>
-              <ThemedText style={styles.metaText}>ID: {id}</ThemedText>
+        <View style={styles.textContainer}>
+          <ThemedText type="title" style={styles.title}>{recipe.title}</ThemedText>
+          
+          <View style={styles.pillRow}>
+            <View style={styles.pill}>
+              <ThemedText style={styles.pillLabel}>TIME</ThemedText>
+              <ThemedText style={styles.pillValue}>{recipe.readyInMinutes}m</ThemedText>
             </View>
-
-            <View style={styles.section}>
-              <ThemedText style={styles.header}>Ingredients</ThemedText>
-              {details.extendedIngredients.map((ing, index) => (
-                <ThemedText key={index} style={styles.body}>• {ing.original}</ThemedText>
-              ))}
-            </View>
-
-            <View style={styles.section}>
-              <ThemedText style={styles.header}>Instructions</ThemedText>
-              <ThemedText style={styles.body}>{details.instructions}</ThemedText>
+            <View style={styles.pill}>
+              <ThemedText style={styles.pillLabel}>SERVINGS</ThemedText>
+              <ThemedText style={styles.pillValue}>{recipe.servings}</ThemedText>
             </View>
           </View>
-        </ScrollView>
-      </SafeAreaView>
+
+          <ThemedText style={styles.sectionHeader}>Ingredients</ThemedText>
+          {recipe.extendedIngredients?.map((ing: any, idx: number) => (
+            <View key={ing.id || idx} style={styles.ingredientRow}>
+              <ThemedText style={styles.bullet}>•</ThemedText>
+              <ThemedText style={styles.bodyText}>{ing.original}</ThemedText>
+            </View>
+          ))}
+
+          <ThemedText style={styles.sectionHeader}>Instructions</ThemedText>
+          {steps.length > 0 ? (
+            steps.map((step: string, index: number) => (
+              <View key={index} style={styles.stepRow}>
+                <ThemedText style={styles.stepNumber}>{index + 1}</ThemedText>
+                <ThemedText style={styles.bodyText}>{step.trim()}</ThemedText>
+              </View>
+            ))
+          ) : (
+            <ThemedText style={styles.bodyText}>Instructions unavailable.</ThemedText>
+          )}
+        </View>
+      </ScrollView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  backButton: {
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  backButtonContainer: {
+    position: 'absolute',
+    top: 60,
+    left: 20,
+    zIndex: 10,
+  },
+  backCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  heroImage: {
+    width: '100%',
+    height: 340, 
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    backgroundColor: '#ccc',
+  },
+  scrollContent: { paddingBottom: 100 },
+  textContainer: { 
+    padding: 24,
+    marginTop: -10, 
+  },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: 'bold' },
+  pillRow: { 
+    flexDirection: 'row', 
+    gap: 8, 
+    marginTop: 16, 
+    marginBottom: 8 
+  },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    gap: 8,
+    backgroundColor: 'rgba(150,150,150,0.1)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    gap: 6,
   },
-  backText: {
-    fontSize: 16,
-    color: '#007AFF',
-    fontWeight: '600',
+  pillLabel: { 
+    fontSize: 9, 
+    fontWeight: '800', 
+    opacity: 0.4, 
+    letterSpacing: 0.5 
   },
-  heroImage: { width: '100%', height: 250, backgroundColor: '#ccc' },
-  content: { paddingBottom: 40 },
-  textContainer: { padding: 20 },
-  metaRow: { flexDirection: 'row', gap: 15, marginTop: 5, marginBottom: 20, opacity: 0.6 },
-  metaText: { fontSize: 14, fontWeight: '600' },
-  section: { marginTop: 25 },
-  header: { fontSize: 20, fontWeight: 'bold', marginBottom: 10, color: '#007AFF' },
-  body: { fontSize: 16, lineHeight: 24, marginBottom: 4, opacity: 0.8 },
+  pillValue: { 
+    fontSize: 13, 
+    fontWeight: '700' 
+  },
+  sectionHeader: { 
+    fontSize: 20, 
+    fontWeight: 'bold', 
+    marginTop: 32, 
+    marginBottom: 16,
+    color: '#007AFF' 
+  },
+  ingredientRow: { flexDirection: 'row', marginBottom: 8 },
+  bullet: { marginRight: 8, color: '#007AFF', fontWeight: 'bold' },
+  stepRow: { flexDirection: 'row', marginBottom: 16, gap: 12 },
+  stepNumber: { 
+    fontSize: 14, 
+    fontWeight: 'bold', 
+    color: '#007AFF', 
+    backgroundColor: 'rgba(0,122,255,0.1)', 
+    width: 24, 
+    height: 24, 
+    borderRadius: 12, 
+    textAlign: 'center', 
+    lineHeight: 24 
+  },
+  bodyText: { fontSize: 16, lineHeight: 24, opacity: 0.8, flex: 1 },
+  errorText: { marginBottom: 20, opacity: 0.7 },
+  retryButton: { backgroundColor: '#007AFF', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 15 },
 });

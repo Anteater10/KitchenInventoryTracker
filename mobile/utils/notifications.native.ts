@@ -119,12 +119,12 @@ export async function scheduleNotificationsForItem(item: Item) {
 }
 
 function weeklyTrigger(): Notifications.NotificationTriggerInput {
-  if (__DEV__) {
-    return {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: new Date(Date.now() + DEV_TEST_DELAY_SECONDS * 1000),
-    };
-  }
+  // if (__DEV__) {
+  //   return {
+  //     type: Notifications.SchedulableTriggerInputTypes.DATE,
+  //     date: new Date(Date.now() + DEV_TEST_DELAY_SECONDS * 1000),
+  //   };
+  // }
 
   // Prod: Sunday @7PM (local)
   return {

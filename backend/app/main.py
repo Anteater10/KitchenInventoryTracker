@@ -15,8 +15,8 @@ from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 import logging
-from services.inventory_match import score_and_sort_findbyingredients
-from services.notifications import check_and_notify_expiring_items
+from app.services.inventory_match import score_and_sort_findbyingredients
+from app.services.notifications import check_and_notify_expiring_items
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"

@@ -10,13 +10,17 @@ import requests
 import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
+<<<<<<< HEAD
+from datetime import date, datetime, timedelta
+=======
 from datetime import date, timedelta
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 import logging
-from app.services.inventory_match import score_and_sort_findbyingredients
-from app.services.notifications import check_and_notify_expiring_items
+>>>>>>> a0bbd463 (pull from main)
+from services.inventory_match import score_and_sort_findbyingredients
+from services.notifications import check_and_notify_expiring_items
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"

@@ -758,6 +758,46 @@ def get_notification_status():
         ],
     }
 
+## Open food facts api endpoint
+
+OFF_URL = "https://world.openfoodfacts.org/api/v2/product/"
+
+@app.get("/product/{barcode}")
+def get_product(barcode: str):
+    response = requests.get(
+        f"{OFF_URL}{barcode}.json",
+        headers={
+            "User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"
+        }
+    )
+
+    if response.status_code != 200:
+        return {"error": "Failed to fetch product"}
+
+    data = response.json()
+
+    if data.get("status") == 0:
+        return {"error": "Product not found"}
+    
+    product = data["product"]
+
+    return {
+        "barcode": barcode,
+        "name": product.get("product_name"),
+        "brand": product.get("brands"),
+        "image": product.get("image_url"),
+        "category": product.get("categories"),
+        "ingredients": product.get("ingredients_text"),
+        "nutrition": {
+            "calories_per_100g": product.get("nutriments", {}).get("energy-kcal_100g"),
+            "protein": product.get("nutriments", {}).get("proteins_100g"),
+            "fat": product.get("nutriments", {}).get("fat_100g"),
+            "carbs": product.get("nutriments", {}).get("carbohydrates_100g"),
+        }
+    }
+
+    
+
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

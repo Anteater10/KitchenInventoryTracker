@@ -1,7 +1,7 @@
 # Date of Vibecoding Reflection: 02/19/26
-* Led by: Jasmine Tan
-* Present: Evania Cheng, Hung Khuu, Jasmine Tan, Nathan Ngo, Siddhant Subramanian, Timothy Wu, William Chung
-* Absent: None
+* Led by: Jasmine Tan 
+* Present: Evania Cheng, Hung Khuu, Jasmine Tan, Nathan Ngo, Siddhant Subramanian, Timothy Wu, William Chung 
+* Absent: None 
 
 # Individual Reflections
 - **Evania**: I used Google AI Studio, and since its default framework is React-Native, I had some difficulty changing it to Flutter. I also had some errors with having the app import json files correctly. I think that vibe coding could be good for creating skeleton code for us since our project is in react-native.

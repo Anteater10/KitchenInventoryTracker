@@ -14,11 +14,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { BlurView } from 'expo-blur';
+import { BlurView } from "expo-blur";
+import { Swipeable } from "react-native-gesture-handler";
+import { Animated } from "react-native";
+import type { Swipeable as SwipeableType } from "react-native-gesture-handler";
 
 // for themed colors
-import { useColorScheme } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { useColorScheme } from "react-native";
+import { Colors } from "@/constants/theme";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -36,7 +39,7 @@ import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 
 export default function InventoryScreen() {
-  const colorScheme = useColorScheme() ?? 'light';
+  const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
 
   const router = useRouter();
@@ -58,22 +61,22 @@ export default function InventoryScreen() {
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState("");
 
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
 
     if (searchQuery) {
       items = items.filter((item) =>
-        item.name.toLowerCase().includes(searchQuery.toLowerCase())
+        item.name.toLowerCase().includes(searchQuery.toLowerCase()),
       );
     }
 
     if (activeFilters.length > 0) {
       items = items.filter((item) =>
         activeFilters.some((filter) =>
-          item.name.toLowerCase().includes(filter.toLowerCase())
-        )
+          item.name.toLowerCase().includes(filter.toLowerCase()),
+        ),
       );
     }
     return sortItems(items, sortKey);
@@ -82,22 +85,27 @@ export default function InventoryScreen() {
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
       <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
-      <ThemedText style={styles.emptySubtitle}>Add some items to start tracking!</ThemedText>
+      <ThemedText style={styles.emptySubtitle}>
+        Add some items to start tracking!
+      </ThemedText>
     </View>
   );
 
   const handleItemUpdate = async (updatedItemPayload: ItemPayload) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/items/${updatedItemPayload.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.access_token
-            ? { Authorization: `Bearer ${session.access_token}` }
-            : {}),
+      const response = await fetch(
+        `${API_BASE_URL}/items/${updatedItemPayload.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...(session?.access_token
+              ? { Authorization: `Bearer ${session.access_token}` }
+              : {}),
+          },
+          body: JSON.stringify(updatedItemPayload),
         },
-        body: JSON.stringify(updatedItemPayload),
-      });
+      );
 
       const data = await response.json();
 
@@ -127,7 +135,7 @@ export default function InventoryScreen() {
     }
   };
 
-  const handleDelete = (item: Item) => {
+  const handleDelete = (item: Item, swipeRef?: Swipeable | null) => {
     const message = `Are you sure you want to delete '${item.name}'?`;
     const onConfirm = async () => {
       try {
@@ -140,29 +148,71 @@ export default function InventoryScreen() {
         const data = await response.json();
         if (data.ok) {
           // update global context
+          swipeRef?.close();
           deleteItem(item.id);
           await cancelItemNotifications(item.id);
+        } else {
+          swipeRef?.close();
         }
       } catch (error) {
+        swipeRef?.close();
         Alert.alert("Error", "Failed to delete item.");
       }
     };
 
-    if (Platform.OS === 'web') {
+    if (Platform.OS === "web") {
       if (window.confirm(message)) onConfirm();
+      else swipeRef?.close();
     } else {
-      Alert.alert('Delete item?', message, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: "destructive", onPress: onConfirm },
+      Alert.alert("Delete item?", message, [
+        { text: "Cancel", style: "cancel", onPress: () => swipeRef?.close() },
+        { text: "Delete", style: "destructive", onPress: onConfirm },
       ]);
     }
+  };
+
+  const renderRightActions = (
+    progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>,
+    item: Item,
+    swipeRef?: SwipeableType | null
+  ) => {
+    const translateX = dragX.interpolate({
+      inputRange: [-140, -80, -20, 0],
+      outputRange: [0, 18, 34, 44],
+      extrapolate: "clamp",
+    });
+
+    const opacity = dragX.interpolate({
+      inputRange: [-120, -50, 0],
+      outputRange: [1, 0.35, 0],
+      extrapolate: "clamp",
+    });
+
+    const scale = dragX.interpolate({
+      inputRange: [-120, -60, 0],
+      outputRange: [1, 0.92, 0.9],
+      extrapolate: "clamp",
+    });
+
+    return (
+    <View style={styles.swipeActionsWrap}>
+      <Animated.View style={[styles.trashFab, { opacity, transform: [{ translateX }, { scale }] }]}>
+        <Pressable
+          onPress={() => handleDelete(item, swipeRef)}
+          style={({ pressed }) => [styles.trashFabPressable, pressed && { opacity: 0.75 }]}
+        >
+          <Ionicons name="trash-outline" size={22} color="#fff" />
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
   };
 
   return (
     <ThemedView style={styles.container}>
       <ThemedView style={styles.header}>
         <View style={styles.titleRow}>
-
           {/* <View style={styles.leftAction}>
             <AddItemForm householdId={householdId} onItemAdded={(item) => addItem(item)} />
           </View> */}
@@ -180,7 +230,11 @@ export default function InventoryScreen() {
           </View>
           <View style={styles.centeredTextGroup}>
             <ThemedText type="title">Kitchen</ThemedText>
-            {!loading && <ThemedText style={styles.subtitle}>{inventoryItems.length} items tracked</ThemedText>}
+            {!loading && (
+              <ThemedText style={styles.subtitle}>
+                {inventoryItems.length} items tracked
+              </ThemedText>
+            )}
           </View>
           <View style={styles.rightActions}>
             <Pressable
@@ -192,9 +246,15 @@ export default function InventoryScreen() {
             >
               <Ionicons name="people-outline" size={22} color="#007AFF" />
             </Pressable>
-            <Pressable 
-              onPress={() => { setTempFilters(activeFilters); setIsMenuVisible(true); }} 
-              style={({pressed}) => [styles.iconButton, pressed && { opacity: 0.7 }]}
+            <Pressable
+              onPress={() => {
+                setTempFilters(activeFilters);
+                setIsMenuVisible(true);
+              }}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && { opacity: 0.7 },
+              ]}
             >
               <Ionicons name="options-outline" size={24} color="#007AFF" />
               {activeFilters.length > 0 && <View style={styles.filterDot} />}
@@ -212,23 +272,37 @@ export default function InventoryScreen() {
           data={visibleItems}
           keyExtractor={(item) => item.id}
           stickyHeaderIndices={[0]}
-          renderItem={({ item }) => (
-            <InventoryItem
-              item={item}
-              onPress={() => setEditingItem(item)}
-              onDeletePress={() => handleDelete(item)}
-            />
-          )}
+          renderItem={({ item }) => {
+            let swipeRef: SwipeableType | null = null;
+
+            return (    
+            <Swipeable
+              ref={(ref) => {swipeRef = ref}}
+              overshootRight={false}
+              friction={1}
+              rightThreshold={150}
+              onSwipeableOpen={() => handleDelete(item, swipeRef)} 
+              renderRightActions={(progress, dragX) =>
+                renderRightActions(progress, dragX, item, swipeRef)
+              }
+            >
+              <InventoryItem
+                item={item}
+                onPress={() => setEditingItem(item)}
+                onDeletePress={() => handleDelete(item, swipeRef)}
+              />
+            </Swipeable>
+          )}}
           ListHeaderComponent={
             <View style={styles.headerWrapper}>
               {/* This container defines the pill shape */}
               <View style={styles.searchPill}>
-                <BlurView 
-                  intensity={40} 
-                  tint={colorScheme === 'dark' ? 'dark' : 'light'}
+                <BlurView
+                  intensity={40}
+                  tint={colorScheme === "dark" ? "dark" : "light"}
                   style={StyleSheet.absoluteFill}
                 />
-                
+
                 {/* The actual content of the search bar */}
                 <View style={styles.searchContent}>
                   <Ionicons name="search" size={18} color={theme.icon} />
@@ -246,9 +320,7 @@ export default function InventoryScreen() {
           }
           onRefresh={refreshInventory}
           refreshing={loading}
-          ListEmptyComponent={
-            !loading ? renderEmptyState : null
-          }
+          ListEmptyComponent={!loading ? renderEmptyState : null}
           contentContainerStyle={styles.list}
         />
       )}
@@ -264,46 +336,85 @@ export default function InventoryScreen() {
               <ThemedView style={styles.bottomSheet}>
                 <View style={styles.sheetHandle} />
                 <View style={styles.sheetHeader}>
-                  <ThemedText style={styles.sheetTitle}>Sort & Filter</ThemedText>
-                  <Pressable onPress={() => {setTempFilters([]); setActiveFilters([]);}}>
+                  <ThemedText style={styles.sheetTitle}>
+                    Sort & Filter
+                  </ThemedText>
+                  <Pressable
+                    onPress={() => {
+                      setTempFilters([]);
+                      setActiveFilters([]);
+                    }}
+                  >
                     <ThemedText style={styles.resetText}>Reset</ThemedText>
                   </Pressable>
                 </View>
 
-  
                 <ThemedText style={styles.sectionTitle}>Sort By</ThemedText>
-                  <View style={styles.pillContainer}>
-                    {['expiration', 'alphabet', 'addDate'].map((key) => (
-                      <Pressable 
-                        key={key}
-                        onPress={() => setSortKey(key as SortKey)}
-                        style={[styles.pill, sortKey === key && styles.pillActive]}
+                <View style={styles.pillContainer}>
+                  {["expiration", "alphabet", "addDate"].map((key) => (
+                    <Pressable
+                      key={key}
+                      onPress={() => setSortKey(key as SortKey)}
+                      style={[
+                        styles.pill,
+                        sortKey === key && styles.pillActive,
+                      ]}
+                    >
+                      <ThemedText
+                        style={[
+                          styles.pillText,
+                          sortKey === key && styles.pillTextActive,
+                        ]}
                       >
-                        <ThemedText style={[styles.pillText, sortKey === key && styles.pillTextActive]}>
-                          {key === 'expiration' ? 'Expiration' : 
-                          key === 'alphabet' ? 'A-Z' : 'Date Added'} 
-                        </ThemedText>
-                      </Pressable>
-                    ))}
-                  </View>
+                        {key === "expiration"
+                          ? "Expiration"
+                          : key === "alphabet"
+                            ? "A-Z"
+                            : "Date Added"}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
 
                 <ThemedText style={styles.sectionTitle}>Categories</ThemedText>
                 <View style={styles.pillContainer}>
-                  {['Fridge', 'Pantry', 'Dairy', 'Produce'].map((cat) => (
-                    <Pressable 
+                  {["Fridge", "Pantry", "Dairy", "Produce"].map((cat) => (
+                    <Pressable
                       key={cat}
-                      onPress={() => setTempFilters(prev => prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat])}
-                      style={[styles.pill, tempFilters.includes(cat) && styles.pillActive]}
+                      onPress={() =>
+                        setTempFilters((prev) =>
+                          prev.includes(cat)
+                            ? prev.filter((c) => c !== cat)
+                            : [...prev, cat],
+                        )
+                      }
+                      style={[
+                        styles.pill,
+                        tempFilters.includes(cat) && styles.pillActive,
+                      ]}
                     >
-                      <ThemedText style={[styles.pillText, tempFilters.includes(cat) && styles.pillTextActive]}>
+                      <ThemedText
+                        style={[
+                          styles.pillText,
+                          tempFilters.includes(cat) && styles.pillTextActive,
+                        ]}
+                      >
                         {cat}
                       </ThemedText>
                     </Pressable>
                   ))}
                 </View>
 
-                <Pressable style={styles.applyButton} onPress={() => {setActiveFilters(tempFilters); setIsMenuVisible(false);}}>
-                  <ThemedText style={styles.applyButtonText}>Apply Filters</ThemedText>
+                <Pressable
+                  style={styles.applyButton}
+                  onPress={() => {
+                    setActiveFilters(tempFilters);
+                    setIsMenuVisible(false);
+                  }}
+                >
+                  <ThemedText style={styles.applyButtonText}>
+                    Apply Filters
+                  </ThemedText>
                 </Pressable>
               </ThemedView>
             </TouchableWithoutFeedback>
@@ -333,7 +444,9 @@ export default function InventoryScreen() {
                   }}
                 >
                   <Ionicons name="image-outline" size={22} color="#007AFF" />
-                  <ThemedText style={styles.addOptionText}>Upload Photo</ThemedText>
+                  <ThemedText style={styles.addOptionText}>
+                    Upload Photo
+                  </ThemedText>
                 </Pressable>
 
                 <Pressable
@@ -344,7 +457,9 @@ export default function InventoryScreen() {
                   }}
                 >
                   <Ionicons name="camera-outline" size={22} color="#007AFF" />
-                  <ThemedText style={styles.addOptionText}>Open Camera</ThemedText>
+                  <ThemedText style={styles.addOptionText}>
+                    Open Camera
+                  </ThemedText>
                 </Pressable>
 
                 <Pressable
@@ -355,7 +470,9 @@ export default function InventoryScreen() {
                   }}
                 >
                   <Ionicons name="create-outline" size={22} color="#007AFF" />
-                  <ThemedText style={styles.addOptionText}>Manual Input</ThemedText>
+                  <ThemedText style={styles.addOptionText}>
+                    Manual Input
+                  </ThemedText>
                 </Pressable>
               </ThemedView>
             </TouchableWithoutFeedback>
@@ -379,7 +496,11 @@ export default function InventoryScreen() {
       <Modal visible={editingItem !== null} animationType="slide">
         {editingItem && (
           <ThemedView style={styles.modalPage}>
-            <EditItemForm item={editingItem} onSubmit={handleItemUpdate} onCancel={() => setEditingItem(null)}/>
+            <EditItemForm
+              item={editingItem}
+              onSubmit={handleItemUpdate}
+              onCancel={() => setEditingItem(null)}
+            />
           </ThemedView>
         )}
       </Modal>
@@ -448,14 +569,14 @@ const styles = StyleSheet.create({
   searchPill: {
     height: 46,
     borderRadius: 23,
-    overflow: 'hidden',
+    overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(150,150,150,0.3)',
+    borderColor: "rgba(150,150,150,0.3)",
   },
   searchContent: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 15,
   },
   searchInput: {
@@ -565,20 +686,49 @@ const styles = StyleSheet.create({
   },
   loadingContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   addOption: {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 12,
-  paddingVertical: 16,
-  borderBottomWidth: 1,
-  borderBottomColor: "rgba(150,150,150,0.15)",
-},
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(150,150,150,0.15)",
+  },
 
-addOptionText: {
-  fontSize: 16,
-  fontWeight: "500",
-},
+  addOptionText: {
+    fontSize: 16,
+    fontWeight: "500",
+  },
+
+  swipeActionsWrap: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "flex-end",
+    paddingRight: 18,
+  },
+
+  trashFab: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#FF3B30",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+
+  trashFabPressable: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 24,
+    justifyContent: "center",
+    alignItems: "center",
+  },
 });

@@ -49,11 +49,14 @@ export default function RootLayout() {
     })();
   }, []);
 
+  const { GestureHandlerRootView } = require('react-native-gesture-handler');
   return (
-    <AuthProvider>
-      <InventoryProvider>
-        <RootLayoutInner />
-      </InventoryProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <InventoryProvider>
+          <RootLayoutInner />
+        </InventoryProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }

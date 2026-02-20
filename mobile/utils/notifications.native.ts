@@ -34,12 +34,42 @@ function addDays(d: Date, delta: number) {
   return x;
 }
 
+/** 9:00 AM on the given date (local time). */
+function at9am(d: Date) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9, 0, 0);
+}
+
+/**
+ * Pure helper: returns the two reminder candidates (7 days and 3 days before expiration at 9 AM).
+ * Used by scheduleNotificationsForItem; exported for unit tests.
+ */
+export function getExpirationReminderCandidates(item: {
+  name: string;
+  expiration_date: string | null;
+}): { when: Date; title: string; body: string }[] {
+  if (!item.expiration_date) return [];
+  const exp = new Date(item.expiration_date);
+  if (isNaN(exp.getTime())) return [];
+  return [
+    {
+      when: at9am(addDays(exp, -7)),
+      title: "Expiring soon",
+      body: `${item.name} expires in 7 days.`,
+    },
+    {
+      when: at9am(addDays(exp, -3)),
+      title: "Expiring very soon",
+      body: `${item.name} expires in 3 days.`,
+    },
+  ];
+}
+
 // Use dev-time override for quick testing, otherwise schedule at 9:00 AM.
 function notificationTime(base: Date) {
   if (__DEV__) {
     return new Date(Date.now() + DEV_TEST_DELAY_SECONDS * 1000);
   }
-  return new Date(base.getFullYear(), base.getMonth(), base.getDate(), 9, 0, 0);
+  return at9am(base);
 }
 
 export async function cancelItemNotifications(itemId: string) {
@@ -82,24 +112,12 @@ export async function scheduleNotificationsForItem(item: Item) {
   // remove previously scheduled notifications for this item
   await cancelItemNotifications(item.id);
 
-  const exp = new Date(item.expiration_date);
-  if (isNaN(exp.getTime())) return;
+  const candidates = getExpirationReminderCandidates(item).map((c) => ({
+    ...c,
+    when: notificationTime(c.when),
+  }));
 
   const now = new Date();
-
-  const candidates = [
-    {
-      when: notificationTime(addDays(exp, -7)),
-      title: "Expiring soon",
-      body: `${item.name} expires in 7 days.`,
-    },
-    {
-      when: notificationTime(addDays(exp, -3)),
-      title: "Expiring very soon",
-      body: `${item.name} expires in 3 days.`,
-    },
-  ];
-
   // only schedule future notifications
   const triggers = candidates.filter((t) => t.when.getTime() > now.getTime());
 

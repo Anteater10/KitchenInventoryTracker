@@ -7,6 +7,10 @@ This diagram shows the structural relationships between tables.
 Behavioral rules (batch semantics, permissions, FIFO consumption)
 are described in the sections below.
 
+## Schema & doc alignment
+
+This document is the **single source of context** for the database design. Field lists, enums (roles, event types, units, status), and relationships are kept in sync with the live Supabase schema. When changing the schema, update this file so agents and developers have accurate context. The actual DDL may add indexes, uniques, or triggers not repeated here.
+
 ## Backend & Database Architecture Design (Updated: Batch-Based Inventory)
 
 This document describes the backend + database architecture for **Kitchen Inventory Tracker (KIT)** using a **batch-based inventory model**. The key design choice is that **each inventory row represents a specific purchased batch (lot)**, not an aggregated “product total.” This prevents incorrect expiration behavior when the same item is purchased multiple times.
@@ -62,6 +66,7 @@ Stores application-level metadata for each user.
 - `display_name`
 - `avatar_url`
 - `default_household_id` (FK to `households.id`)
+- `created_at`, `updated_at`
 
 A trigger automatically inserts a `profiles` row when a new auth user is created.
 
@@ -77,11 +82,11 @@ Represents a shared workspace for inventory and receipts.
 - Supports many-to-many user membership via `household_memberships`
 
 **Key fields**
-- `id` (UUID PK)
+- `id` (UUID PK, default `gen_random_uuid()`)
 - `name`
-- `created_by` (FK → `auth.users.id`)
+- `created_by` (FK → `auth.users.id`, nullable)
 - `created_at`
-- `invite_code` (unique, indexed): short human-readable join code (e.g. `KIT-XJ9L`)
+- `invite_code` (text, nullable): short human-readable join code (e.g. `KIT-XJ9L`). Should be unique and indexed in the live schema.
 
 ---
 
@@ -116,20 +121,23 @@ Example:
 This prevents the common failure mode where new purchases overwrite older inventory and destroy expiration accuracy.
 
 **Key fields**
-- `id` (UUID PK)
+- `id` (UUID PK, default `gen_random_uuid()`)
 - `household_id` (FK → households)
 - `canonical_name` (grouping key, e.g., `"eggs"`)
 - `display_name` (UI label, e.g., `"Eggs Large Grade A"`)
-- `quantity`, `unit`
-- `purchase_date`
-- `expiration_date` (nullable to allow unknown)
-- `status` (`active | consumed | discarded`)
+- `quantity` (numeric, default 1, CHECK ≥ 0), `unit` (see below)
+- `purchase_date` (date, NOT NULL)
+- `expiration_date` (date, nullable to allow unknown)
+- `status` (default `'active'`, one of: `active | consumed | discarded`)
 - provenance:
-  - `source_receipt_id` (FK → receipts)
-  - `source_receipt_line_id` (FK → receipt_lines)
+  - `source_receipt_id` (FK → receipts, nullable)
+  - `source_receipt_line_id` (FK → receipt_lines, nullable)
 - audit:
-  - `created_by`, `updated_by`
+  - `created_by`, `updated_by` (FK → auth.users, nullable)
   - `created_at`, `updated_at`
+
+**Unit enum (DB CHECK)**  
+`ea`, `g`, `kg`, `oz`, `lb`, `ml`, `l`, `fl_oz`, `cup`, `tbsp`, `tsp`
 
 #### Why canonical_name + display_name
 - `canonical_name` enables UI grouping without collapsing batches in the DB.
@@ -197,12 +205,14 @@ Stores an immutable event trail for inventory changes.
 - `discarded`
 
 **Key fields**
-- `household_id`
+- `id` (UUID PK, default `gen_random_uuid()`)
+- `household_id` (FK → households)
 - `item_id` (FK → inventory_items, nullable in edge cases)
 - `receipt_id` (FK → receipts, optional provenance)
-- `delta_quantity` + `unit` (for adjustments)
-- `performed_by`
-- `notes`
+- `event_type` (one of: `created_from_receipt`, `quantity_adjusted`, `expiration_corrected`, `consumed`, `discarded`)
+- `delta_quantity` (numeric), `unit` (text, for adjustments)
+- `performed_by` (FK → auth.users)
+- `notes` (text, nullable)
 - `created_at`
 
 **Current-state + event-log strategy**

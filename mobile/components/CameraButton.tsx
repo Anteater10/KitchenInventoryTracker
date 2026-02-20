@@ -1,177 +1,233 @@
-import { useState } from "react";
-import { View, Text, Pressable, Modal, Image, ActivityIndicator, StyleSheet } from "react-native"
-import * as ImagePicker from "expo-image-picker"
+import React, {
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  Modal,
+  Image,
+  ActivityIndicator,
+  StyleSheet,
+  Platform,
+  InteractionManager,
+} from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
 
-export default function CameraButton({
-    onSuccess,
-    onError,
-}: {
-    onSuccess: (imageUri: string) => void;
-    onError: (errorMessage: string) => void; 
-}) {
-    const [previewUri, setPreviewUri] = useState<string | null>(null);
-    const [modalOpen, setModalOpen] = useState(false); 
-    const [uploading, setUploading] = useState(false);
-    const { session } = useAuth();
+export type CameraButtonHandle = {
+  openCamera: () => Promise<void>;
+};
 
-    const openCamera = async () => {
-        const permissions = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permissions.granted) {
-            onError("Camera permission is required to scan receipts.");
-            return;
-        }
+type Props = {
+  onSuccess: (data: any) => void;
+  onError: (errorMessage: string) => void;
+  hideButton?: boolean;
+};
 
-        const result = await ImagePicker.launchCameraAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            quality: 1,
-            allowsEditing: false,
-            exif: false,
-        });
+const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton(
+  { onSuccess, onError, hideButton = false },
+  ref,
+) {
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const { session } = useAuth();
 
-        if (result.canceled) return
+  const pendingRetakeRef = useRef(false);
 
-        const uri = result.assets?.[0]?.uri;
-        if (!uri) {
-            onError?.("Failed to capture image.");
-            return;
-        }
+  const openCamera = useCallback(async () => {
+    try {
+      if (Platform.OS === "web") {
+        onError("Camera is not supported on web.");
+        return;
+      }
 
-        setPreviewUri(uri);
-        setModalOpen(true);
+      const permissions = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permissions.granted) {
+        onError("Camera permission is required.");
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 1,
+        allowsEditing: false,
+        exif: false,
+      });
+
+      if (result.canceled) return;
+
+      const uri = result.assets?.[0]?.uri;
+      if (!uri) {
+        onError("Failed to capture image.");
+        return;
+      }
+
+      setPreviewUri(uri);
+      setModalOpen(true);
+    } catch (e: any) {
+      onError(e?.message ?? "Failed to open camera.");
     }
+  }, [onError]);
 
-    const uploadReceipt = async () => {
-        if (!previewUri) return;
+  useImperativeHandle(ref, () => ({ openCamera }), [openCamera]);
 
-        try {
-            setUploading(true)
+  const uploadReceipt = async () => {
+    if (!previewUri) return;
 
-            const form = new FormData()
-            form.append("image", {
-                uri: previewUri,
-                name: `receipt_${Date.now()}.jpg`,
-                type: "image/jpeg",
-            } as any )
+    try {
+      setUploading(true);
 
-            const resp = await fetch(`${API_BASE_URL}/receipts/scan`, { 
-                method: "POST",
-                headers: {
-                ...(session?.access_token
-                ? { Authorization: `Bearer ${session.access_token}` }
-                : {}),
-            },
-                body: form
-            })
-            // console.log("FORM:", form)
+      const form = new FormData();
+      form.append(
+        "image",
+        {
+          uri: previewUri,
+          name: `receipt_${Date.now()}.jpg`,
+          type: "image/jpeg",
+        } as any,
+      );
 
-            // if (!resp.ok) {
-            //     setUploading(false)
-            //     onError?.(`HTTP error ${resp.status}: ${resp.statusText}`);
-            //     return;
-            // }
+      const resp = await fetch(`${API_BASE_URL}/receipts/scan`, {
+        method: "POST",
+        headers: {
+          ...(session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}),
+        },
+        body: form,
+      });
 
-            const data = await resp.json();
-            // console.log("DATA:", data)
-            // use data to autofill add form (or any other desired behavior)
+      const data = await resp.json();
 
-            setModalOpen(false)
-            setPreviewUri(null)
-            onSuccess?.(data)
-        } catch (error) {
-            onError?.("Upload Failed")
-        } finally {
-            setUploading(false)
-        }
+      setModalOpen(false);
+      setPreviewUri(null);
+      onSuccess(data);
+    } catch (e: any) {
+      onError(e?.message ?? "Upload Failed");
+    } finally {
+      setUploading(false);
     }
+  };
 
-    const retake = () => {
-        if (uploading) return;
-        setModalOpen(false)
-        setPreviewUri(null);
-        openCamera();
-    }
+  const retake = () => {
+    if (uploading) return;
 
-    const close = () => {
-        if (uploading) return;
-        setModalOpen(false);
-        setPreviewUri(null);
-    }
+    pendingRetakeRef.current = true;
+    setModalOpen(false);
+    setPreviewUri(null);
+  };
 
+  const close = () => {
+    if (uploading) return;
 
-    return (
-      <>
+    pendingRetakeRef.current = false;
+    setModalOpen(false);
+    setPreviewUri(null);
+  };
+
+  return (
+    <>
+      {!hideButton && (
         <Pressable
           onPress={openCamera}
-          style={({ pressed }) => [
-            styles.pill,
-            pressed && styles.pillActive,
-          ]}
+          style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
           accessibilityLabel="Scan receipt with camera"
         >
-          <Ionicons name="camera-outline" size={24} color={styles.pillActive.backgroundColor} />
+          <Ionicons name="camera-outline" size={24} color="#fff" />
         </Pressable>
+      )}
 
-        <Modal visible={modalOpen} transparent animationType="fade" onRequestClose={close}>
-          <View style={styles.backdrop}>
-            <View style={styles.card}>
-              <Text style={styles.title}>Preview</Text>
+      <Modal
+        visible={modalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={close}
+        onDismiss={() => {
+          if (!pendingRetakeRef.current) return;
+          pendingRetakeRef.current = false;
 
-              {previewUri ? (
-                <Image source={{ uri: previewUri }} style={styles.preview} resizeMode="contain" />
-              ) : null}
+          InteractionManager.runAfterInteractions(() => {
+            requestAnimationFrame(() => {
+              openCamera();
+            });
+          });
+        }}
+      >
+        <View style={styles.backdrop}>
+          <View style={styles.card}>
+            <Text style={styles.title}>Preview</Text>
 
-              {uploading ? (
-                <View style={styles.loadingRow}>
-                  <ActivityIndicator />
-                  <Text style={styles.loadingText}>Scanning…</Text>
-                </View>
-              ) : null}
+            {previewUri ? (
+              <Image
+                source={{ uri: previewUri }}
+                style={styles.preview}
+                resizeMode="contain"
+              />
+            ) : null}
 
-              <View style={styles.actions}>
-                <Pressable onPress={retake} disabled={uploading} style={[styles.actionBtn, styles.secondary]}>
-                  <Text style={styles.secondaryText}>Retake</Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={uploadReceipt}
-                  disabled={uploading}
-                  style={[styles.actionBtn, styles.primary, uploading && styles.disabled]}
-                >
-                  <Text style={styles.primaryText}>Upload & Scan</Text>
-                </Pressable>
+            {uploading ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator />
+                <Text style={styles.loadingText}>Scanning…</Text>
               </View>
+            ) : null}
 
-              <Pressable onPress={close} disabled={uploading} style={styles.cancelLink}>
-                <Text style={styles.cancelText}>Cancel</Text>
+            <View style={styles.actions}>
+              <Pressable
+                onPress={retake}
+                disabled={uploading}
+                style={[styles.actionBtn, styles.secondary]}
+              >
+                <Text style={styles.secondaryText}>Retake</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={uploadReceipt}
+                disabled={uploading}
+                style={[
+                  styles.actionBtn,
+                  styles.primary,
+                  uploading && styles.disabled,
+                ]}
+              >
+                <Text style={styles.primaryText}>Upload &amp; Scan</Text>
               </Pressable>
             </View>
+
+            <Pressable
+              onPress={close}
+              disabled={uploading}
+              style={styles.cancelLink}
+            >
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
           </View>
-        </Modal>
-      </>
-    );
-}
+        </View>
+      </Modal>
+    </>
+  );
+});
+
+export default CameraButton;
 
 const styles = StyleSheet.create({
-
   pill: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: "rgba(150,150,150,0.1)",
-  },
-  pillActive: {
     backgroundColor: "#007AFF",
   },
-  pillText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#007AFF",
-  },
+  pillActive: { opacity: 0.85 },
 
   backdrop: {
     flex: 1,
@@ -179,19 +235,31 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 16,
   },
-  card: {
-    backgroundColor: "white",
-    borderRadius: 12,
-    padding: 14,
-  },
+  card: { backgroundColor: "white", borderRadius: 12, padding: 14 },
   title: { fontWeight: "700", fontSize: 16, marginBottom: 10 },
-  preview: { width: "100%", height: 360, backgroundColor: "#f3f4f6", borderRadius: 12 },
+  preview: {
+    width: "100%",
+    height: 360,
+    backgroundColor: "#f3f4f6",
+    borderRadius: 12,
+  },
 
-  loadingRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 12 },
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: 12,
+  },
   loadingText: { fontSize: 14, color: "#111827" },
 
   actions: { flexDirection: "row", gap: 10, marginTop: 14 },
-  actionBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: "center" },
+  actionBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+  },
   primary: { backgroundColor: "#007AFF" },
   secondary: { backgroundColor: "#E5E7EB" },
   disabled: { opacity: 0.7 },
@@ -201,4 +269,4 @@ const styles = StyleSheet.create({
 
   cancelLink: { marginTop: 20, marginBottom: 5, alignItems: "center" },
   cancelText: { color: "#ff0000", fontWeight: "600" },
-})
+});

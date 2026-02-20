@@ -11,7 +11,12 @@ import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date, timedelta
-from services.inventory_match import score_and_sort_findbyingredients
+from contextlib import asynccontextmanager
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+import logging
+from app.services.inventory_match import score_and_sort_findbyingredients
+from app.services.notifications import check_and_notify_expiring_items
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -22,7 +27,46 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
 SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
-app = FastAPI()
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+# Initialize scheduler
+scheduler = BackgroundScheduler()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Lifespan context manager for FastAPI startup/shutdown.
+    Starts the notification scheduler on app startup.
+    """
+    # Startup: Start the scheduler
+    logger.info("Starting notification scheduler...")
+    scheduler.start()
+    
+    # Schedule daily check at 9:00 AM (adjust timezone as needed)
+    scheduler.add_job(
+        check_and_notify_expiring_items,
+        trigger=CronTrigger(hour=9, minute=0),  # 9:00 AM daily
+        id="daily_expiration_check",
+        name="Check for expiring items daily",
+        replace_existing=True,
+    )
+    logger.info("✅ Notification scheduler started. Daily checks scheduled for 9:00 AM.")
+    
+    yield
+    
+    # Shutdown: Stop the scheduler
+    logger.info("Shutting down notification scheduler...")
+    scheduler.shutdown()
+    logger.info("Notification scheduler stopped.")
+
+
+app = FastAPI(lifespan=lifespan)
 
 # DEV CORS: allow all so Expo Go / device can hit backend easily
 # (For production, lock this down to your actual domains)
@@ -371,6 +415,91 @@ def get_household_inventory(household_id: str, request: Request):
 
     return {"ok": True, "household_id": household_id, "items": r.json()}
 
+
+@app.get("/households/{household_id}/stats/last-7-days")
+def get_household_stats_last_7_days(household_id: str, request: Request):
+    """Return 7-day consumption and waste statistics for a household. Data grouped by status."""
+    headers, error = get_user_headers(request)
+    if error:
+        return error
+
+    seven_days_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+    r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_items"
+        f"?household_id=eq.{household_id}"
+        f"&status=in.(consumed,discarded)"
+        f"&updated_at=gte.{seven_days_ago}"
+        f"&select=id,status,quantity,unit,canonical_name,display_name",
+        headers=headers,
+        timeout=5,
+    )
+
+    if r.status_code != 200:
+        return {"ok": False, "error": "Failed to fetch stats", "status": r.status_code}
+
+    rows = r.json()
+
+    consumed = [x for x in rows if x.get("status") == "consumed"]
+    discarded = [x for x in rows if x.get("status") == "discarded"]
+
+    consumed_count = len(consumed)
+    consumed_qty = sum(float(x.get("quantity") or 0) for x in consumed)
+    discarded_count = len(discarded)
+    discarded_qty = sum(float(x.get("quantity") or 0) for x in discarded)
+
+    total_removed = consumed_qty + discarded_qty
+    waste_ratio = (discarded_qty / total_removed) if total_removed > 0 else 0.0
+
+    def most_common_unit(items: list) -> str:
+        if not items:
+            return "ea"
+        units = [x.get("unit") or "ea" for x in items]
+        return max(set(units), key=units.count)
+
+    most_wasted = None
+    if discarded:
+        by_cat: dict[str, list] = {}
+        for x in discarded:
+            cat = (x.get("canonical_name") or "").strip() or "unknown"
+            by_cat.setdefault(cat, []).append(x)
+        best_cat = max(by_cat.keys(), key=lambda c: sum(float(x.get("quantity") or 0) for x in by_cat[c]))
+        best_items = by_cat[best_cat]
+        best_qty = sum(float(x.get("quantity") or 0) for x in best_items)
+        best_unit = most_common_unit(best_items)
+        display = (best_items[0].get("display_name") or best_cat).strip()
+        if not display:
+            display = best_cat.title()
+        else:
+            display = display.title()
+        most_wasted = {
+            "canonical_name": best_cat,
+            "display_name": display,
+            "quantity": best_qty,
+            "unit": best_unit,
+            "message": f"You wasted {best_qty} {best_unit} of {display} this week",
+        }
+
+    return {
+        "ok": True,
+        "household_id": household_id,
+        "period_days": 7,
+        "by_status": {
+            "consumed": {
+                "count": consumed_count,
+                "total_quantity": consumed_qty,
+                "unit_summary": most_common_unit(consumed),
+            },
+            "discarded": {
+                "count": discarded_count,
+                "total_quantity": discarded_qty,
+                "unit_summary": most_common_unit(discarded),
+            },
+        },
+        "waste_ratio": round(waste_ratio, 4),
+        "most_wasted_category": most_wasted,
+    }
+
+
 @app.get("/recipes/search")
 def search_recipes(query: str, number: int = 10):
     missing = require_spoonacular_key()
@@ -447,6 +576,23 @@ def recipes_by_ingredients_scored(
     scored = score_and_sort_findbyingredients(raw, inventory_items)
 
     return {"ok": True, "results": scored}
+
+@app.get("/recipes/{recipe_id}/information")
+def get_recipe_info(recipe_id: int):
+    missing = require_spoonacular_key()
+    if missing:
+        return missing
+
+    r = requests.get(
+        f"https://api.spoonacular.com/recipes/{recipe_id}/information",
+        params={"apiKey": SPOONACULAR_API_KEY},
+        timeout=8
+    )
+    
+    if r.status_code != 200:
+        return {"ok": False, "message": "Failed to fetch recipe info", "status": r.status_code}
+    
+    return {"ok": True, "recipe": r.json()}
 
 
 class NewItemBody(BaseModel):
@@ -566,6 +712,91 @@ def update_item(item_id: str, item: dict, request: Request):
         }
 
     return {"ok": True, "message": f"Item with id {item_id} has been updated.", "item": r.json()[0]}
+
+
+@app.post("/notifications/check")
+def trigger_notification_check(request: Request):
+    """
+    Manually trigger a notification check (useful for testing).
+    Requires authentication.
+    """
+    headers, error = get_user_headers(request)
+    if error:
+        return error
+    
+    try:
+        result = check_and_notify_expiring_items()
+        return {
+            "ok": True,
+            "message": "Notification check completed",
+            "results": result,
+        }
+    except Exception as e:
+        logger.error(f"Error during notification check: {e}")
+        return {
+            "ok": False,
+            "message": f"Error during notification check: {str(e)}",
+        }
+
+
+@app.get("/notifications/status")
+def get_notification_status():
+    """
+    Get the status of the notification scheduler.
+    """
+    jobs = scheduler.get_jobs()
+    return {
+        "ok": True,
+        "scheduler_running": scheduler.running,
+        "scheduled_jobs": [
+            {
+                "id": job.id,
+                "name": job.name,
+                "next_run": job.next_run_time.isoformat() if job.next_run_time else None,
+            }
+            for job in jobs
+        ],
+    }
+
+## Open food facts api endpoint
+
+OFF_URL = "https://world.openfoodfacts.org/api/v2/product/"
+
+@app.get("/product/{barcode}")
+def get_product(barcode: str):
+    response = requests.get(
+        f"{OFF_URL}{barcode}.json",
+        headers={
+            "User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"
+        }
+    )
+
+    if response.status_code != 200:
+        return {"error": "Failed to fetch product"}
+
+    data = response.json()
+
+    if data.get("status") == 0:
+        return {"error": "Product not found"}
+    
+    product = data["product"]
+
+    return {
+        "barcode": barcode,
+        "name": product.get("product_name"),
+        "brand": product.get("brands"),
+        "image": product.get("image_url"),
+        "category": product.get("categories"),
+        "ingredients": product.get("ingredients_text"),
+        "nutrition": {
+            "calories_per_100g": product.get("nutriments", {}).get("energy-kcal_100g"),
+            "protein": product.get("nutriments", {}).get("proteins_100g"),
+            "fat": product.get("nutriments", {}).get("fat_100g"),
+            "carbs": product.get("nutriments", {}).get("carbohydrates_100g"),
+        }
+    }
+
+    
 
 
 if __name__ == "__main__":

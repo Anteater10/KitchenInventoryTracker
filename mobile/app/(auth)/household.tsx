@@ -152,12 +152,12 @@ export default function HouseholdSetupScreen() {
   return (
     <ThemedView style={styles.container}>
       <ThemedText type="title" style={styles.title}>
-        Household setup
+        Households
       </ThemedText>
 
       {memberships.length > 0 && (
         <View style={styles.section}>
-          <ThemedText style={styles.sectionTitle}>Your households</ThemedText>
+          <ThemedText style={styles.sectionTitle}>Your Households</ThemedText>
           {memberships.map((m) => {
             const h = households[m.household_id];
             const hasCode = !!h?.invite_code;

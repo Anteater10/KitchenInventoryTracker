@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
 import { Recipe } from "@/types/recipe";
+import { getScoreStyle } from "@/utils/style-helpers";
 
 export default function RecipeCard({
   recipe,
@@ -12,32 +13,50 @@ export default function RecipeCard({
   recipe: Recipe;
   onPress: () => void;
 }) {
+  const score = recipe.kit_match?.score ?? 0;
+  const theme = getScoreStyle(score);
+
   return (
     <Pressable onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.7 }}>
       <ThemedView style={styles.card}>
         <View style={styles.headerRow}>
-          <ThemedText style={styles.title}>{recipe.title}</ThemedText>
+          <View style={styles.titleContainer}>
+            <ThemedText style={styles.title}>{recipe.title}</ThemedText>
+            
+            <View style={[styles.scorePill, { borderColor: theme.border, backgroundColor: theme.bg }]}>
+              <Ionicons 
+                name={score >= 75 ? "leaf" : "analytics-outline"} 
+                size={10} 
+                color={theme.text} 
+              />
+              <ThemedText style={[styles.scoreText, { color: theme.text }]}>
+                {score}% MATCH
+              </ThemedText>
+            </View>
+          </View>
           <Ionicons name="chevron-forward" size={18} color="rgba(150,150,150,0.6)" />
         </View>
 
-        <ThemedText style={styles.uses}>
-          Uses: {recipe.uses.join(", ")}
+        <ThemedText style={styles.uses} numberOfLines={1}>
+          Uses: {recipe.kit_match?.uses.join(", ") || "No matches"}
         </ThemedText>
 
         <View style={styles.metaRow}>
           <View style={styles.metaItem}>
-            <Ionicons name="time-outline" size={14} />
+            <Ionicons name="time-outline" size={14} color="rgba(150,150,150,0.6)" />
             <ThemedText style={styles.metaText}>
-              {recipe.timeMinutes} min
+              {recipe.readyInMinutes || 0} min
             </ThemedText>
           </View>
 
-          <View style={styles.metaItem}>
-            <Ionicons name="list-outline" size={14} />
-            <ThemedText style={styles.metaText}>
-              {recipe.totalIngredients} ingredients
-            </ThemedText>
-          </View>
+          {recipe.kit_match?.uses_expiring_soon?.length > 0 && (
+            <View style={styles.metaItem}>
+              <Ionicons name="flame-outline" size={14} color="#F97316" />
+              <ThemedText style={[styles.metaText, { color: "#F97316", fontWeight: "600" }]}>
+                Saves {recipe.kit_match.uses_expiring_soon.length} items
+              </ThemedText>
+            </View>
+          )}
         </View>
       </ThemedView>
     </Pressable>
@@ -50,18 +69,39 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: "rgba(150,150,150,0.08)",
     marginBottom: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(150,150,150,0.15)",
   },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
+  },
+  titleContainer: {
+    flex: 1,
+    gap: 6,
   },
   title: {
     fontSize: 16,
     fontWeight: "700",
   },
+  scorePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 4,
+  },
+  scoreText: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
   uses: {
-    marginTop: 6,
+    marginTop: 8,
     fontSize: 14,
     opacity: 0.7,
   },

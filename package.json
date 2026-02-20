@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "expo": "^54.0.32"
+    "expo": "^54.0.33"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

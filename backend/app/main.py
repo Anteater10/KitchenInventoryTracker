@@ -10,13 +10,13 @@ import requests
 import uvicorn
 from pydantic import BaseModel, Field
 from typing import Optional
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 import logging
-from app.services.inventory_match import score_and_sort_findbyingredients
-from app.services.notifications import check_and_notify_expiring_items
+from services.inventory_match import score_and_sort_findbyingredients
+from services.notifications import check_and_notify_expiring_items
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -424,20 +424,36 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
         return error
 
     seven_days_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
-    r = requests.get(
-        f"{SUPABASE_URL}/rest/v1/inventory_items"
-        f"?household_id=eq.{household_id}"
-        f"&status=in.(consumed,discarded)"
-        f"&updated_at=gte.{seven_days_ago}"
-        f"&select=id,status,quantity,unit,canonical_name,display_name",
-        headers=headers,
-        timeout=5,
-    )
+    try:
+        r = requests.get(
+            f"{SUPABASE_URL}/rest/v1/inventory_items"
+            f"?household_id=eq.{household_id}"
+            f"&status=in.(consumed,discarded)"
+            f"&updated_at=gte.{seven_days_ago}"
+            f"&select=id,status,quantity,unit,canonical_name,display_name",
+            headers=headers,
+            timeout=5,
+        )
+    except requests.RequestException as e:
+        return JSONResponse(
+            status_code=502,
+            content={"ok": False, "error": "Failed to reach database", "message": str(e)},
+        )
 
     if r.status_code != 200:
-        return {"ok": False, "error": "Failed to fetch stats", "status": r.status_code}
+        return JSONResponse(
+            status_code=r.status_code if r.status_code >= 400 else 502,
+            content={"ok": False, "error": "Failed to fetch stats", "status": r.status_code, "detail": r.text[:500] if r.text else None},
+        )
 
-    rows = r.json()
+    try:
+        raw = r.json()
+    except ValueError:
+        return JSONResponse(
+            status_code=502,
+            content={"ok": False, "error": "Invalid response from database", "message": "Response was not JSON"},
+        )
+    rows = raw if isinstance(raw, list) else []
 
     consumed = [x for x in rows if x.get("status") == "consumed"]
     discarded = [x for x in rows if x.get("status") == "discarded"]
@@ -479,6 +495,29 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             "message": f"You wasted {best_qty} {best_unit} of {display} this week",
         }
 
+    # Top 3 consumed (saved from expiring) by quantity per category
+    top_consumed: list[dict] = []
+    if consumed:
+        consumed_by_cat: dict[str, list] = {}
+        for x in consumed:
+            cat = (x.get("canonical_name") or "").strip() or "unknown"
+            consumed_by_cat.setdefault(cat, []).append(x)
+        sorted_cats = sorted(
+            consumed_by_cat.keys(),
+            key=lambda c: sum(float(x.get("quantity") or 0) for x in consumed_by_cat[c]),
+            reverse=True,
+        )
+        for cat in sorted_cats[:3]:
+            items = consumed_by_cat[cat]
+            qty = sum(float(x.get("quantity") or 0) for x in items)
+            unit = most_common_unit(items)
+            display = (items[0].get("display_name") or cat).strip() or cat.title()
+            top_consumed.append({"display_name": display, "quantity": qty, "unit": unit})
+
+    # Money saved estimate: no price in schema, use simple estimate ($3 per consumed item)
+    ESTIMATE_DOLLARS_PER_ITEM = 3.0
+    money_saved_estimate = round(consumed_count * ESTIMATE_DOLLARS_PER_ITEM, 2)
+
     return {
         "ok": True,
         "household_id": household_id,
@@ -497,6 +536,8 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
         },
         "waste_ratio": round(waste_ratio, 4),
         "most_wasted_category": most_wasted,
+        "top_consumed_items": top_consumed,
+        "money_saved_estimate": money_saved_estimate,
     }
 
 

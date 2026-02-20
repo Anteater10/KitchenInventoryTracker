@@ -135,40 +135,97 @@ export default function InventoryScreen() {
     }
   };
 
-  const handleDelete = (item: Item, swipeRef?: Swipeable | null) => {
-    const message = `Are you sure you want to delete '${item.name}'?`;
-    const onConfirm = async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
-          method: "DELETE",
-          headers: session?.access_token
+  const markItemStatus = async (
+    item: Item,
+    status: "consumed" | "discarded",
+    swipeRef?: Swipeable | null
+  ) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token
             ? { Authorization: `Bearer ${session.access_token}` }
-            : undefined,
-        });
-        const data = await response.json();
-        if (data.ok) {
-          // update global context
-          swipeRef?.close();
-          deleteItem(item.id);
-          await cancelItemNotifications(item.id);
-        } else {
-          swipeRef?.close();
-        }
-      } catch (error) {
+            : {}),
+        },
+        body: JSON.stringify({
+          id: item.id,
+          household_id: item.household_id,
+          display_name: item.name,
+          quantity: item.quantity,
+          purchase_date: item.purchase_date ?? null,
+          expiration_date: item.expiration_date ?? null,
+          status,
+        }),
+      });
+      const data = await response.json();
+      if (data.ok) {
         swipeRef?.close();
-        Alert.alert("Error", "Failed to delete item.");
+        deleteItem(item.id);
+        await cancelItemNotifications(item.id);
+      } else {
+        swipeRef?.close();
+        Alert.alert("Error", data.message ?? "Failed to update item.");
       }
-    };
+    } catch (error) {
+      swipeRef?.close();
+      Alert.alert("Error", "Failed to update item.");
+    }
+  };
+
+  const handleDeletePermanently = async (item: Item, swipeRef?: Swipeable | null) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+        method: "DELETE",
+        headers: session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : undefined,
+      });
+      const data = await response.json();
+      if (data.ok) {
+        swipeRef?.close();
+        deleteItem(item.id);
+        await cancelItemNotifications(item.id);
+      } else {
+        swipeRef?.close();
+        Alert.alert("Error", data.message ?? "Failed to delete item.");
+      }
+    } catch (error) {
+      swipeRef?.close();
+      Alert.alert("Error", "Failed to delete item.");
+    }
+  };
+
+  const handleRemoveItem = (item: Item, swipeRef?: Swipeable | null) => {
+    const title = "Remove from inventory?";
+    const message = `What happened to '${item.name}'?`;
 
     if (Platform.OS === "web") {
-      if (window.confirm(message)) onConfirm();
+      const choice = window.confirm(
+        `${message}\n\nOK = Consumed, Cancel = dismiss. (Use the app for all options.)`
+      );
+      if (choice) markItemStatus(item, "consumed", swipeRef);
       else swipeRef?.close();
-    } else {
-      Alert.alert("Delete item?", message, [
-        { text: "Cancel", style: "cancel", onPress: () => swipeRef?.close() },
-        { text: "Delete", style: "destructive", onPress: onConfirm },
-      ]);
+      return;
     }
+
+    Alert.alert(title, message, [
+      { text: "Cancel", style: "cancel", onPress: () => swipeRef?.close() },
+      {
+        text: "Consumed",
+        onPress: () => markItemStatus(item, "consumed", swipeRef),
+      },
+      {
+        text: "Discarded",
+        onPress: () => markItemStatus(item, "discarded", swipeRef),
+      },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => handleDeletePermanently(item, swipeRef),
+      },
+    ]);
   };
 
   const renderRightActions = (
@@ -199,7 +256,7 @@ export default function InventoryScreen() {
     <View style={styles.swipeActionsWrap}>
       <Animated.View style={[styles.trashFab, { opacity, transform: [{ translateX }, { scale }] }]}>
         <Pressable
-          onPress={() => handleDelete(item, swipeRef)}
+          onPress={() => handleRemoveItem(item, swipeRef)}
           style={({ pressed }) => [styles.trashFabPressable, pressed && { opacity: 0.75 }]}
         >
           <Ionicons name="trash-outline" size={22} color="#fff" />
@@ -281,7 +338,7 @@ export default function InventoryScreen() {
               overshootRight={false}
               friction={1}
               rightThreshold={150}
-              onSwipeableOpen={() => handleDelete(item, swipeRef)} 
+              onSwipeableOpen={() => handleRemoveItem(item, swipeRef)} 
               renderRightActions={(progress, dragX) =>
                 renderRightActions(progress, dragX, item, swipeRef)
               }
@@ -289,7 +346,7 @@ export default function InventoryScreen() {
               <InventoryItem
                 item={item}
                 onPress={() => setEditingItem(item)}
-                onDeletePress={() => handleDelete(item, swipeRef)}
+                onDeletePress={() => handleRemoveItem(item, swipeRef)}
               />
             </Swipeable>
           )}}

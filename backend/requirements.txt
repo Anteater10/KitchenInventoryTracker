@@ -3,5 +3,4 @@ uvicorn
 python-dotenv
 requests
 pydantic
-typing
-datetime
+apscheduler

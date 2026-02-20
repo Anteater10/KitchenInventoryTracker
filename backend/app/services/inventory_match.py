@@ -10,11 +10,21 @@ def find_inventory_match(
     name: str,
     inventory_index: Dict[str, Dict[str, Any]],
 ) -> Optional[Dict[str, Any]]:
+    # direct match
     if name in inventory_index:
         return inventory_index[name]
+    
+    # flexible match
     for k, item in inventory_index.items():
-        if k and (k in name or name in k):
+        if k and (name in k or k in name):
             return item
+    # word by word match
+    name_words = set(name.split())
+    for k, item in inventory_index.items():
+        k_words = set(k.split())
+        if name_words & k_words:
+            return item
+            
     return None
 
 def build_inventory_index(inventory_items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -54,7 +64,7 @@ def enrich_findbyingredients_recipe(
 
     uses = []
     missing = []
-    weighted_match = 0.0
+    expiring_count = 0
     uses_expiring_soon = []
 
     for u in used:
@@ -65,37 +75,42 @@ def enrich_findbyingredients_recipe(
 
         inv = find_inventory_match(name, inventory_index)
         dleft = days_left(inv.get("expiration_date")) if inv else None
-        w = expiration_weight(dleft)
-        weighted_match += w
-
+        
         uses.append(u.get("name") or name_raw)
 
+        # items expiring within a 3 day window
         if dleft is not None and 0 <= dleft <= 3:
+            expiring_count += 1
             uses_expiring_soon.append(u.get("name") or name_raw)
 
     for m in missed:
         mname = m.get("name")
-        if mname:
-            missing.append(mname)
+        if mname: missing.append(mname)
 
     used_count = len(uses)
-    missed_count = len(missing)
-    denom = used_count + missed_count if (used_count + missed_count) > 0 else 1
-    match_ratio = used_count / denom
+    total_needed = used_count + len(missing)
 
-    # temporary scoring formula; to be tuned later
-    score = weighted_match + (match_ratio * 2.0) - (missed_count * 1.0)
+    # base Match (0.0 to 1.0), how much of this can i make?
+    s_match = used_count / total_needed if total_needed > 0 else 0
+
+    # expiring item, give it a flat 20% boost, add 10% for every additional expiring item.
+    if expiring_count > 0:
+        s_exp = 0.20 + (expiring_count * 0.10)
+    else:
+        s_exp = 0.0
+
+    # 70% ingredient match
+    raw_score = (s_match * 0.7) + s_exp
+    final_score = min(round(raw_score * 100), 100)
 
     out = dict(recipe)
     out["kit_match"] = {
         "uses": uses,
         "missing": missing,
-        "used_count": used_count,
-        "missed_count": missed_count,
-        "match_ratio": match_ratio,
-        "weighted_match": weighted_match,
-        "score": score,
+        "score": final_score, # match %
         "uses_expiring_soon": uses_expiring_soon,
+        "match_ratio": round(s_match, 2),
+        "sustainability_ratio": round(s_exp, 2),
     }
     return out
 

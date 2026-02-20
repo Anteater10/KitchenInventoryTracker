@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Pressable, Share, StyleSheet, TextInput, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  Share,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -26,6 +33,8 @@ export default function HouseholdSetupScreen() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [generatingCodeFor, setGeneratingCodeFor] = useState<string | null>(null);
+  const [deletingFor, setDeletingFor] = useState<string | null>(null);
+  const [leavingFor, setLeavingFor] = useState<string | null>(null);
 
   useEffect(() => {
     const loadHouseholds = async () => {
@@ -119,6 +128,79 @@ export default function HouseholdSetupScreen() {
     }
   };
 
+  const handleDeleteHousehold = (householdId: string, name: string) => {
+    setError(null);
+    Alert.alert(
+      "Delete household?",
+      `"${name}" and all its data will be permanently removed. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            if (!session?.access_token) return;
+            setDeletingFor(householdId);
+            const res = await fetch(`${API_BASE_URL}/households/${householdId}`, {
+              method: "DELETE",
+              headers: authHeaders(),
+            });
+            const data = await res.json().catch(() => ({}));
+            setDeletingFor(null);
+            if (res.status === 403 || res.status === 404) {
+              setError(data?.message ?? (res.status === 403 ? "Only the owner can delete this household." : "Household not found."));
+              return;
+            }
+            if (!res.ok) {
+              setError(data?.message ?? "Failed to delete household.");
+              return;
+            }
+            await refreshProfile();
+            router.replace("/(auth)/household");
+          },
+        },
+      ]
+    );
+  };
+
+  const handleLeaveHousehold = (householdId: string, name: string, role: string) => {
+    setError(null);
+    if (role === "owner") {
+      Alert.alert(
+        "Cannot leave",
+        "Transfer ownership to another member first.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+    Alert.alert(
+      "Leave household?",
+      `You will no longer have access to "${name}".`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Leave",
+          onPress: async () => {
+            if (!session?.access_token) return;
+            setLeavingFor(householdId);
+            const res = await fetch(`${API_BASE_URL}/households/${householdId}/leave`, {
+              method: "POST",
+              headers: authHeaders(),
+            });
+            const data = await res.json().catch(() => ({}));
+            setLeavingFor(null);
+            if (!res.ok) {
+              setError(data?.message ?? "Failed to leave household.");
+              return;
+            }
+            await refreshProfile();
+            router.replace("/(auth)/household");
+          },
+        },
+      ]
+    );
+  };
+
   const handleJoin = async () => {
     if (!user || !session?.access_token) return;
     const code = joinCode.trim().toUpperCase();
@@ -186,32 +268,54 @@ export default function HouseholdSetupScreen() {
                     </ThemedText>
                   )}
                 </Pressable>
-                {!hasCode ? (
+                <View style={styles.rowActions}>
+                  {!hasCode ? (
+                    <Pressable
+                      style={styles.generateCodeBtn}
+                      onPress={() => handleGenerateInviteCode(m.household_id)}
+                      disabled={generatingCodeFor === m.household_id}
+                    >
+                      <ThemedText style={styles.generateCodeText}>
+                        {generatingCodeFor === m.household_id
+                          ? "Generating…"
+                          : "Generate invite code"}
+                      </ThemedText>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      style={styles.shareCodeBtn}
+                      onPress={() =>
+                        h?.invite_code &&
+                        Share.share({
+                          message: `Join my household on KIT! Use this code: ${h.invite_code}`,
+                          title: "Household invite",
+                        })
+                      }
+                    >
+                      <ThemedText style={styles.shareCodeText}>Share</ThemedText>
+                    </Pressable>
+                  )}
+                  {m.role === "owner" && (
+                    <Pressable
+                      style={[styles.dangerBtn, deletingFor === m.household_id && styles.btnDisabled]}
+                      onPress={() => handleDeleteHousehold(m.household_id, h?.name ?? m.household_id)}
+                      disabled={!!deletingFor}
+                    >
+                      <ThemedText style={styles.dangerBtnText}>
+                        {deletingFor === m.household_id ? "Deleting…" : "Delete"}
+                      </ThemedText>
+                    </Pressable>
+                  )}
                   <Pressable
-                    style={styles.generateCodeBtn}
-                    onPress={() => handleGenerateInviteCode(m.household_id)}
-                    disabled={generatingCodeFor === m.household_id}
+                    style={[styles.leaveBtn, leavingFor === m.household_id && styles.btnDisabled]}
+                    onPress={() => handleLeaveHousehold(m.household_id, h?.name ?? m.household_id, m.role)}
+                    disabled={!!leavingFor}
                   >
-                    <ThemedText style={styles.generateCodeText}>
-                      {generatingCodeFor === m.household_id
-                        ? "Generating…"
-                        : "Generate invite code"}
+                    <ThemedText style={styles.leaveBtnText}>
+                      {leavingFor === m.household_id ? "Leaving…" : "Leave"}
                     </ThemedText>
                   </Pressable>
-                ) : (
-                  <Pressable
-                    style={styles.shareCodeBtn}
-                    onPress={() =>
-                      h?.invite_code &&
-                      Share.share({
-                        message: `Join my household on KIT! Use this code: ${h.invite_code}`,
-                        title: "Household invite",
-                      })
-                    }
-                  >
-                    <ThemedText style={styles.shareCodeText}>Share</ThemedText>
-                  </Pressable>
-                )}
+                </View>
               </View>
             );
           })}
@@ -308,6 +412,26 @@ const styles = StyleSheet.create({
   rowText: { fontWeight: "600" },
   roleText: { fontSize: 12, opacity: 0.6, marginTop: 4 },
   inviteCodeText: { fontSize: 12, opacity: 0.8, marginTop: 2 },
+  rowActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  dangerBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: "rgba(220,38,38,0.15)",
+  },
+  dangerBtnText: { fontSize: 12, color: "#DC2626", fontWeight: "600" },
+  leaveBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: "rgba(107,114,128,0.2)",
+  },
+  leaveBtnText: { fontSize: 12, color: "#6B7280", fontWeight: "600" },
   generateCodeBtn: {
     paddingVertical: 6,
     paddingHorizontal: 10,

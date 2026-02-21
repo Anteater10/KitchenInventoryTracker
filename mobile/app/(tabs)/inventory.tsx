@@ -13,7 +13,6 @@ import {
   TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { BlurView } from "expo-blur";
 import { Swipeable } from "react-native-gesture-handler";
 import { Animated } from "react-native";
@@ -42,7 +41,6 @@ export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
 
-  const router = useRouter();
   const {
     householdId,
     items: inventoryItems,
@@ -294,15 +292,6 @@ export default function InventoryScreen() {
             )}
           </View>
           <View style={styles.rightActions}>
-            <Pressable
-              onPress={() => router.push("/(auth)/household")}
-              style={({ pressed }) => [
-                styles.iconButton,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Ionicons name="people-outline" size={22} color="#007AFF" />
-            </Pressable>
             <Pressable
               onPress={() => {
                 setTempFilters(activeFilters);

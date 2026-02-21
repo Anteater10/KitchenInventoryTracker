@@ -1064,6 +1064,128 @@ def get_product(barcode: str):
         },
     }
 
+@app.get("/households/{household_id}/recipes/expiring")
+def recipes_using_expiring_inventory(
+    household_id: str,
+    request: Request,
+    window_days: int = 7,
+    number: int = 10,
+    ranking: int = 1,
+    max_seed_ingredients: int = 8,
+):
+    """
+    Return recipes that:
+      1) use household items expiring within `window_days` (prioritized)
+      2) have sufficient household quantities for ALL usedIngredients
+
+    Returns [] if no expiring items or no satisfiable recipes.
+    Requires Authorization header (Supabase JWT).
+    """
+    missing = require_spoonacular_key()
+    if missing:
+        return missing
+
+    headers, error = get_user_headers(request)
+    if error:
+        return JSONResponse(status_code=401, content=error)
+
+    inv = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_items"
+        f"?household_id=eq.{household_id}"
+        f"&status=eq.active"
+        f"&select=id,canonical_name,display_name,expiration_date,quantity,unit",
+        headers=headers,
+        timeout=8,
+    )
+    if inv.status_code != 200:
+        return JSONResponse(
+            status_code=502,
+            content={"ok": False, "message": "Failed to fetch inventory", "status": inv.status_code},
+        )
+
+    inventory_items = inv.json() if isinstance(inv.json(), list) else []
+
+    # Use the existing Issue #37 logic
+    expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
+    if not expiring_items:
+        return {"ok": True, "household_id": household_id, "window_days": window_days, "results": []}
+
+    expiring_items.sort(key=lambda it: it.get("days_left", 10**9))  # soonest first
+
+    seed_names: list[str] = []
+    for it in expiring_items:
+        nm = (it.get("canonical_name") or it.get("display_name") or "").strip()
+        if nm:
+            seed_names.append(nm)
+        if len(seed_names) >= max_seed_ingredients:
+            break
+
+    spoon = requests.get(
+        "https://api.spoonacular.com/recipes/findByIngredients",
+        params={
+            "apiKey": SPOONACULAR_API_KEY,
+            "ingredients": ",".join(seed_names),
+            "number": number,
+            "ranking": ranking,
+            "ignorePantry": True,
+        },
+        timeout=10,
+    )
+    if spoon.status_code != 200:
+        return JSONResponse(
+            status_code=502,
+            content={"ok": False, "message": "Failed to fetch recipes", "spoonacular_status": spoon.status_code},
+        )
+
+    candidates = spoon.json() if isinstance(spoon.json(), list) else []
+
+    inv_totals = build_inventory_totals(inventory_items)
+    all_keys = list(inv_totals.keys())
+
+    expiring_keys = {
+        ((it.get("canonical_name") or it.get("display_name") or "").strip().lower())
+        for it in expiring_items
+        if (it.get("canonical_name") or it.get("display_name"))
+    }
+
+    results = []
+    for recipe in candidates:
+        used = recipe.get("usedIngredients") or []
+        used_names = [(u.get("name") or u.get("original") or "").strip().lower() for u in used]
+
+        uses_expiring = []
+        for uname in used_names:
+            inv_key = find_inventory_key(uname, all_keys)
+            if inv_key and inv_key in expiring_keys:
+                uses_expiring.append(uname)
+
+        # must use at least one expiring ingredient
+        if not uses_expiring:
+            continue
+
+        ok_qty, _problems = recipe_has_sufficient_inventory(recipe, inv_totals)
+        if not ok_qty:
+            continue
+
+        out = dict(recipe)
+        out["kit_expiring"] = {
+            "uses_expiring": uses_expiring,
+            "seed_ingredients": seed_names,
+            "window_days": window_days,
+        }
+        results.append(out)
+
+    # prioritize recipes that use more expiring items
+    results.sort(key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])), reverse=True)
+
+    return {
+        "ok": True,
+        "household_id": household_id,
+        "window_days": window_days,
+        "seed_ingredients": seed_names,
+        "results": results,
+    }    
+
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

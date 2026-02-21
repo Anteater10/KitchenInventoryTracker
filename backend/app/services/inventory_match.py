@@ -2,6 +2,7 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional
 from utils.expiration import days_left, expiration_weight
+from utils.units import normalize_unit, to_base
 
 def _norm(s: Optional[str]) -> str:
     return (s or "").strip().lower()
@@ -54,6 +55,104 @@ def build_inventory_index(inventory_items: List[Dict[str, Any]]) -> Dict[str, Di
             best[key] = it
 
     return best
+
+def find_inventory_key(name: str, keys: List[str]) -> Optional[str]:
+    """
+    Returns best-matching inventory canonical key for an ingredient name.
+    """
+    name = _norm(name)
+    if not name:
+        return None
+
+    if name in keys:
+        return name
+
+    for k in keys:
+        if k and (name in k or k in name):
+            return k
+
+    name_words = set(name.split())
+    for k in keys:
+        k_words = set((k or "").split())
+        if name_words & k_words:
+            return k
+
+    return None
+
+
+def build_inventory_totals(inventory_items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """
+    Sum inventory quantities across batches by canonical key and unit kind.
+    Output:
+      totals[key]["by_kind"] = {"each": 6, "mass": 500, "vol": 1000}
+    """
+    out: Dict[str, Dict[str, Any]] = {}
+
+    for it in inventory_items:
+        key = _norm(it.get("canonical_name") or it.get("display_name"))
+        if not key:
+            continue
+
+        qty = float(it.get("quantity") or 0.0)
+        unit = normalize_unit(it.get("unit") or "ea")
+        conv = to_base(qty, unit)
+
+        bucket = out.setdefault(key, {"by_kind": {}, "batches": []})
+        bucket["batches"].append(it)
+
+        if conv is None:
+            continue
+
+        kind, base_qty = conv
+        bucket["by_kind"][kind] = float(bucket["by_kind"].get(kind, 0.0)) + base_qty
+
+    return out
+
+
+def recipe_has_sufficient_inventory(
+    recipe: Dict[str, Any],
+    inv_totals: Dict[str, Dict[str, Any]],
+) -> tuple[bool, List[Dict[str, Any]]]:
+    """
+    Strict check: every usedIngredient must be satisfiable by current inventory totals.
+    Unsupported units (e.g., clove/pinch) => not satisfiable (filtered out).
+    """
+    used = recipe.get("usedIngredients") or []
+    inv_keys = list(inv_totals.keys())
+    problems: List[Dict[str, Any]] = []
+
+    for u in used:
+        name_raw = u.get("name") or u.get("original") or ""
+        name = _norm(name_raw)
+        if not name:
+            continue
+
+        inv_key = find_inventory_key(name, inv_keys)
+        if not inv_key:
+            problems.append({"ingredient": name_raw, "reason": "not_in_inventory"})
+            continue
+
+        amount = float(u.get("amount") or 0.0)
+        unit = normalize_unit(u.get("unit") or "ea")
+        need_conv = to_base(amount, unit)
+        if need_conv is None:
+            problems.append({"ingredient": name_raw, "reason": "unit_not_supported", "unit": unit})
+            continue
+
+        need_kind, need_base = need_conv
+        have_base = float(inv_totals.get(inv_key, {}).get("by_kind", {}).get(need_kind, 0.0))
+
+        if have_base + 1e-9 < need_base:
+            problems.append({
+                "ingredient": name_raw,
+                "reason": "insufficient",
+                "inventory_key": inv_key,
+                "need_kind": need_kind,
+                "have_base": have_base,
+                "need_base": need_base,
+            })
+
+    return (len(problems) == 0), problems
 
 def enrich_findbyingredients_recipe(
     recipe: Dict[str, Any],

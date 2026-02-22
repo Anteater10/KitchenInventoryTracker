@@ -289,15 +289,6 @@ export default function InventoryScreen() {
             >
               <Ionicons name="people-outline" size={22} color="#007AFF" />
             </Pressable>
-            <Pressable
-              onPress={() => setIsMenuVisible(true)}
-              style={({ pressed }) => [
-                styles.iconButton,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Ionicons name="swap-vertical" size={22} color="#007AFF" />
-            </Pressable>
           </View>
         </View>
       </ThemedView>
@@ -334,22 +325,38 @@ export default function InventoryScreen() {
           )}}
           ListHeaderComponent={
             <View style={styles.headerWrapper}>
-              <View style={styles.searchPill}>
-                <BlurView
-                  intensity={40}
-                  tint={colorScheme === "dark" ? "dark" : "light"}
-                  style={StyleSheet.absoluteFill}
-                />
-                <View style={styles.searchContent}>
-                  <Ionicons name="search" size={18} color={theme.icon} />
-                  <TextInput
-                    style={[styles.searchInput, { color: theme.text }]}
-                    placeholder="Search your kitchen..."
-                    placeholderTextColor={theme.icon}
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    clearButtonMode="while-editing"
+              <View style={styles.searchSortRow}>
+                <View style={[styles.searchPill, { flex: 1 }]}>
+                  <BlurView
+                    intensity={40}
+                    tint={colorScheme === "dark" ? "dark" : "light"}
+                    style={StyleSheet.absoluteFill}
                   />
+                  <View style={styles.searchContent}>
+                    <Ionicons name="search" size={18} color={theme.icon} />
+                    <TextInput
+                      style={[styles.searchInput, { color: theme.text }]}
+                      placeholder="Search your kitchen..."
+                      placeholderTextColor={theme.icon}
+                      value={searchQuery}
+                      onChangeText={setSearchQuery}
+                      clearButtonMode="while-editing"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.sortButton}>
+                  <BlurView
+                    intensity={40}
+                    tint={colorScheme === "dark" ? "dark" : "light"}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <Pressable
+                    style={styles.sortButtonContent}
+                    onPress={() => setIsMenuVisible(true)}
+                  >
+                    <Ionicons name="swap-vertical" size={22} color="#007AFF" />
+                  </Pressable>
                 </View>
               </View>
             </View>
@@ -729,5 +736,27 @@ const styles = StyleSheet.create({
 
   menuItemText: {
     fontSize: 15,
+  },
+  searchSortRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+
+  sortButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(150,150,150,0.3)",
+    marginLeft: 12,
+  },
+
+  sortButtonContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 23,
   },
 });

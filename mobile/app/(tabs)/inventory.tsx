@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
   FlatList,
   Pressable,
@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Platform,
   TextInput,
+  InteractionManager,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -28,6 +29,9 @@ import { ThemedView } from "@/components/themed-view";
 import InventoryItem from "@/components/inventoryitem";
 import AddItemForm from "@/components/AddItemForm";
 import EditItemForm from "@/components/EditItemForm";
+import CameraButton, {
+  type CameraButtonHandle,
+} from "@/components/CameraButton";
 
 import { Item, ItemPayload } from "@/types/item";
 import { sortItems, type SortKey } from "@/utils/inventoryView";
@@ -41,6 +45,7 @@ import { useAuth } from "@/context/auth-context";
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
+  const cameraRef = useRef<CameraButtonHandle>(null);
 
   const router = useRouter();
   const {
@@ -59,9 +64,11 @@ export default function InventoryScreen() {
   const [tempFilters, setTempFilters] = useState<string[]>([]);
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
+  const [pendingOpenCamera, setPendingOpenCamera] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
+
 
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
@@ -484,6 +491,13 @@ export default function InventoryScreen() {
         transparent
         animationType="fade"
         onRequestClose={() => setIsAddMenuVisible(false)}
+        onDismiss={() => {
+          if (!pendingOpenCamera) return;
+          setPendingOpenCamera(false);
+          InteractionManager.runAfterInteractions(() => {
+            requestAnimationFrame(() => cameraRef.current?.openCamera());
+          });
+        }}
       >
         <TouchableWithoutFeedback onPress={() => setIsAddMenuVisible(false)}>
           <View style={styles.modalOverlay}>
@@ -509,8 +523,8 @@ export default function InventoryScreen() {
                 <Pressable
                   style={styles.addOption}
                   onPress={() => {
+                    setPendingOpenCamera(true);
                     setIsAddMenuVisible(false);
-                    Alert.alert("Camera", "Camera TBA");
                   }}
                 >
                   <Ionicons name="camera-outline" size={22} color="#007AFF" />
@@ -561,6 +575,15 @@ export default function InventoryScreen() {
           </ThemedView>
         )}
       </Modal>
+
+      <CameraButton
+        ref={cameraRef}
+        hideButton
+        onSuccess={(data) => {
+          Alert.alert("Scan complete", "Receipt scanned successfully.");
+        }}
+        onError={(msg) => Alert.alert("Camera Error", msg)}
+      />
     </ThemedView>
   );
 }

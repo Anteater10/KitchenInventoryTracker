@@ -3,6 +3,7 @@
     "expo": "^54.0.33"
   },
   "devDependencies": {
+    "@types/react": "~19.1.10",
     "typescript": "^5.9.3"
   }
 }

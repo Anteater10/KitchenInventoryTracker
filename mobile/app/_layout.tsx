@@ -29,7 +29,7 @@ function RootLayoutInner() {
       return;
     }
     if (!activeHouseholdId) {
-      router.replace("/(auth)/household");
+      router.replace("/(tabs)/household");
     }
   }, [session, loading, activeHouseholdId, router]);
 

@@ -277,12 +277,6 @@ export default function RecipesScreen() {
           </View>
 
           <View style={styles.rightActions}>
-            <Pressable
-              style={[styles.iconButton]}
-              onPress={() => router.push("/(auth)/household")}
-            >
-              <Ionicons name="people-outline" size={22} color="#007AFF" />
-            </Pressable>
             <Pressable style={[styles.iconButton]}>
               <Ionicons name="options-outline" size={24} color="#007AFF" />
             </Pressable>

@@ -15,6 +15,6 @@ export default function Index() {
   }
 
   if (!session) return <Redirect href="/(auth)/login" />;
-  if (!activeHouseholdId) return <Redirect href="/(auth)/household" />;
+  if (!activeHouseholdId) return <Redirect href="/(tabs)/household" />;
   return <Redirect href="/(tabs)" />;
 }

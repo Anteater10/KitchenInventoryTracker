@@ -31,6 +31,7 @@ import EditItemForm from "@/components/EditItemForm";
 import CameraButton, {
   type CameraButtonHandle,
 } from "@/components/CameraButton";
+import UniversalHeader from "@/components/UniversalHeader";
 
 import { Item, ItemPayload } from "@/types/item";
 import { sortItems, type SortKey } from "@/utils/inventoryView";
@@ -273,48 +274,18 @@ export default function InventoryScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedView style={styles.header}>
-        <View style={styles.titleRow}>
-          {/* <View style={styles.leftAction}>
-            <AddItemForm householdId={householdId} onItemAdded={(item) => addItem(item)} />
-          </View> */}
-
-          <View style={styles.leftAction}>
-            <Pressable
-              onPress={() => setIsAddMenuVisible(true)}
-              style={({ pressed }) => [
-                styles.iconButton,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Ionicons name="add" size={24} color="#007AFF" />
-            </Pressable>
-          </View>
-          <View style={styles.centeredTextGroup}>
-            <ThemedText type="title">Kitchen</ThemedText>
-            {!loading && (
-              <ThemedText style={styles.subtitle}>
-                {inventoryItems.length} items tracked
-              </ThemedText>
-            )}
-          </View>
-          <View style={styles.rightActions}>
-            <Pressable
-              onPress={() => {
-                setTempFilters(activeFilters);
-                setIsMenuVisible(true);
-              }}
-              style={({ pressed }) => [
-                styles.iconButton,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Ionicons name="options-outline" size={24} color="#007AFF" />
-              {activeFilters.length > 0 && <View style={styles.filterDot} />}
-            </Pressable>
-          </View>
-        </View>
-      </ThemedView>
+      <UniversalHeader
+        title="Kitchen"
+        subtitle={`${inventoryItems.length} items tracked`}
+        showAddButton
+        onAddPress={() => setIsAddMenuVisible(true)}
+        showOptionsButton
+        onOptionsPress={() => {
+          setTempFilters(activeFilters);
+          setIsMenuVisible(true);
+        }}
+        activeFiltersCount={activeFilters.length}
+      />
 
       {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>

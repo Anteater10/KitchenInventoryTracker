@@ -6,40 +6,13 @@ import { IconSymbol } from './ui/icon-symbol';
 import { Item } from '../types/item';
 import { calculateDaysToExpiration, getExpirationStatusFromDate } from "../utils/expiration";
 import { Ionicons } from "@expo/vector-icons";
+import { STATUS_COLORS } from "../utils/style-helpers";
 
 interface InventoryItemProps {
   item: Item;
   onPress?: () => void;
   onDeletePress?: () => void;
 }
-
-const STATUS_COLORS = {
-  GOOD_TO_GO: {
-    bg: "rgba(34,197,94,0.10)",       // green tint
-    border: "rgba(34,197,94,0.65)",
-    pill: "rgba(34,197,94,0.18)",
-  },
-  SOON: {
-    bg: "rgba(234,179,8,0.10)",       // yellow tint
-    border: "rgba(234,179,8,0.70)",
-    pill: "rgba(234,179,8,0.20)",
-  },
-  IMMEDIATE: {
-    bg: "rgba(249,115,22,0.10)",      // orange tint
-    border: "rgba(249,115,22,0.70)",
-    pill: "rgba(249,115,22,0.20)",
-  },
-  EXPIRED: {
-    bg: "rgba(239,68,68,0.10)",       // red tint
-    border: "rgba(239,68,68,0.70)",
-    pill: "rgba(239,68,68,0.20)",
-  },
-  UNKNOWN: {
-    bg: "rgba(150,150,150,0.06)",
-    border: "rgba(150,150,150,0.30)",
-    pill: "rgba(150,150,150,0.12)",
-  },
-} as const;
 
 export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
   const isApple = Platform.OS === 'ios';
@@ -69,9 +42,9 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
     >
       <Pressable style={styles.leftSection} onPress={onPress}>
           {isApple ? (
-            <IconSymbol name="bag.fill" size={24} color="#888" />
+            <IconSymbol name="bag.fill" size={24} color={colors.text} />
           ) : (
-            <Ionicons name="bag-handle" size={24} color="#888" />
+            <Ionicons name="bag-handle" size={24} color={colors.text} />
           )}
           
           <View style={styles.textDetails}>
@@ -81,8 +54,8 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
       </Pressable>
 
       <View style={styles.rightSection}>
-        <View style={[styles.dateContainer, { backgroundColor: colors.pill }]}>
-          <ThemedText style={styles.dateText}>{expText}</ThemedText>
+        <View style={[styles.dateContainer, { backgroundColor: 'rgba(255,255,255,0.4)', borderColor: colors.border, borderWidth: 1 }]}>
+          <ThemedText style={[styles.dateText, { color: colors.text }]}>{daysLeft !== null ? `${daysLeft}d` : "—"}</ThemedText>
         </View>
 
         <Pressable 
@@ -133,11 +106,11 @@ const styles = StyleSheet.create({
   dateContainer: {
     borderRadius: 8,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   dateText: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 11,
+    fontWeight: "800",
   },
   rightSection: {
     flexDirection: "row",

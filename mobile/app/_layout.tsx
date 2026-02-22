@@ -14,8 +14,9 @@ import { Stack, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { AuthProvider } from "@/context/auth-context";
 import { InventoryProvider } from "@/context/inventory-context";
-import { initializeNotifications } from "@/utils/notifications";
+import { initializeNotifications, weeklySummaryNotification } from "@/utils/notifications";
 import { useAuth } from "@/context/auth-context";
+import React from "react";
 
 function RootLayoutInner() {
   const router = useRouter();
@@ -23,29 +24,47 @@ function RootLayoutInner() {
 
   useEffect(() => {
     if (loading) return;
+
+    // not logged in, go to login page
     if (!session) {
       router.replace("/(auth)/login");
       return;
     }
+
+    // logged in with no household, so you go to household screen
     if (!activeHouseholdId) {
-      router.replace("/(auth)/household");
+      router.replace("/(tabs)/household");
+      return;
     }
-  }, [session, loading, activeHouseholdId, router]);
+
+    // logged in with household, so home page
+    router.replace("/(tabs)/");
+  }, [session, loading, activeHouseholdId]);
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }
 
 export default function RootLayout() {
   useEffect(() => {
-    // This calls the real setup on Mobile and a "do-nothing" stub on Web/Server
-    initializeNotifications();
+    (async () => {
+      try {
+        await initializeNotifications();
+        await weeklySummaryNotification();
+        console.log("weeklySummaryNotification scheduled");
+      } catch (e) {
+        console.log("notification init failed", e);
+      }
+    })();
   }, []);
 
+  const { GestureHandlerRootView } = require('react-native-gesture-handler');
   return (
-    <AuthProvider>
-      <InventoryProvider>
-        <RootLayoutInner />
-      </InventoryProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <InventoryProvider>
+          <RootLayoutInner />
+        </InventoryProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }

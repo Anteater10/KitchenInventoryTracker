@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
   FlatList,
   Pressable,
@@ -11,10 +11,15 @@ import {
   ActivityIndicator,
   Platform,
   TextInput,
+  InteractionManager,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { BlurView } from "expo-blur";
+import { Swipeable } from "react-native-gesture-handler";
+import { Animated } from "react-native";
+import type { Swipeable as SwipeableType } from "react-native-gesture-handler";
+
+// for themed colors
 import { useColorScheme } from "react-native";
 import { Colors } from "@/constants/theme";
 
@@ -23,6 +28,9 @@ import { ThemedView } from "@/components/themed-view";
 import InventoryItem from "@/components/inventoryitem";
 import AddItemForm from "@/components/AddItemForm";
 import EditItemForm from "@/components/EditItemForm";
+import CameraButton, {
+  type CameraButtonHandle,
+} from "@/components/CameraButton";
 
 import { Item, ItemPayload } from "@/types/item";
 import { sortItems, type SortKey } from "@/utils/inventoryView";
@@ -36,8 +44,8 @@ import { useAuth } from "@/context/auth-context";
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
+  const cameraRef = useRef<CameraButtonHandle>(null);
 
-  const router = useRouter();
   const {
     householdId,
     items: inventoryItems,
@@ -52,6 +60,7 @@ export default function InventoryScreen() {
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
+  const [pendingOpenCamera, setPendingOpenCamera] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
@@ -65,7 +74,16 @@ export default function InventoryScreen() {
       );
     }
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, searchQuery]);
+  }, [inventoryItems, sortKey, activeFilters, searchQuery]);
+
+  const renderEmptyState = () => (
+    <View style={styles.emptyContainer}>
+      <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
+      <ThemedText style={styles.emptySubtitle}>
+        Add some items to start tracking!
+      </ThemedText>
+    </View>
+  );
 
   const handleItemUpdate = async (updatedItemPayload: ItemPayload) => {
     try {
@@ -107,34 +125,135 @@ export default function InventoryScreen() {
     }
   };
 
-  const handleDelete = (item: Item) => {
-    const message = `Are you sure you want to delete '${item.name}'?`;
-    const onConfirm = async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
-          method: "DELETE",
-          headers: session?.access_token
+  const markItemStatus = async (
+    item: Item,
+    status: "consumed" | "discarded",
+    swipeRef?: Swipeable | null
+  ) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token
             ? { Authorization: `Bearer ${session.access_token}` }
-            : undefined,
-        });
-        const data = await response.json();
-        if (data.ok) {
-          deleteItem(item.id);
-          await cancelItemNotifications(item.id);
-        }
-      } catch (error) {
-        Alert.alert("Error", "Failed to delete item.");
+            : {}),
+        },
+        body: JSON.stringify({
+          id: item.id,
+          household_id: item.household_id,
+          display_name: item.name,
+          quantity: item.quantity,
+          purchase_date: item.purchase_date ?? null,
+          expiration_date: item.expiration_date ?? null,
+          status,
+        }),
+      });
+      const data = await response.json();
+      if (data.ok) {
+        swipeRef?.close();
+        deleteItem(item.id);
+        await cancelItemNotifications(item.id);
+      } else {
+        swipeRef?.close();
+        Alert.alert("Error", data.message ?? "Failed to update item.");
       }
-    };
+    } catch (error) {
+      swipeRef?.close();
+      Alert.alert("Error", "Failed to update item.");
+    }
+  };
+
+  const handleDeletePermanently = async (item: Item, swipeRef?: Swipeable | null) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+        method: "DELETE",
+        headers: session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : undefined,
+      });
+      const data = await response.json();
+      if (data.ok) {
+        swipeRef?.close();
+        deleteItem(item.id);
+        await cancelItemNotifications(item.id);
+      } else {
+        swipeRef?.close();
+        Alert.alert("Error", data.message ?? "Failed to delete item.");
+      }
+    } catch (error) {
+      swipeRef?.close();
+      Alert.alert("Error", "Failed to delete item.");
+    }
+  };
+
+  const handleRemoveItem = (item: Item, swipeRef?: Swipeable | null) => {
+    const title = "Remove from inventory?";
+    const message = `What happened to '${item.name}'?`;
 
     if (Platform.OS === "web") {
-      if (window.confirm(message)) onConfirm();
-    } else {
-      Alert.alert("Delete item?", message, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: onConfirm },
-      ]);
+      const choice = window.confirm(
+        `${message}\n\nOK = Consumed, Cancel = dismiss. (Use the app for all options.)`
+      );
+      if (choice) markItemStatus(item, "consumed", swipeRef);
+      else swipeRef?.close();
+      return;
     }
+
+    Alert.alert(title, message, [
+      { text: "Cancel", style: "cancel", onPress: () => swipeRef?.close() },
+      {
+        text: "Consumed",
+        onPress: () => markItemStatus(item, "consumed", swipeRef),
+      },
+      {
+        text: "Discarded",
+        onPress: () => markItemStatus(item, "discarded", swipeRef),
+      },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => handleDeletePermanently(item, swipeRef),
+      },
+    ]);
+  };
+
+  const renderRightActions = (
+    progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>,
+    item: Item,
+    swipeRef?: SwipeableType | null
+  ) => {
+    const translateX = dragX.interpolate({
+      inputRange: [-140, -80, -20, 0],
+      outputRange: [0, 18, 34, 44],
+      extrapolate: "clamp",
+    });
+
+    const opacity = dragX.interpolate({
+      inputRange: [-120, -50, 0],
+      outputRange: [1, 0.35, 0],
+      extrapolate: "clamp",
+    });
+
+    const scale = dragX.interpolate({
+      inputRange: [-120, -60, 0],
+      outputRange: [1, 0.92, 0.9],
+      extrapolate: "clamp",
+    });
+
+    return (
+    <View style={styles.swipeActionsWrap}>
+      <Animated.View style={[styles.trashFab, { opacity, transform: [{ translateX }, { scale }] }]}>
+        <Pressable
+          onPress={() => handleRemoveItem(item, swipeRef)}
+          style={({ pressed }) => [styles.trashFabPressable, pressed && { opacity: 0.75 }]}
+        >
+          <Ionicons name="trash-outline" size={22} color="#fff" />
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
   };
 
   return (
@@ -162,7 +281,10 @@ export default function InventoryScreen() {
           </View>
           <View style={styles.rightActions}>
             <Pressable
-              onPress={() => router.push("/(auth)/household")}
+              onPress={() => {
+                setTempFilters(activeFilters);
+                setIsMenuVisible(true);
+              }}
               style={({ pressed }) => [
                 styles.iconButton,
                 pressed && { opacity: 0.7 },
@@ -192,18 +314,32 @@ export default function InventoryScreen() {
           data={visibleItems}
           keyExtractor={(item) => item.id}
           stickyHeaderIndices={[0]}
-          renderItem={({ item }) => (
-            <InventoryItem
-              item={item}
-              onPress={() => setEditingItem(item)}
-              onDeletePress={() => handleDelete(item)}
-            />
-          )}
+          renderItem={({ item }) => {
+            let swipeRef: SwipeableType | null = null;
+
+            return (    
+            <Swipeable
+              ref={(ref) => {swipeRef = ref}}
+              overshootRight={false}
+              friction={1}
+              rightThreshold={150}
+              onSwipeableOpen={() => handleRemoveItem(item, swipeRef)} 
+              renderRightActions={(progress, dragX) =>
+                renderRightActions(progress, dragX, item, swipeRef)
+              }
+            >
+              <InventoryItem
+                item={item}
+                onPress={() => setEditingItem(item)}
+                onDeletePress={() => handleRemoveItem(item, swipeRef)}
+              />
+            </Swipeable>
+          )}}
           ListHeaderComponent={
             <View style={styles.headerWrapper}>
               <View style={styles.searchPill}>
                 <BlurView
-                  intensity={60}
+                  intensity={40}
                   tint={colorScheme === "dark" ? "dark" : "light"}
                   style={StyleSheet.absoluteFill}
                 />
@@ -223,18 +359,7 @@ export default function InventoryScreen() {
           }
           onRefresh={refreshInventory}
           refreshing={loading}
-          ListEmptyComponent={
-            !loading ? (
-              <View style={styles.emptyContainer}>
-                <ThemedText style={styles.emptyTitle}>
-                  Your kitchen is empty!
-                </ThemedText>
-                <ThemedText style={styles.emptySubtitle}>
-                  Add some items to start tracking!
-                </ThemedText>
-              </View>
-            ) : null
-          }
+          ListEmptyComponent={!loading ? renderEmptyState : null}
           contentContainerStyle={styles.list}
         />
       )}
@@ -302,38 +427,64 @@ export default function InventoryScreen() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      <Modal visible={isAddMenuVisible} transparent animationType="fade">
+      <Modal
+        visible={isAddMenuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsAddMenuVisible(false)}
+        onDismiss={() => {
+          if (!pendingOpenCamera) return;
+          setPendingOpenCamera(false);
+          InteractionManager.runAfterInteractions(() => {
+            requestAnimationFrame(() => cameraRef.current?.openCamera());
+          });
+        }}
+      >
         <TouchableWithoutFeedback onPress={() => setIsAddMenuVisible(false)}>
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
               <ThemedView style={styles.bottomSheet}>
                 <View style={styles.sheetHandle} />
                 <ThemedText style={styles.sheetTitle}>Add Item</ThemedText>
-                {[
-                  { icon: "image-outline", label: "Upload Photo" },
-                  { icon: "camera-outline", label: "Open Camera" },
-                  { icon: "create-outline", label: "Manual Input" },
-                ].map((option, idx) => (
-                  <Pressable
-                    key={idx}
-                    style={styles.addOption}
-                    onPress={() => {
-                      setIsAddMenuVisible(false);
-                      if (option.label === "Manual Input")
-                        setIsManualAddVisible(true);
-                      else Alert.alert(option.label, `${option.label} TBA`);
-                    }}
-                  >
-                    <Ionicons
-                      name={option.icon as any}
-                      size={22}
-                      color="#007AFF"
-                    />
-                    <ThemedText style={styles.addOptionText}>
-                      {option.label}
-                    </ThemedText>
-                  </Pressable>
-                ))}
+
+                <Pressable
+                  style={styles.addOption}
+                  onPress={() => {
+                    setIsAddMenuVisible(false);
+                    Alert.alert("Upload Photo", "Photo upload TBA");
+                  }}
+                >
+                  <Ionicons name="image-outline" size={22} color="#007AFF" />
+                  <ThemedText style={styles.addOptionText}>
+                    Upload Photo
+                  </ThemedText>
+                </Pressable>
+
+                <Pressable
+                  style={styles.addOption}
+                  onPress={() => {
+                    setPendingOpenCamera(true);
+                    setIsAddMenuVisible(false);
+                  }}
+                >
+                  <Ionicons name="camera-outline" size={22} color="#007AFF" />
+                  <ThemedText style={styles.addOptionText}>
+                    Open Camera
+                  </ThemedText>
+                </Pressable>
+
+                <Pressable
+                  style={styles.addOption}
+                  onPress={() => {
+                    setIsAddMenuVisible(false);
+                    setIsManualAddVisible(true);
+                  }}
+                >
+                  <Ionicons name="create-outline" size={22} color="#007AFF" />
+                  <ThemedText style={styles.addOptionText}>
+                    Manual Input
+                  </ThemedText>
+                </Pressable>
               </ThemedView>
             </TouchableWithoutFeedback>
           </View>
@@ -364,6 +515,15 @@ export default function InventoryScreen() {
           </ThemedView>
         )}
       </Modal>
+
+      <CameraButton
+        ref={cameraRef}
+        hideButton
+        onSuccess={(data) => {
+          Alert.alert("Scan complete", "Receipt scanned successfully.");
+        }}
+        onError={(msg) => Alert.alert("Camera Error", msg)}
+      />
     </ThemedView>
   );
 }
@@ -444,10 +604,116 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginBottom: 20,
   },
+  sheetHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+  },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    opacity: 0.5,
+    textTransform: "uppercase",
+    marginTop: 20,
+    marginBottom: 12,
+  },
+  pillContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  pill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: "rgba(150,150,150,0.1)",
+  },
+  pillActive: {
+    backgroundColor: "#007AFF",
+  },
+  pillText: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  pillTextActive: {
+    color: "white",
+  },
+  applyButton: {
+    marginTop: 30,
+    backgroundColor: "#007AFF",
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  applyButtonText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 16,
+  },
+  resetText: {
+    color: "#FF3B30",
+    fontWeight: "600",
+  },
+  modalPage: {
+    flex: 1,
+    paddingTop: 60,
+    paddingHorizontal: 20,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   sheetTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10 },
   modalPage: { flex: 1, paddingTop: 60, paddingHorizontal: 20 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
   addOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(150,150,150,0.15)",
+  },
+
+  addOptionText: {
+    fontSize: 16,
+    fontWeight: "500",
+  },
+
+  swipeActionsWrap: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "flex-end",
+    paddingRight: 18,
+  },
+
+  trashFab: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#FF3B30",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+
+  trashFabPressable: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 24,
+    justifyContent: "center",
+    alignItems: "center",
+  },
     flexDirection: "row",
     alignItems: "center",
     gap: 12,

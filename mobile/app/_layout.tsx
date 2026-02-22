@@ -24,14 +24,22 @@ function RootLayoutInner() {
 
   useEffect(() => {
     if (loading) return;
+
+    // not logged in, go to login page
     if (!session) {
       router.replace("/(auth)/login");
       return;
     }
+
+    // logged in with no household, so you go to household screen
     if (!activeHouseholdId) {
       router.replace("/(tabs)/household");
+      return;
     }
-  }, [session, loading, activeHouseholdId, router]);
+
+    // logged in with household, so home page
+    router.replace("/(tabs)/");
+  }, [session, loading, activeHouseholdId]);
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }

@@ -12,6 +12,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      initialRouteName="index"
       screenOptions={{
         tabBarActiveTintColor: theme.tint,
         tabBarInactiveTintColor: colorScheme === 'dark' ? '#888' : '#999',
@@ -35,6 +36,15 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="household"
+        options={{
+          title: 'Household',
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={28} name="person.3.fill" color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="inventory"
         options={{
           title: 'Inventory',
@@ -47,15 +57,6 @@ export default function TabLayout() {
           title: 'Recipes',
           tabBarIcon: ({ color }) => (
             <IconSymbol size={28} name="fork.knife" color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="household"
-        options={{
-          title: 'Household',
-          tabBarIcon: ({ color }) => (
-            <IconSymbol size={28} name="person.3.fill" color={color} />
           ),
         }}
       />

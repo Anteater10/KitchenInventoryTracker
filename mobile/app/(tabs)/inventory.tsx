@@ -74,7 +74,7 @@ export default function InventoryScreen() {
       );
     }
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, activeFilters, searchQuery]);
+  }, [inventoryItems, sortKey, searchQuery]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -281,10 +281,7 @@ export default function InventoryScreen() {
           </View>
           <View style={styles.rightActions}>
             <Pressable
-              onPress={() => {
-                setTempFilters(activeFilters);
-                setIsMenuVisible(true);
-              }}
+              onPress={() => setIsMenuVisible(true)}
               style={({ pressed }) => [
                 styles.iconButton,
                 pressed && { opacity: 0.7 },
@@ -610,10 +607,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 10,
   },
-  sheetTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-  },
   sectionTitle: {
     fontSize: 12,
     fontWeight: "700",
@@ -658,16 +651,6 @@ const styles = StyleSheet.create({
   resetText: {
     color: "#FF3B30",
     fontWeight: "600",
-  },
-  modalPage: {
-    flex: 1,
-    paddingTop: 60,
-    paddingHorizontal: 20,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
   },
   sheetTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10 },
   modalPage: { flex: 1, paddingTop: 60, paddingHorizontal: 20 },
@@ -714,14 +697,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(150,150,150,0.15)",
-  },
-  addOptionText: { fontSize: 16, fontWeight: "500" },
+
   islandMenu: {
     position: "absolute",
     width: 200,
@@ -734,6 +710,7 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 15,
   },
+
   menuHeader: {
     fontSize: 10,
     fontWeight: "700",
@@ -741,6 +718,7 @@ const styles = StyleSheet.create({
     padding: 10,
     letterSpacing: 0.5,
   },
+
   menuItem: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -748,5 +726,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
-  menuItemText: { fontSize: 15 },
+
+  menuItemText: {
+    fontSize: 15,
+  },
 });

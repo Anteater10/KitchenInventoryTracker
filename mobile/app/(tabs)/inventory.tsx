@@ -58,7 +58,8 @@ export default function InventoryScreen() {
   const { session } = useAuth();
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
-  const [isMenuVisible, setIsMenuVisible] = useState(false);
+  const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
+  const [isProfileMenuVisible, setIsProfileMenuVisible] = useState(false);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
   const [pendingOpenCamera, setPendingOpenCamera] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
@@ -281,11 +282,8 @@ export default function InventoryScreen() {
           </View>
           <View style={styles.rightActions}>
             <Pressable
-              onPress={() => setIsMenuVisible(true)}
-              style={({ pressed }) => [
-                styles.iconButton,
-                pressed && { opacity: 0.7 },
-              ]}
+              onPress={() => setIsProfileMenuVisible(true)}
+              style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }]}
             >
               <Ionicons name="people-outline" size={22} color="#007AFF" />
             </Pressable>
@@ -353,7 +351,7 @@ export default function InventoryScreen() {
                   />
                   <Pressable
                     style={styles.sortButtonContent}
-                    onPress={() => setIsMenuVisible(true)}
+                    onPress={() => setIsSortMenuVisible(true)}
                   >
                     <Ionicons name="swap-vertical" size={22} color="#007AFF" />
                   </Pressable>
@@ -368,8 +366,8 @@ export default function InventoryScreen() {
         />
       )}
 
-      <Modal visible={isMenuVisible} transparent animationType="fade">
-        <TouchableWithoutFeedback onPress={() => setIsMenuVisible(false)}>
+      <Modal visible={isSortMenuVisible} transparent animationType="fade">
+        <TouchableWithoutFeedback onPress={() => setIsSortMenuVisible(false)}>
           <View style={StyleSheet.absoluteFill}>
             <View
               style={[
@@ -395,7 +393,7 @@ export default function InventoryScreen() {
                   key={key}
                   onPress={() => {
                     setSortKey(key as SortKey);
-                    setIsMenuVisible(false);
+                    setIsSortMenuVisible(false);
                   }}
                   style={({ pressed }) => [
                     styles.menuItem,

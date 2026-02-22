@@ -705,7 +705,7 @@ const styles = StyleSheet.create({
 
   islandMenu: {
     position: "absolute",
-    width: 200,
+    width: 150,
     borderRadius: 20,
     overflow: "hidden",
     borderWidth: 1,
@@ -728,12 +728,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
 
   menuItemText: {
-    fontSize: 15,
+    fontSize: 14,
   },
   searchSortRow: {
     flexDirection: "row",

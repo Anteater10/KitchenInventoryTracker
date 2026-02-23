@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, TextInput, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import UniversalHeader from "@/components/UniversalHeader";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { supabase } from "@/lib/supabase";
@@ -11,25 +19,39 @@ type Household = { id: string; name: string; invite_code: string | null };
 type MemberRow = { user_id: string; display_name: string | null; role: string };
 
 export default function HouseholdTabScreen() {
-  const { session, memberships, activeHouseholdId, setActiveHouseholdId, refreshProfile } = useAuth();
+  const {
+    session,
+    memberships,
+    activeHouseholdId,
+    setActiveHouseholdId,
+    refreshProfile,
+  } = useAuth();
 
   const [householdName, setHouseholdName] = useState("");
   const [joinCode, setJoinCode] = useState("");
-  const [householdsById, setHouseholdsById] = useState<Record<string, Household>>({});
+  const [householdsById, setHouseholdsById] = useState<
+    Record<string, Household>
+  >({});
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [generatingCodeFor, setGeneratingCodeFor] = useState<string | null>(null);
+  const [generatingCodeFor, setGeneratingCodeFor] = useState<string | null>(
+    null,
+  );
   const [copyFeedback, setCopyFeedback] = useState(false);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.household_id === activeHouseholdId) ?? null,
-    [memberships, activeHouseholdId]
+    [memberships, activeHouseholdId],
   );
   const isActiveOwner = activeMembership?.role === "owner";
 
-  const activeHousehold = activeHouseholdId ? householdsById[activeHouseholdId] ?? null : null;
-  const otherMemberships = memberships.filter((m) => m.household_id !== activeHouseholdId);
+  const activeHousehold = activeHouseholdId
+    ? (householdsById[activeHouseholdId] ?? null)
+    : null;
+  const otherMemberships = memberships.filter(
+    (m) => m.household_id !== activeHouseholdId,
+  );
 
   useEffect(() => {
     const loadHouseholds = async () => {
@@ -50,7 +72,11 @@ export default function HouseholdTabScreen() {
       }
 
       const next = (data ?? []).reduce<Record<string, Household>>((acc, h) => {
-        acc[h.id] = { id: h.id, name: h.name, invite_code: h.invite_code ?? null };
+        acc[h.id] = {
+          id: h.id,
+          name: h.name,
+          invite_code: h.invite_code ?? null,
+        };
         return acc;
       }, {});
       setHouseholdsById(next);
@@ -71,7 +97,8 @@ export default function HouseholdTabScreen() {
         .select("user_id, role")
         .eq("household_id", activeHouseholdId);
       if (memError || !memData?.length) {
-        if (memError) console.error("Failed to fetch household members:", memError);
+        if (memError)
+          console.error("Failed to fetch household members:", memError);
         setMembers([]);
         return;
       }
@@ -85,18 +112,21 @@ export default function HouseholdTabScreen() {
         console.error("Failed to fetch member profiles:", profileError);
       }
 
-      const byId = (profiles ?? []).reduce<Record<string, string | null>>((acc, p) => {
-        const trimmed = (p.display_name ?? "").trim();
-        acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
-        return acc;
-      }, {});
+      const byId = (profiles ?? []).reduce<Record<string, string | null>>(
+        (acc, p) => {
+          const trimmed = (p.display_name ?? "").trim();
+          acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
+          return acc;
+        },
+        {},
+      );
 
       setMembers(
         memData.map((m) => ({
           user_id: m.user_id,
           display_name: byId[m.user_id] ?? null,
           role: m.role,
-        }))
+        })),
       );
     };
 
@@ -187,10 +217,13 @@ export default function HouseholdTabScreen() {
     setError(null);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/households/${householdId}/invite-code`, {
-        method: "PATCH",
-        headers: authHeaders(),
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/households/${householdId}/invite-code`,
+        {
+          method: "PATCH",
+          headers: authHeaders(),
+        },
+      );
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -231,34 +264,52 @@ export default function HouseholdTabScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <ThemedText type="title" style={styles.title}>
-          Household
-        </ThemedText>
-
+      <UniversalHeader
+        title="Household"
+        subtitle={
+          activeHousehold
+            ? `Member of ${activeHousehold.name}`
+            : "Manage your homes"
+        }
+        showProfileButton
+      />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <ThemedView style={styles.sectionCard}>
           <ThemedText style={styles.sectionTitle}>Current household</ThemedText>
           {activeHousehold ? (
             <>
               <View style={styles.currentTopRow}>
-                <ThemedText style={styles.currentName}>{activeHousehold.name}</ThemedText>
+                <ThemedText style={styles.currentName}>
+                  {activeHousehold.name}
+                </ThemedText>
                 <View style={styles.activeBadge}>
                   <ThemedText style={styles.activeBadgeText}>Active</ThemedText>
                 </View>
               </View>
-              <ThemedText style={styles.roleText}>Role: {activeMembership?.role ?? "member"}</ThemedText>
+              <ThemedText style={styles.roleText}>
+                Role: {activeMembership?.role ?? "member"}
+              </ThemedText>
 
               {isActiveOwner && (
                 <View style={styles.ownerActionsWrap}>
-                  <ThemedText style={styles.subtleLabel}>Invite code</ThemedText>
+                  <ThemedText style={styles.subtleLabel}>
+                    Invite code
+                  </ThemedText>
 
                   {activeHousehold.invite_code ? (
                     <>
-                      <ThemedText style={styles.inviteCode}>{activeHousehold.invite_code}</ThemedText>
+                      <ThemedText style={styles.inviteCode}>
+                        {activeHousehold.invite_code}
+                      </ThemedText>
                       <View style={styles.inviteActionRow}>
                         <Pressable
                           style={styles.copyBtn}
-                          onPress={() => handleCopyInviteCode(activeHousehold.invite_code!)}
+                          onPress={() =>
+                            handleCopyInviteCode(activeHousehold.invite_code!)
+                          }
                         >
                           <ThemedText style={styles.copyBtnText}>
                             {copyFeedback ? "Copied!" : "Copy"}
@@ -266,16 +317,22 @@ export default function HouseholdTabScreen() {
                         </Pressable>
                         <Pressable
                           style={styles.shareBtn}
-                          onPress={() => handleShareInviteCode(activeHousehold.invite_code!)}
+                          onPress={() =>
+                            handleShareInviteCode(activeHousehold.invite_code!)
+                          }
                         >
-                          <ThemedText style={styles.shareBtnText}>Share</ThemedText>
+                          <ThemedText style={styles.shareBtnText}>
+                            Share
+                          </ThemedText>
                         </Pressable>
                       </View>
                     </>
                   ) : (
                     <Pressable
                       style={styles.generateCodeBtn}
-                      onPress={() => handleGenerateInviteCode(activeHousehold.id)}
+                      onPress={() =>
+                        handleGenerateInviteCode(activeHousehold.id)
+                      }
                       disabled={generatingCodeFor === activeHousehold.id}
                     >
                       <ThemedText style={styles.generateCodeText}>
@@ -289,7 +346,9 @@ export default function HouseholdTabScreen() {
               )}
             </>
           ) : (
-            <ThemedText style={styles.emptyText}>No active household yet.</ThemedText>
+            <ThemedText style={styles.emptyText}>
+              No active household yet.
+            </ThemedText>
           )}
         </ThemedView>
 
@@ -302,14 +361,19 @@ export default function HouseholdTabScreen() {
               return (
                 <Pressable
                   key={membership.household_id}
-                  style={[styles.householdListRow, isActive && styles.householdListRowActive]}
+                  style={[
+                    styles.householdListRow,
+                    isActive && styles.householdListRowActive,
+                  ]}
                   onPress={() => setActiveHouseholdId(membership.household_id)}
                 >
                   <View style={styles.rowMain}>
                     <ThemedText style={styles.rowName}>
                       {household?.name ?? membership.household_id}
                     </ThemedText>
-                    <ThemedText style={styles.rowRole}>{membership.role}</ThemedText>
+                    <ThemedText style={styles.rowRole}>
+                      {membership.role}
+                    </ThemedText>
                   </View>
                   {isActive ? (
                     <ThemedText style={styles.activePill}>Active</ThemedText>
@@ -330,15 +394,23 @@ export default function HouseholdTabScreen() {
             members.length > 0 ? (
               members.map((member) => (
                 <View key={member.user_id} style={styles.memberRow}>
-                  <ThemedText style={styles.memberName}>{member.display_name ?? "Member"}</ThemedText>
-                  <ThemedText style={styles.memberRole}>{member.role}</ThemedText>
+                  <ThemedText style={styles.memberName}>
+                    {member.display_name ?? "Member"}
+                  </ThemedText>
+                  <ThemedText style={styles.memberRole}>
+                    {member.role}
+                  </ThemedText>
                 </View>
               ))
             ) : (
-              <ThemedText style={styles.emptyText}>No members found.</ThemedText>
+              <ThemedText style={styles.emptyText}>
+                No members found.
+              </ThemedText>
             )
           ) : (
-            <ThemedText style={styles.emptyText}>Create or join a household to see members.</ThemedText>
+            <ThemedText style={styles.emptyText}>
+              Create or join a household to see members.
+            </ThemedText>
           )}
         </ThemedView>
 
@@ -357,19 +429,25 @@ export default function HouseholdTabScreen() {
                     <ThemedText style={styles.switchName}>
                       {household?.name ?? membership.household_id}
                     </ThemedText>
-                    <ThemedText style={styles.switchRole}>{membership.role}</ThemedText>
+                    <ThemedText style={styles.switchRole}>
+                      {membership.role}
+                    </ThemedText>
                   </View>
                   <ThemedText style={styles.switchAction}>Switch</ThemedText>
                 </Pressable>
               );
             })
           ) : (
-            <ThemedText style={styles.emptyText}>No other households available.</ThemedText>
+            <ThemedText style={styles.emptyText}>
+              No other households available.
+            </ThemedText>
           )}
         </ThemedView>
 
         <ThemedView style={styles.sectionCard}>
-          <ThemedText style={styles.sectionTitle}>Create a household</ThemedText>
+          <ThemedText style={styles.sectionTitle}>
+            Create a household
+          </ThemedText>
           <TextInput
             value={householdName}
             onChangeText={setHouseholdName}
@@ -406,9 +484,12 @@ export default function HouseholdTabScreen() {
 
         {isActiveOwner && (
           <ThemedView style={styles.sectionCard}>
-            <ThemedText style={styles.sectionTitle}>Delete household</ThemedText>
+            <ThemedText style={styles.sectionTitle}>
+              Delete household
+            </ThemedText>
             <ThemedText style={styles.deleteComingSoon}>
-              Coming soon: owners will be able to delete households from this screen.
+              Coming soon: owners will be able to delete households from this
+              screen.
             </ThemedText>
           </ThemedView>
         )}
@@ -453,7 +534,12 @@ const styles = StyleSheet.create({
   roleText: { opacity: 0.7, marginBottom: 8, textTransform: "capitalize" },
   subtleLabel: { opacity: 0.7, fontSize: 12, marginBottom: 4 },
   ownerActionsWrap: { marginTop: 4 },
-  inviteCode: { fontSize: 20, fontWeight: "700", letterSpacing: 2, marginBottom: 8 },
+  inviteCode: {
+    fontSize: 20,
+    fontWeight: "700",
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
   inviteActionRow: { flexDirection: "row", gap: 10 },
   copyBtn: {
     paddingVertical: 8,
@@ -504,7 +590,12 @@ const styles = StyleSheet.create({
   },
   rowMain: { flex: 1 },
   rowName: { fontWeight: "600" },
-  rowRole: { fontSize: 12, opacity: 0.7, marginTop: 2, textTransform: "capitalize" },
+  rowRole: {
+    fontSize: 12,
+    opacity: 0.7,
+    marginTop: 2,
+    textTransform: "capitalize",
+  },
   activePill: { color: "#2563EB", fontWeight: "700", fontSize: 12 },
   switchRow: {
     flexDirection: "row",
@@ -518,7 +609,12 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   switchName: { fontWeight: "600" },
-  switchRole: { fontSize: 12, opacity: 0.7, marginTop: 2, textTransform: "capitalize" },
+  switchRole: {
+    fontSize: 12,
+    opacity: 0.7,
+    marginTop: 2,
+    textTransform: "capitalize",
+  },
   switchAction: { color: "#2563EB", fontWeight: "700" },
   input: {
     borderWidth: 1,

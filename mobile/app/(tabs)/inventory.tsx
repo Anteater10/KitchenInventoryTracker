@@ -31,6 +31,7 @@ import EditItemForm from "@/components/EditItemForm";
 import CameraButton, {
   type CameraButtonHandle,
 } from "@/components/CameraButton";
+import UniversalHeader from "@/components/UniversalHeader";
 
 import { Item, ItemPayload } from "@/types/item";
 import { sortItems, type SortKey } from "@/utils/inventoryView";
@@ -129,7 +130,7 @@ export default function InventoryScreen() {
   const markItemStatus = async (
     item: Item,
     status: "consumed" | "discarded",
-    swipeRef?: Swipeable | null
+    swipeRef?: Swipeable | null,
   ) => {
     try {
       const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
@@ -165,7 +166,10 @@ export default function InventoryScreen() {
     }
   };
 
-  const handleDeletePermanently = async (item: Item, swipeRef?: Swipeable | null) => {
+  const handleDeletePermanently = async (
+    item: Item,
+    swipeRef?: Swipeable | null,
+  ) => {
     try {
       const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
         method: "DELETE",
@@ -194,7 +198,7 @@ export default function InventoryScreen() {
 
     if (Platform.OS === "web") {
       const choice = window.confirm(
-        `${message}\n\nOK = Consumed, Cancel = dismiss. (Use the app for all options.)`
+        `${message}\n\nOK = Consumed, Cancel = dismiss. (Use the app for all options.)`,
       );
       if (choice) markItemStatus(item, "consumed", swipeRef);
       else swipeRef?.close();
@@ -223,7 +227,7 @@ export default function InventoryScreen() {
     progress: Animated.AnimatedInterpolation<number>,
     dragX: Animated.AnimatedInterpolation<number>,
     item: Item,
-    swipeRef?: SwipeableType | null
+    swipeRef?: SwipeableType | null,
   ) => {
     const translateX = dragX.interpolate({
       inputRange: [-140, -80, -20, 0],
@@ -244,52 +248,41 @@ export default function InventoryScreen() {
     });
 
     return (
-    <View style={styles.swipeActionsWrap}>
-      <Animated.View style={[styles.trashFab, { opacity, transform: [{ translateX }, { scale }] }]}>
-        <Pressable
-          onPress={() => handleRemoveItem(item, swipeRef)}
-          style={({ pressed }) => [styles.trashFabPressable, pressed && { opacity: 0.75 }]}
+      <View style={styles.swipeActionsWrap}>
+        <Animated.View
+          style={[
+            styles.trashFab,
+            { opacity, transform: [{ translateX }, { scale }] },
+          ]}
         >
-          <Ionicons name="trash-outline" size={22} color="#fff" />
-        </Pressable>
-      </Animated.View>
-    </View>
-  );
+          <Pressable
+            onPress={() => handleRemoveItem(item, swipeRef)}
+            style={({ pressed }) => [
+              styles.trashFabPressable,
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Ionicons name="trash-outline" size={22} color="#fff" />
+          </Pressable>
+        </Animated.View>
+      </View>
+    );
   };
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedView style={styles.header}>
-        <View style={styles.titleRow}>
-          <View style={styles.leftAction}>
-            <Pressable
-              onPress={() => setIsAddMenuVisible(true)}
-              style={({ pressed }) => [
-                styles.iconButton,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Ionicons name="add" size={24} color="#007AFF" />
-            </Pressable>
-          </View>
-          <View style={styles.centeredTextGroup}>
-            <ThemedText type="title">Kitchen</ThemedText>
-            {!loading && (
-              <ThemedText style={styles.subtitle}>
-                {inventoryItems.length} items tracked
-              </ThemedText>
-            )}
-          </View>
-          <View style={styles.rightActions}>
-            <Pressable
-              onPress={() => setIsProfileMenuVisible(true)}
-              style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.7 }]}
-            >
-              <Ionicons name="people-outline" size={22} color="#007AFF" />
-            </Pressable>
-          </View>
-        </View>
-      </ThemedView>
+      <UniversalHeader
+        title="Kitchen"
+        subtitle={`${inventoryItems.length} items tracked`}
+        showAddButton
+        onAddPress={() => setIsAddMenuVisible(true)}
+        showProfileButton
+        onOptionsPress={() => {
+          setTempFilters(activeFilters);
+          setIsMenuVisible(true);
+        }}
+        activeFiltersCount={activeFilters.length}
+      />
 
       {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>
@@ -303,24 +296,27 @@ export default function InventoryScreen() {
           renderItem={({ item }) => {
             let swipeRef: SwipeableType | null = null;
 
-            return (    
-            <Swipeable
-              ref={(ref) => {swipeRef = ref}}
-              overshootRight={false}
-              friction={1}
-              rightThreshold={150}
-              onSwipeableOpen={() => handleRemoveItem(item, swipeRef)} 
-              renderRightActions={(progress, dragX) =>
-                renderRightActions(progress, dragX, item, swipeRef)
-              }
-            >
-              <InventoryItem
-                item={item}
-                onPress={() => setEditingItem(item)}
-                onDeletePress={() => handleRemoveItem(item, swipeRef)}
-              />
-            </Swipeable>
-          )}}
+            return (
+              <Swipeable
+                ref={(ref) => {
+                  swipeRef = ref;
+                }}
+                overshootRight={false}
+                friction={1}
+                rightThreshold={150}
+                onSwipeableOpen={() => handleRemoveItem(item, swipeRef)}
+                renderRightActions={(progress, dragX) =>
+                  renderRightActions(progress, dragX, item, swipeRef)
+                }
+              >
+                <InventoryItem
+                  item={item}
+                  onPress={() => setEditingItem(item)}
+                  onDeletePress={() => handleRemoveItem(item, swipeRef)}
+                />
+              </Swipeable>
+            );
+          }}
           ListHeaderComponent={
             <View style={styles.headerWrapper}>
               <View style={styles.searchSortRow}>

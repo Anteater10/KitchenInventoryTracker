@@ -277,11 +277,6 @@ export default function InventoryScreen() {
         showAddButton
         onAddPress={() => setIsAddMenuVisible(true)}
         showProfileButton
-        onOptionsPress={() => {
-          setTempFilters(activeFilters);
-          setIsMenuVisible(true);
-        }}
-        activeFiltersCount={activeFilters.length}
       />
 
       {loading && inventoryItems.length === 0 ? (

@@ -1,5 +1,14 @@
-import { useState } from "react";
-import { View, Text, Pressable, Modal, Image, ActivityIndicator, StyleSheet } from "react-native";
+// mobile/components/UploadReceiptButton.tsx
+import React, { forwardRef, useCallback, useImperativeHandle, useState } from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  Modal,
+  Image,
+  ActivityIndicator,
+  StyleSheet,
+} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,13 +18,20 @@ import { API_BASE_URL } from "@/context/inventory-context";
 type PickedFile = { uri: string; name: string; mimeType: string };
 type PendingPick = "album" | "files" | null;
 
-export default function UploadReceiptButton({
-  onSuccess,
-  onError,
-}: {
+export type UploadReceiptButtonHandle = {
+  openPicker: () => void;
+};
+
+type Props = {
   onSuccess: (data: any) => void;
   onError: (errorMessage: string) => void;
-}) {
+  hideButton?: boolean;
+};
+
+const UploadReceiptButton = forwardRef<UploadReceiptButtonHandle, Props>(function UploadReceiptButton(
+  { onSuccess, onError, hideButton = false },
+  ref,
+) {
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [pendingPick, setPendingPick] = useState<PendingPick>(null);
 
@@ -25,7 +41,7 @@ export default function UploadReceiptButton({
 
   const { session } = useAuth();
 
-  const pickFromAlbum = async () => {
+  const pickFromAlbum = useCallback(async () => {
     const permissions = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissions.granted) {
       onError("Photo library permission is required to upload receipts.");
@@ -48,11 +64,15 @@ export default function UploadReceiptButton({
       return;
     }
 
-    setPicked({ uri: asset.uri, name: `receipt_${Date.now()}.jpg`, mimeType: "image/jpeg" });
+    setPicked({
+      uri: asset.uri,
+      name: `receipt_${Date.now()}.jpg`,
+      mimeType: "image/jpeg",
+    });
     setPreviewModalOpen(true);
-  };
+  }, [onError]);
 
-  const pickFromFiles = async () => {
+  const pickFromFiles = useCallback(async () => {
     const result = await DocumentPicker.getDocumentAsync({
       type: ["image/*", "application/pdf"],
       multiple: false,
@@ -73,13 +93,15 @@ export default function UploadReceiptButton({
       mimeType: f.mimeType ?? "application/octet-stream",
     });
     setPreviewModalOpen(true);
-  };
+  }, [onError]);
 
-  const openSourcePicker = () => {
+  const openPicker = useCallback(() => {
     if (uploading) return;
     setPendingPick(null);
     setSourceModalOpen(true);
-  };
+  }, [uploading]);
+
+  useImperativeHandle(ref, () => ({ openPicker }), [openPicker]);
 
   const chooseAlbum = () => {
     setPendingPick("album");
@@ -91,12 +113,13 @@ export default function UploadReceiptButton({
     setSourceModalOpen(false);
   };
 
-  const onSourceModalDismiss = async () => {
+  const onSourceModalDismiss = useCallback(async () => {
     const action = pendingPick;
     setPendingPick(null);
+
     if (action === "album") await pickFromAlbum();
     if (action === "files") await pickFromFiles();
-  };
+  }, [pendingPick, pickFromAlbum, pickFromFiles]);
 
   const closePreview = () => {
     if (uploading) return;
@@ -111,12 +134,17 @@ export default function UploadReceiptButton({
       setUploading(true);
 
       const form = new FormData();
-      form.append("image", { uri: picked.uri, name: picked.name, type: picked.mimeType } as any);
+      form.append(
+        "image",
+        { uri: picked.uri, name: picked.name, type: picked.mimeType } as any,
+      );
 
       const resp = await fetch(`${API_BASE_URL}/receipts/scan`, {
         method: "POST",
         headers: {
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          ...(session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}),
         },
         body: form,
       });
@@ -126,8 +154,8 @@ export default function UploadReceiptButton({
       setPreviewModalOpen(false);
       setPicked(null);
       onSuccess(data);
-    } catch {
-      onError("Upload Failed");
+    } catch (e: any) {
+      onError(e?.message ?? "Upload Failed");
     } finally {
       setUploading(false);
     }
@@ -137,43 +165,50 @@ export default function UploadReceiptButton({
 
   return (
     <>
-      <Pressable
-        onPress={openSourcePicker}
-        style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
-        accessibilityLabel="Upload receipt"
-      >
-        <Ionicons name="cloud-upload-outline" size={24} color={styles.pillActive.backgroundColor} />
-      </Pressable>
+      {!hideButton && (
+        <Pressable
+          onPress={openPicker}
+          style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
+          accessibilityLabel="Upload receipt"
+        >
+          <Ionicons name="cloud-upload-outline" size={24} color="#fff" />
+        </Pressable>
+      )}
 
       <Modal
         visible={sourceModalOpen}
         transparent
         animationType="fade"
         onRequestClose={() => setSourceModalOpen(false)}
-        onDismiss={onSourceModalDismiss} 
+        onDismiss={onSourceModalDismiss}
       >
         <View style={styles.backdrop}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Choose source</Text>
 
-            <Pressable style={styles.sheetBtn} onPress={chooseAlbum}>
+            <Pressable style={styles.sheetBtn} onPress={chooseAlbum} disabled={uploading}>
               <Ionicons name="images-outline" size={20} color="#111827" />
               <Text style={styles.sheetBtnText}>Photo Album</Text>
             </Pressable>
 
-            <Pressable style={styles.sheetBtn} onPress={chooseFiles}>
+            <Pressable style={styles.sheetBtn} onPress={chooseFiles} disabled={uploading}>
               <Ionicons name="folder-open-outline" size={20} color="#111827" />
               <Text style={styles.sheetBtnText}>Files</Text>
             </Pressable>
 
-            <Pressable style={styles.sheetCancel} onPress={() => setSourceModalOpen(false)}>
+            <Pressable style={styles.sheetCancel} onPress={() => setSourceModalOpen(false)} disabled={uploading}>
               <Text style={styles.sheetCancelText}>Cancel</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
 
-      <Modal visible={previewModalOpen} transparent animationType="fade" onRequestClose={closePreview}>
+      <Modal
+        visible={previewModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closePreview}
+      >
         <View style={styles.backdrop}>
           <View style={styles.card}>
             <Text style={styles.title}>Preview</Text>
@@ -184,7 +219,9 @@ export default function UploadReceiptButton({
               ) : (
                 <View style={styles.filePreview}>
                   <Ionicons name="document-text-outline" size={34} color="#111827" />
-                  <Text style={styles.fileName} numberOfLines={2}>{picked.name}</Text>
+                  <Text style={styles.fileName} numberOfLines={2}>
+                    {picked.name}
+                  </Text>
                   <Text style={styles.fileMeta}>{picked.mimeType}</Text>
                 </View>
               )
@@ -198,7 +235,11 @@ export default function UploadReceiptButton({
             ) : null}
 
             <View style={styles.actions}>
-              <Pressable onPress={closePreview} disabled={uploading} style={[styles.actionBtn, styles.secondary]}>
+              <Pressable
+                onPress={closePreview}
+                disabled={uploading}
+                style={[styles.actionBtn, styles.secondary]}
+              >
                 <Text style={styles.secondaryText}>Cancel</Text>
               </Pressable>
 
@@ -215,7 +256,9 @@ export default function UploadReceiptButton({
       </Modal>
     </>
   );
-}
+});
+
+export default UploadReceiptButton;
 
 const styles = StyleSheet.create({
   pill: {
@@ -224,9 +267,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: "rgba(150,150,150,0.1)",
+    backgroundColor: "#007AFF",
   },
-  pillActive: { backgroundColor: "#007AFF" },
+  pillActive: { opacity: 0.85 },
 
   backdrop: {
     flex: 1,

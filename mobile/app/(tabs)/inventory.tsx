@@ -31,6 +31,9 @@ import EditItemForm from "@/components/EditItemForm";
 import CameraButton, {
   type CameraButtonHandle,
 } from "@/components/CameraButton";
+import UploadReceiptButton, {
+  type UploadReceiptButtonHandle,
+} from "@/components/FileUploadButton";
 import UniversalHeader from "@/components/UniversalHeader";
 
 import { Item, ItemPayload } from "@/types/item";
@@ -46,6 +49,8 @@ export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
   const cameraRef = useRef<CameraButtonHandle>(null);
+  const uploadRef = useRef<UploadReceiptButtonHandle>(null);
+  const [pendingOpenUpload, setPendingOpenUpload] = useState(false);
 
   const {
     householdId,
@@ -426,11 +431,19 @@ export default function InventoryScreen() {
         animationType="fade"
         onRequestClose={() => setIsAddMenuVisible(false)}
         onDismiss={() => {
-          if (!pendingOpenCamera) return;
-          setPendingOpenCamera(false);
-          InteractionManager.runAfterInteractions(() => {
-            requestAnimationFrame(() => cameraRef.current?.openCamera());
-          });
+          if (pendingOpenCamera) {
+            setPendingOpenCamera(false);
+            InteractionManager.runAfterInteractions(() => {
+              requestAnimationFrame(() => cameraRef.current?.openCamera());
+            });
+          }
+
+          if (pendingOpenUpload) {
+            setPendingOpenUpload(false);
+            InteractionManager.runAfterInteractions(() => {
+              requestAnimationFrame(() => uploadRef.current?.openPicker());
+            });
+          }
         }}
       >
         <TouchableWithoutFeedback onPress={() => setIsAddMenuVisible(false)}>
@@ -443,14 +456,12 @@ export default function InventoryScreen() {
                 <Pressable
                   style={styles.addOption}
                   onPress={() => {
+                    setPendingOpenUpload(true);
                     setIsAddMenuVisible(false);
-                    Alert.alert("Upload Photo", "Photo upload TBA");
                   }}
                 >
                   <Ionicons name="image-outline" size={22} color="#007AFF" />
-                  <ThemedText style={styles.addOptionText}>
-                    Upload Photo
-                  </ThemedText>
+                  <ThemedText style={styles.addOptionText}>Upload Photo</ThemedText>
                 </Pressable>
 
                 <Pressable
@@ -509,6 +520,14 @@ export default function InventoryScreen() {
         )}
       </Modal>
 
+      <UploadReceiptButton
+        ref={uploadRef}
+        hideButton
+        onSuccess={(data) => {
+          Alert.alert("Scan complete", "Receipt uploaded and scanned successfully.");
+        }}
+        onError={(msg) => Alert.alert("Upload Error", msg)}
+      />
       <CameraButton
         ref={cameraRef}
         hideButton

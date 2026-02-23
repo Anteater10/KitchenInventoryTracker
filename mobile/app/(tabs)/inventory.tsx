@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState, useRef, useEffect } from "react";
+import React, { useMemo, useState, useRef } from "react";
 import {
   FlatList,
   Pressable,
@@ -59,9 +59,8 @@ export default function InventoryScreen() {
   const { session } = useAuth();
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
-  const [tempFilters, setTempFilters] = useState<string[]>([]);
-  const [isMenuVisible, setIsMenuVisible] = useState(false);
+  const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
+  const [isProfileMenuVisible, setIsProfileMenuVisible] = useState(false);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
   const [pendingOpenCamera, setPendingOpenCamera] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
@@ -76,16 +75,8 @@ export default function InventoryScreen() {
         item.name.toLowerCase().includes(searchQuery.toLowerCase()),
       );
     }
-
-    if (activeFilters.length > 0) {
-      items = items.filter((item) =>
-        activeFilters.some((filter) =>
-          item.name.toLowerCase().includes(filter.toLowerCase()),
-        ),
-      );
-    }
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, activeFilters, searchQuery]);
+  }, [inventoryItems, sortKey, searchQuery]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -113,7 +104,6 @@ export default function InventoryScreen() {
       );
 
       const data = await response.json();
-
       if (data.ok) {
         const updatedItem: Item = {
           id: data.item.id,
@@ -123,10 +113,7 @@ export default function InventoryScreen() {
           purchase_date: data.item.purchase_date,
           expiration_date: data.item.expiration_date,
         };
-
-        // update global context
         updateItem(updatedItem);
-
         if (updatedItem.expiration_date) {
           await scheduleNotificationsForItem(updatedItem);
         } else {
@@ -290,11 +277,6 @@ export default function InventoryScreen() {
         showAddButton
         onAddPress={() => setIsAddMenuVisible(true)}
         showProfileButton
-        onOptionsPress={() => {
-          setTempFilters(activeFilters);
-          setIsMenuVisible(true);
-        }}
-        activeFiltersCount={activeFilters.length}
       />
 
       {loading && inventoryItems.length === 0 ? (
@@ -332,25 +314,38 @@ export default function InventoryScreen() {
           }}
           ListHeaderComponent={
             <View style={styles.headerWrapper}>
-              {/* This container defines the pill shape */}
-              <View style={styles.searchPill}>
-                <BlurView
-                  intensity={40}
-                  tint={colorScheme === "dark" ? "dark" : "light"}
-                  style={StyleSheet.absoluteFill}
-                />
-
-                {/* The actual content of the search bar */}
-                <View style={styles.searchContent}>
-                  <Ionicons name="search" size={18} color={theme.icon} />
-                  <TextInput
-                    style={[styles.searchInput, { color: theme.text }]}
-                    placeholder="Search your kitchen..."
-                    placeholderTextColor={theme.icon}
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    clearButtonMode="while-editing"
+              <View style={styles.searchSortRow}>
+                <View style={[styles.searchPill, { flex: 1 }]}>
+                  <BlurView
+                    intensity={40}
+                    tint={colorScheme === "dark" ? "dark" : "light"}
+                    style={StyleSheet.absoluteFill}
                   />
+                  <View style={styles.searchContent}>
+                    <Ionicons name="search" size={18} color={theme.icon} />
+                    <TextInput
+                      style={[styles.searchInput, { color: theme.text }]}
+                      placeholder="Search your kitchen..."
+                      placeholderTextColor={theme.icon}
+                      value={searchQuery}
+                      onChangeText={setSearchQuery}
+                      clearButtonMode="while-editing"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.sortButton}>
+                  <BlurView
+                    intensity={40}
+                    tint={colorScheme === "dark" ? "dark" : "light"}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <Pressable
+                    style={styles.sortButtonContent}
+                    onPress={() => setIsSortMenuVisible(true)}
+                  >
+                    <Ionicons name="swap-vertical" size={22} color="#007AFF" />
+                  </Pressable>
                 </View>
               </View>
             </View>
@@ -361,100 +356,66 @@ export default function InventoryScreen() {
           contentContainerStyle={styles.list}
         />
       )}
-      <Modal
-        visible={isMenuVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsMenuVisible(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsMenuVisible(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <ThemedView style={styles.bottomSheet}>
-                <View style={styles.sheetHandle} />
-                <View style={styles.sheetHeader}>
-                  <ThemedText style={styles.sheetTitle}>
-                    Sort & Filter
-                  </ThemedText>
-                  <Pressable
-                    onPress={() => {
-                      setTempFilters([]);
-                      setActiveFilters([]);
-                    }}
-                  >
-                    <ThemedText style={styles.resetText}>Reset</ThemedText>
-                  </Pressable>
-                </View>
 
-                <ThemedText style={styles.sectionTitle}>Sort By</ThemedText>
-                <View style={styles.pillContainer}>
-                  {["expiration", "alphabet", "addDate"].map((key) => (
-                    <Pressable
-                      key={key}
-                      onPress={() => setSortKey(key as SortKey)}
-                      style={[
-                        styles.pill,
-                        sortKey === key && styles.pillActive,
-                      ]}
-                    >
-                      <ThemedText
-                        style={[
-                          styles.pillText,
-                          sortKey === key && styles.pillTextActive,
-                        ]}
-                      >
-                        {key === "expiration"
-                          ? "Expiration"
-                          : key === "alphabet"
-                            ? "A-Z"
-                            : "Date Added"}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
-
-                <ThemedText style={styles.sectionTitle}>Categories</ThemedText>
-                <View style={styles.pillContainer}>
-                  {["Fridge", "Pantry", "Dairy", "Produce"].map((cat) => (
-                    <Pressable
-                      key={cat}
-                      onPress={() =>
-                        setTempFilters((prev) =>
-                          prev.includes(cat)
-                            ? prev.filter((c) => c !== cat)
-                            : [...prev, cat],
-                        )
-                      }
-                      style={[
-                        styles.pill,
-                        tempFilters.includes(cat) && styles.pillActive,
-                      ]}
-                    >
-                      <ThemedText
-                        style={[
-                          styles.pillText,
-                          tempFilters.includes(cat) && styles.pillTextActive,
-                        ]}
-                      >
-                        {cat}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
-
+      <Modal visible={isSortMenuVisible} transparent animationType="fade">
+        <TouchableWithoutFeedback onPress={() => setIsSortMenuVisible(false)}>
+          <View style={StyleSheet.absoluteFill}>
+            <View
+              style={[
+                styles.islandMenu,
+                {
+                  top: 110,
+                  right: 20,
+                  borderColor:
+                    colorScheme === "dark"
+                      ? "rgba(255,255,255,0.1)"
+                      : "rgba(0,0,0,0.05)",
+                },
+              ]}
+            >
+              <BlurView
+                intensity={60}
+                tint={colorScheme === "dark" ? "dark" : "light"}
+                style={StyleSheet.absoluteFill}
+              />
+              <ThemedText style={styles.menuHeader}>SORT BY</ThemedText>
+              {["expiration", "alphabet", "addDate"].map((key) => (
                 <Pressable
-                  style={styles.applyButton}
+                  key={key}
                   onPress={() => {
-                    setActiveFilters(tempFilters);
-                    setIsMenuVisible(false);
+                    setSortKey(key as SortKey);
+                    setIsSortMenuVisible(false);
                   }}
+                  style={({ pressed }) => [
+                    styles.menuItem,
+                    pressed && { backgroundColor: "rgba(150,150,150,0.2)" },
+                  ]}
                 >
-                  <ThemedText style={styles.applyButtonText}>
-                    Apply Filters
+                  <ThemedText
+                    style={[
+                      styles.menuItemText,
+                      sortKey === key && {
+                        color: "#007AFF",
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {key === "expiration"
+                      ? "Expiration"
+                      : key === "alphabet"
+                        ? "A-Z"
+                        : "Date Added"}
                   </ThemedText>
+                  {sortKey === key && (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={18}
+                      color="#007AFF"
+                    />
+                  )}
                 </Pressable>
-              </ThemedView>
-            </TouchableWithoutFeedback>
+              ))}
+            </View>
           </View>
         </TouchableWithoutFeedback>
       </Modal>
@@ -477,7 +438,6 @@ export default function InventoryScreen() {
             <TouchableWithoutFeedback>
               <ThemedView style={styles.bottomSheet}>
                 <View style={styles.sheetHandle} />
-
                 <ThemedText style={styles.sheetTitle}>Add Item</ThemedText>
 
                 <Pressable
@@ -578,14 +538,8 @@ const styles = StyleSheet.create({
     position: "relative",
     minHeight: 44,
   },
-  centeredTextGroup: {
-    alignItems: "center",
-  },
-  leftAction: {
-    position: "absolute",
-    left: 0,
-    zIndex: 10,
-  },
+  centeredTextGroup: { alignItems: "center" },
+  leftAction: { position: "absolute", left: 0, zIndex: 10 },
   rightActions: {
     position: "absolute",
     right: 0,
@@ -598,22 +552,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.15)",
     borderRadius: 12,
   },
-  filterDot: {
-    position: "absolute",
-    top: -2,
-    right: -2,
-    width: 10,
-    height: 10,
-    backgroundColor: "#007AFF",
-    borderRadius: 5,
-    borderWidth: 2,
-    borderColor: "white",
-  },
-  subtitle: {
-    fontSize: 14,
-    opacity: 0.6,
-    marginTop: 2,
-  },
+  subtitle: { fontSize: 14, opacity: 0.6, marginTop: 2 },
   headerWrapper: {
     paddingVertical: 6,
     paddingBottom: 12,
@@ -632,30 +571,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 15,
   },
-  searchInput: {
-    flex: 1,
-    marginLeft: 10,
-    fontSize: 16,
-  },
-  list: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 40,
-  },
-  emptyContainer: {
-    marginTop: 100,
-    alignItems: "center",
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    opacity: 0.6,
-    textAlign: "center",
-  },
+  searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
+  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
+  emptyContainer: { marginTop: 100, alignItems: "center" },
+  emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
+  emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.6)",
@@ -682,10 +602,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 10,
-  },
-  sheetTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
   },
   sectionTitle: {
     fontSize: 12,
@@ -732,16 +648,9 @@ const styles = StyleSheet.create({
     color: "#FF3B30",
     fontWeight: "600",
   },
-  modalPage: {
-    flex: 1,
-    paddingTop: 60,
-    paddingHorizontal: 20,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+  sheetTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10 },
+  modalPage: { flex: 1, paddingTop: 60, paddingHorizontal: 20 },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
   addOption: {
     flexDirection: "row",
     alignItems: "center",
@@ -783,5 +692,60 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     justifyContent: "center",
     alignItems: "center",
+  },
+
+  islandMenu: {
+    position: "absolute",
+    width: 150,
+    borderRadius: 20,
+    overflow: "hidden",
+    borderWidth: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 15,
+  },
+
+  menuHeader: {
+    fontSize: 10,
+    fontWeight: "700",
+    opacity: 0.4,
+    padding: 10,
+    letterSpacing: 0.5,
+  },
+
+  menuItem: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+
+  menuItemText: {
+    fontSize: 14,
+  },
+  searchSortRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+
+  sortButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(150,150,150,0.3)",
+    marginLeft: 12,
+  },
+
+  sortButtonContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 23,
   },
 });

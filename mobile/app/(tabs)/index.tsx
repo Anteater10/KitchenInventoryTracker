@@ -3,8 +3,12 @@ import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import UniversalHeader from "@/components/UniversalHeader";
 import { useInventory } from "@/context/inventory-context";
-import { calculateDaysToExpiration, getExpirationStatusFromDate } from "@/utils/expiration";
+import {
+  calculateDaysToExpiration,
+  getExpirationStatusFromDate,
+} from "@/utils/expiration";
 import { useAuth } from "@/context/auth-context";
 
 export default function HomeScreen() {
@@ -37,24 +41,20 @@ export default function HomeScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      <UniversalHeader
+        title="Dashboard"
+        subtitle={
+          profile?.display_name ? `Hi, ${profile.display_name}` : "Welcome back"
+        }
+        showProfileButton={true}
+        onProfilePress={signOut}
+      />
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
-          <ThemedText type="title" style={styles.headerTitle}>
-            Dashboard
-          </ThemedText>
-          <Pressable onPress={signOut} style={styles.signOut}>
-            <ThemedText style={styles.signOutText}>Sign out</ThemedText>
-          </Pressable>
-        </View>
-
-        {profile?.display_name ? (
-          <ThemedText style={styles.subtitle}>Welcome back, {profile.display_name}</ThemedText>
-        ) : null}
-
         <View style={styles.row}>
           <StatCard title="Expired" value={counts.EXPIRED} />
           <StatCard title="Urgent (≤3d)" value={counts.IMMEDIATE} />
@@ -62,7 +62,9 @@ export default function HomeScreen() {
         </View>
 
         {urgent.length === 0 ? (
-          <ThemedText style={styles.placeholder}>Nothing urgent right now!</ThemedText>
+          <ThemedText style={styles.placeholder}>
+            Nothing urgent right now!
+          </ThemedText>
         ) : (
           <ThemedView style={styles.card}>
             <ThemedText style={styles.cardTitle}>Top priorities</ThemedText>
@@ -78,7 +80,10 @@ export default function HomeScreen() {
               </ThemedText>
             ))}
 
-            <Pressable style={styles.cta} onPress={() => router.push("/(tabs)/inventory")}>
+            <Pressable
+              style={styles.cta}
+              onPress={() => router.push("/(tabs)/inventory")}
+            >
               <ThemedText style={styles.ctaText}>Go to Inventory</ThemedText>
             </Pressable>
           </ThemedView>
@@ -98,9 +103,13 @@ function StatCard({ title, value }: { title: string; value: number }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: 70, paddingHorizontal: 20 },
+  container: { flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 24 },
+  scrollContent: {
+    paddingTop: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+  },
   headerTitle: {
     textAlign: "center",
     marginBottom: 8,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "expo-router";
 import {
   Pressable,
   ScrollView,
@@ -167,6 +168,7 @@ export default function HouseholdTabScreen() {
 
       await refreshProfile();
       await setActiveHouseholdId(data.household.id);
+      router.replace("/(tabs)/household");
       setHouseholdName("");
     } catch {
       setError("Failed to create household.");
@@ -202,6 +204,7 @@ export default function HouseholdTabScreen() {
 
       await refreshProfile();
       await setActiveHouseholdId(data.household.id);
+      router.replace("/(tabs)/household");
       setJoinCode("");
     } catch {
       setError("Failed to join household.");
@@ -259,6 +262,17 @@ export default function HouseholdTabScreen() {
       });
     } catch {
       // Share cancelled or unavailable.
+    }
+  };
+
+  const router = useRouter();
+
+  const handleSwitch = async (householdId: string) => {
+    try {
+      await setActiveHouseholdId(householdId);
+      router.replace("/(tabs)/household");
+    } catch (e) {
+      console.error("Failed to switch household:", e);
     }
   };
 
@@ -365,7 +379,7 @@ export default function HouseholdTabScreen() {
                     styles.householdListRow,
                     isActive && styles.householdListRowActive,
                   ]}
-                  onPress={() => setActiveHouseholdId(membership.household_id)}
+                  onPress={() => void handleSwitch(membership.household_id)}
                 >
                   <View style={styles.rowMain}>
                     <ThemedText style={styles.rowName}>
@@ -423,7 +437,7 @@ export default function HouseholdTabScreen() {
                 <Pressable
                   key={membership.household_id}
                   style={styles.switchRow}
-                  onPress={() => setActiveHouseholdId(membership.household_id)}
+                  onPress={() => void handleSwitch(membership.household_id)}
                 >
                   <View>
                     <ThemedText style={styles.switchName}>

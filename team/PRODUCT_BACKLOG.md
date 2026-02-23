@@ -54,28 +54,28 @@ The team discussed potential MVP and future feature ideas and voted in Slack on 
 
 ## Feedback by Contributor
 
-**:contentReference[oaicite:0]{index=0}**
+**Nathan:**
 - Search bar for items  
 - Barcode scanning for item entry  
 
-**:contentReference[oaicite:1]{index=1}**
+**Timothy:**
 - Daily summarized expiration notifications  
 - Image attachments for items  
 - Shared fridge / roommate inventory tracking  
 
-**:contentReference[oaicite:2]{index=2}**
+**Jasmine:**
 - AI recipe analysis for expiration estimation  
 - Reduce manual expiration input  
 - Sustainability / carbon credit idea  
 
-**:contentReference[oaicite:3]{index=3}**
+**William:**
 - Collapsible organization for color-coded items  
 - Custom organization standards  
 
-**:contentReference[oaicite:4]{index=4}**
+**Evania:**
 - Restocking list based on recipes + inventory  
 
-**:contentReference[oaicite:5]{index=5}**
+**Hung:**
 - Photo attachments to distinguish similar items (especially in shared households)
 
 ---

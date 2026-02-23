@@ -18,6 +18,7 @@ import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
+import CameraButton from "./CameraButton";
 
 // export default function AddItemForm({
 //   householdId,
@@ -240,6 +241,13 @@ export default function AddItemForm({
               <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
               
               <FileUploadButton 
+                onSuccess={(data) => {
+                    // includes OCR text + parsed from backend
+                    console.log("scan result:", data)
+                  }}
+                  onError={(err) => console.log("scan error:", err)}
+              />
+              <CameraButton 
                 onSuccess={(data) => {
                   // includes OCR text + parsed from backend
                   console.log("scan result:", data)

@@ -16,7 +16,10 @@
         "NSPhotoLibraryUsageDescription": "This app needs access to your photo library to select receipt images."
       }
     },
-    "android": {
+    "android": {"permissions": [
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

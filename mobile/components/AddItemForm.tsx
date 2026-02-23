@@ -17,6 +17,7 @@ import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./CameraButton";
 
 // export default function AddItemForm({
@@ -237,6 +238,15 @@ export default function AddItemForm({
           <View style={styles.card}>
             <View style={styles.headerRow}>
               <Text style={styles.title}>Add Item</Text>
+              <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              
+              <FileUploadButton 
+                onSuccess={(data) => {
+                    // includes OCR text + parsed from backend
+                    console.log("scan result:", data)
+                  }}
+                  onError={(err) => console.log("scan error:", err)}
+              />
               <CameraButton 
                 onSuccess={(data) => {
                   // includes OCR text + parsed from backend
@@ -244,6 +254,7 @@ export default function AddItemForm({
                 }}
                 onError={(err) => console.log("scan error:", err)}
               />
+              </View>
             </View>
 
             <Text style={styles.label}>Name *</Text>
@@ -584,7 +595,7 @@ const styles = StyleSheet.create({
 
   btnText: { color: "white", fontWeight: "700" },
   btnGhostText: { color: "#111827" },
-  
+
   headerRow: {
     flexDirection: "row",
     alignItems: "center",

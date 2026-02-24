@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 40,
+    paddingBottom: 90,
   },
   headerWrapper: {
     paddingBottom: 8,

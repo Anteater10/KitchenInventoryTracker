@@ -9,6 +9,7 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
+  ScrollView
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -19,14 +20,9 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./CameraButton";
+import { getGuessedCategory } from "@/utils/categorization";
 
-// export default function AddItemForm({
-//   householdId,
-//   onItemAdded,
-// }: {
-//   householdId: string;
-//   onItemAdded?: (item: Item) => void;
-// }) {
+const CATEGORIES = ["Produce", "Protein", "Dairy", "Pantry", "Other"];
 
 export default function AddItemForm({
   householdId,
@@ -38,9 +34,9 @@ export default function AddItemForm({
   onCancel?: () => void;
 }) {
   const { session } = useAuth();
-  //const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
+  const [category, setCategory] = useState("Other");
   const [quantity, setQuantity] = useState<number>(1);
 
   const [unit, setUnit] = useState<Unit>("ea");
@@ -75,6 +71,15 @@ export default function AddItemForm({
     const exp = addDays(baseDate, days);
     setExpirationDate(exp);
     setDraftExpirationDate(exp);
+  };
+
+  const handleNameChange = (t: string) => {
+    setName(t);
+    // auto categorize
+    const guessed = getGuessedCategory(t);
+    setCategory(guessed);
+    // auto expire
+    applySmartExpiration(t, purchaseDate ?? new Date());
   };
 
   const openPurchasePicker = () => {
@@ -185,6 +190,7 @@ export default function AddItemForm({
     const payload = {
       household_id: householdId,
       name: name.trim(),
+      category: category,
       quantity,
       unit,
       purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
@@ -261,14 +267,29 @@ export default function AddItemForm({
             <TextInput
               value={name}
               onFocus={() => setActivePicker(null)}
-              onChangeText={(t) => {
-                setName(t);
-                applySmartExpiration(t, purchaseDate ?? new Date());
-              }}
+              onChangeText={handleNameChange}
               placeholder="e.g. Rice"
               style={styles.input}
               returnKeyType="done"
             />
+
+            <Text style={styles.label}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+                {CATEGORIES.map((cat) => (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setCategory(cat)}
+                    style={[
+                      styles.categoryPill,
+                      category === cat && styles.categoryPillActive,
+                    ]}
+                  >
+                    <Text style={[styles.categoryText, category === cat && styles.categoryTextActive]}>
+                      {cat}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
 
             <Text style={styles.label}>Quantity *</Text>
             <View style={styles.quantityRow}>
@@ -600,5 +621,26 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-},
+  },
+  categoryScroll: {
+  flexDirection: "row",
+  marginVertical: 4,
+  },
+  categoryPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    marginRight: 8,
+  },
+  categoryPillActive: {
+    backgroundColor: "#111827",
+  },
+  categoryText: {
+    fontSize: 13,
+    color: "#4B5563",
+  },
+  categoryTextActive: {
+    color: "white",
+  },
 });

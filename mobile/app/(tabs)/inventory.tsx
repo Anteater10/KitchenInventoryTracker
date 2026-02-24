@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState, useRef } from "react";
+import { useMemo, useState, useRef } from "react";
 import {
   FlatList,
   Pressable,

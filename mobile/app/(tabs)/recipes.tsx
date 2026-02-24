@@ -1,5 +1,5 @@
 // app/(tabs)/recipes.tsx
-import React, { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   FlatList,
   Pressable,

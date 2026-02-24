@@ -1,5 +1,4 @@
 // mobile/app/(tabs)/index.tsx
-import React from "react";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ThemedText } from "@/components/themed-text";

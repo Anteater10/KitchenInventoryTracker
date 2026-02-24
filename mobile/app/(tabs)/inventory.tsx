@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState, useRef } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
   FlatList,
   Pressable,
@@ -44,6 +44,7 @@ import {
 } from "@/utils/notifications";
 import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import { getAllDateAdded } from "@/utils/dateAddedStorage";
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -71,6 +72,26 @@ export default function InventoryScreen() {
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
+  const [dateAddedMap, setDateAddedMap] = useState<Map<string, string>>(
+    () => new Map(),
+  );
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const map = await getAllDateAdded();
+        if (isMounted) {
+          setDateAddedMap(map);
+        }
+      } catch {
+        // non-fatal; UI will fall back to purchase_date or unknown
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
@@ -80,8 +101,23 @@ export default function InventoryScreen() {
         item.name.toLowerCase().includes(searchQuery.toLowerCase()),
       );
     }
+
+    if (sortKey === "addDate") {
+      const parseTime = (s?: string | null): number => {
+        if (!s) return Number.NEGATIVE_INFINITY;
+        const t = Date.parse(s);
+        return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+      };
+
+      return items.sort((a, b) => {
+        const aDate = dateAddedMap.get(a.id) ?? a.purchase_date ?? null;
+        const bDate = dateAddedMap.get(b.id) ?? b.purchase_date ?? null;
+        return parseTime(bDate) - parseTime(aDate);
+      });
+    }
+
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, searchQuery]);
+  }, [inventoryItems, sortKey, searchQuery, dateAddedMap]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -311,6 +347,7 @@ export default function InventoryScreen() {
               >
                 <InventoryItem
                   item={item}
+                  dateAdded={dateAddedMap.get(item.id) ?? null}
                   onPress={() => setEditingItem(item)}
                   onDeletePress={() => handleRemoveItem(item, swipeRef)}
                 />
@@ -501,6 +538,11 @@ export default function InventoryScreen() {
             householdId={householdId}
             onItemAdded={(item) => {
               addItem(item);
+              setDateAddedMap((prev) => {
+                const next = new Map(prev);
+                next.set(item.id, new Date().toISOString());
+                return next;
+              });
               setIsManualAddVisible(false);
             }}
             onCancel={() => setIsManualAddVisible(false)}

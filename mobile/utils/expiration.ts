@@ -39,3 +39,13 @@ export function getExpirationStatusFromDate(expiration_date?: string | null): Ex
   if (days === null) return null; // unknown/unset
   return getExpirationStatus(days);
 }
+
+export function isWithinWarningBuffer(
+  daysLeft: number | null,
+  bufferDays: number,
+): boolean {
+  if (daysLeft === null) return false;
+  if (!Number.isFinite(bufferDays) || bufferDays <= 0) return false;
+  return daysLeft >= 1 && daysLeft <= bufferDays;
+}
+

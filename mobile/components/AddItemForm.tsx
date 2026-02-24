@@ -19,6 +19,7 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./CameraButton";
+import { setDateAdded } from "@/utils/dateAddedStorage";
 
 // export default function AddItemForm({
 //   householdId,
@@ -222,6 +223,8 @@ export default function AddItemForm({
     onItemAdded?.(newItem);
     // schedule notifications for this item (if expiration exists)
     scheduleNotificationsForItem(newItem);
+
+    await setDateAdded(newItem.id, new Date().toISOString());
 
     //setOpen(false);
     

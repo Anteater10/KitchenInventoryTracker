@@ -1,5 +1,6 @@
 // mobile/app/(tabs)/inventory.tsx
-import { useMemo, useState, useRef } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   FlatList,
   Pressable,
@@ -53,6 +54,15 @@ export default function InventoryScreen() {
   const cameraRef = useRef<CameraButtonHandle>(null);
   const uploadRef = useRef<UploadReceiptButtonHandle>(null);
   const [pendingOpenUpload, setPendingOpenUpload] = useState(false);
+  const params = useLocalSearchParams<{ add?: string }>();
+  const router = useRouter()
+
+  useEffect(() => {
+    if (params.add === "1") {
+      router.replace("/(tabs)/inventory");
+      setIsAddMenuVisible(true);
+    }
+  }, [params.add]);
 
   const {
     householdId,
@@ -301,7 +311,6 @@ export default function InventoryScreen() {
       <UniversalHeader
         title="Kitchen"
         subtitle={`${inventoryItems.length} items tracked`}
-        showAddButton
         onAddPress={() => setIsAddMenuVisible(true)}
         showProfileButton
       />
@@ -650,7 +659,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
-  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
+  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 90 },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
   emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },

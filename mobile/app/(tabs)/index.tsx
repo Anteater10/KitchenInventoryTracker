@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingTop: 20,
     paddingHorizontal: 20,
-    paddingBottom: 100,
+    paddingBottom: 90,
   },
   headerTitle: {
     textAlign: "center",

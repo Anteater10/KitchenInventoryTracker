@@ -17,6 +17,7 @@ from apscheduler.triggers.cron import CronTrigger
 import logging
 from services.inventory_match import score_and_sort_findbyingredients
 from services.notifications import check_and_notify_expiring_items
+from services.pricing import get_estimated_price, prefetch_prices_for_items
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -514,9 +515,42 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             display = (items[0].get("display_name") or cat).strip() or cat.title()
             top_consumed.append({"display_name": display, "quantity": qty, "unit": unit})
 
-    # Money saved estimate: no price in schema, use simple estimate ($3 per consumed item)
-    ESTIMATE_DOLLARS_PER_ITEM = 3.0
-    money_saved_estimate = round(consumed_count * ESTIMATE_DOLLARS_PER_ITEM, 2)
+    # Money saved estimate: use pricing service on consumed items (no ZIP path).
+    consumed_tuples = [
+        (
+            (item.get("canonical_name") or "").strip(),
+            float(item.get("quantity") or 0) or 0.0,
+            (item.get("unit") or "ea").strip(),
+        )
+        for item in consumed
+    ]
+    prefetch_prices_for_items(consumed_tuples)
+    money_saved_estimate = 0.0
+    priced_count = 0
+    total_priced = 0
+    for item in consumed:
+        try:
+            canonical = (item.get("canonical_name") or "").strip()
+            qty = float(item.get("quantity") or 0) or 0.0
+            unit = (item.get("unit") or "ea").strip()
+            if not canonical or qty <= 0:
+                continue
+            total_priced += 1
+            price_info = get_estimated_price(name=canonical, qty=qty, unit=unit)
+            value = price_info.get("price") if isinstance(price_info, dict) else None
+            if isinstance(value, (int, float)) and value > 0:
+                money_saved_estimate += float(value)
+                priced_count += 1
+        except Exception as e:
+            logger.warning("Failed to estimate price for consumed item %s: %s", item.get("id"), e)
+            continue
+    money_saved_estimate = round(money_saved_estimate, 2)
+    if total_priced == 0:
+        logger.info("Pricing: 0 items priced (no consumable items).")
+    elif priced_count == total_priced:
+        logger.info("Pricing: %d items priced successfully.", priced_count)
+    else:
+        logger.info("Pricing: %d/%d items priced successfully.", priced_count, total_priced)
 
     return {
         "ok": True,
@@ -744,10 +778,16 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
     headers, error = get_user_headers(request)
     if error:
         return error
-    
+
     # exclude unset fields
     update_data = payload.dict(exclude_unset=True)
-    
+
+    # ensure date fields are JSON-serializable (ISO strings)
+    for key in ("purchase_date", "expiration_date"):
+        val = update_data.get(key)
+        if isinstance(val, date):
+            update_data[key] = val.isoformat()
+
     # display_name to the DB column name if they differ
     if "display_name" in update_data:
         update_data["display_name"] = update_data.pop("display_name")
@@ -771,6 +811,19 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         }
 
     return {"ok": True, "message": f"Item with id {item_id} has been updated.", "item": r.json()[0]}
+
+
+@app.get("/pricing/estimate")
+def pricing_estimate(name: str, qty: float, unit: str = "ea"):
+    """
+    No-ZIP pricing: estimate USD value for an item (name, qty, unit).
+    Returns only { price: number, currency: "USD" }. For testing and future trigger integration.
+    """
+    try:
+        return get_estimated_price(name=name, qty=qty, unit=unit)
+    except Exception as e:
+        logger.warning("Pricing estimate failed: %s", e)
+        return {"price": 0.0, "currency": "USD"}
 
 
 @app.post("/notifications/check")

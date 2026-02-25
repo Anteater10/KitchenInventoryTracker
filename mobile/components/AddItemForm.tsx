@@ -20,9 +20,9 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./CameraButton";
+import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
-
-const CATEGORIES = ["Produce", "Protein", "Dairy", "Pantry", "Other"];
+import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 
 export default function AddItemForm({
   householdId,
@@ -276,20 +276,25 @@ export default function AddItemForm({
 
             <Text style={styles.label}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-                {CATEGORIES.map((cat) => (
-                  <Pressable
-                    key={cat}
-                    onPress={() => setCategory(cat)}
-                    style={[
-                      styles.categoryPill,
-                      category === cat && styles.categoryPillActive,
-                    ]}
-                  >
-                    <Text style={[styles.categoryText, category === cat && styles.categoryTextActive]}>
-                      {cat}
-                    </Text>
-                  </Pressable>
-                ))}
+                {CATEGORIES.map((cat) => {
+                  const isActive = category === cat;
+                  const icon = getCategoryIcon(cat);
+                  
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => setCategory(cat)}
+                      style={[styles.filterPill, isActive && styles.filterPillActive]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
+                        <Text style={[styles.pillText, isActive && styles.activeText]}>
+                          {cat}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </ScrollView>
 
             <Text style={styles.label}>Quantity *</Text>
@@ -624,24 +629,29 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   categoryScroll: {
-  flexDirection: "row",
-  marginVertical: 4,
+    paddingVertical: 4,
+    marginBottom: 6,
   },
-  categoryPill: {
-    paddingHorizontal: 12,
+  filterPill: {
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 20,
+    borderRadius: 8,
     backgroundColor: "rgba(150,150,150,0.1)",
-    marginRight: 8,
+    marginRight: 6,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
-  categoryPillActive: {
+  filterPillActive: {
     backgroundColor: "#111827",
+    borderColor: "#111827",
   },
-  categoryText: {
-    fontSize: 13,
+  pillText: {
+    fontSize: 12,
+    fontWeight: "500",
     color: "#4B5563",
   },
-  categoryTextActive: {
+  activeText: {
     color: "white",
+    fontWeight: "600",
   },
 });

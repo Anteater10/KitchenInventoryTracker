@@ -36,7 +36,6 @@ import UploadReceiptButton, {
   type UploadReceiptButtonHandle,
 } from "@/components/FileUploadButton";
 import UniversalHeader from "@/components/UniversalHeader";
-import { IconSymbol } from "@/components/ui/icon-symbol"; 
 
 import { Item, ItemPayload } from "@/types/item";
 import { sortItems, type SortKey } from "@/utils/inventoryView";
@@ -319,7 +318,7 @@ export default function InventoryScreen() {
                 style={[styles.filterPill, isActive && styles.filterPillActive]}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name={icon as any} size={16} color={isActive ? "white" : theme.icon} />
+                  <Ionicons name={icon as any} size={16} color={isActive ? "white" : theme.icon} />
                   <ThemedText style={[styles.pillText, isActive && styles.pillTextActive]}>
                     {cat}
                   </ThemedText>

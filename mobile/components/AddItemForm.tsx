@@ -9,6 +9,7 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
+  ScrollView
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -19,14 +20,9 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./CameraButton";
-
-// export default function AddItemForm({
-//   householdId,
-//   onItemAdded,
-// }: {
-//   householdId: string;
-//   onItemAdded?: (item: Item) => void;
-// }) {
+import { Ionicons } from "@expo/vector-icons";
+import { getGuessedCategory } from "@/utils/categorization";
+import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 
 export default function AddItemForm({
   householdId,
@@ -38,9 +34,9 @@ export default function AddItemForm({
   onCancel?: () => void;
 }) {
   const { session } = useAuth();
-  //const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
+  const [category, setCategory] = useState("Other");
   const [quantity, setQuantity] = useState<number>(1);
 
   const [unit, setUnit] = useState<Unit>("ea");
@@ -75,6 +71,15 @@ export default function AddItemForm({
     const exp = addDays(baseDate, days);
     setExpirationDate(exp);
     setDraftExpirationDate(exp);
+  };
+
+  const handleNameChange = (t: string) => {
+    setName(t);
+    // auto categorize
+    const guessed = getGuessedCategory(t);
+    setCategory(guessed);
+    // auto expire
+    applySmartExpiration(t, purchaseDate ?? new Date());
   };
 
   const openPurchasePicker = () => {
@@ -185,6 +190,7 @@ export default function AddItemForm({
     const payload = {
       household_id: householdId,
       name: name.trim(),
+      category: category,
       quantity,
       unit,
       purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
@@ -214,6 +220,7 @@ export default function AddItemForm({
       id: data.item.id,
       household_id: data.item.household_id,
       name: data.item.display_name,
+      category: data.item.category,
       quantity: data.item.quantity,
       purchase_date: data.item.purchase_date,
       expiration_date: data.item.expiration_date ?? null,
@@ -261,14 +268,34 @@ export default function AddItemForm({
             <TextInput
               value={name}
               onFocus={() => setActivePicker(null)}
-              onChangeText={(t) => {
-                setName(t);
-                applySmartExpiration(t, purchaseDate ?? new Date());
-              }}
+              onChangeText={handleNameChange}
               placeholder="e.g. Rice"
               style={styles.input}
               returnKeyType="done"
             />
+
+            <Text style={styles.label}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+                {CATEGORIES.map((cat) => {
+                  const isActive = category === cat;
+                  const icon = getCategoryIcon(cat);
+                  
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => setCategory(cat)}
+                      style={[styles.filterPill, isActive && styles.filterPillActive]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
+                        <Text style={[styles.pillText, isActive && styles.activeText]}>
+                          {cat}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
             <Text style={styles.label}>Quantity *</Text>
             <View style={styles.quantityRow}>
@@ -600,5 +627,31 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-},
+  },
+  categoryScroll: {
+    paddingVertical: 4,
+    marginBottom: 6,
+  },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    marginRight: 6,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  filterPillActive: {
+    backgroundColor: "#111827",
+    borderColor: "#111827",
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: "#4B5563",
+  },
+  activeText: {
+    color: "white",
+    fontWeight: "600",
+  },
 });

@@ -641,7 +641,7 @@ const styles = StyleSheet.create({
   },
   subtitle: { fontSize: 14, opacity: 0.6, marginTop: 2 },
   headerWrapper: {
-    paddingVertical: 6,
+    paddingVertical: 4,
     paddingBottom: 12,
     paddingHorizontal: 16,
   },
@@ -829,7 +829,7 @@ const styles = StyleSheet.create({
     borderRadius: 23,
   },
   filterBar: {
-    paddingVertical: 8,
+    paddingVertical: 4,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(150,150,150,0.2)",

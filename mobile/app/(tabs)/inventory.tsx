@@ -163,6 +163,7 @@ export default function InventoryScreen() {
           id: item.id,
           household_id: item.household_id,
           display_name: item.name,
+          category: item.category,
           quantity: item.quantity,
           purchase_date: item.purchase_date ?? null,
           expiration_date: item.expiration_date ?? null,

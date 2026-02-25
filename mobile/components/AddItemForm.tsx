@@ -220,6 +220,7 @@ export default function AddItemForm({
       id: data.item.id,
       household_id: data.item.household_id,
       name: data.item.display_name,
+      category: data.item.category,
       quantity: data.item.quantity,
       purchase_date: data.item.purchase_date,
       expiration_date: data.item.expiration_date ?? null,

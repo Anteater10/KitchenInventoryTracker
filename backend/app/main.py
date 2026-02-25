@@ -639,6 +639,7 @@ def get_recipe_info(recipe_id: int):
 class NewItemBody(BaseModel):
     household_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
+    category: str = "Other"
     quantity: float = Field(..., gt=0)
     unit: str = Field(..., min_length=1)
     purchase_date: Optional[date] = None
@@ -663,6 +664,7 @@ def create_item(payload: NewItemBody, request: Request):
         "household_id": payload.household_id,
         "canonical_name": payload.name.strip().lower(),
         "display_name": payload.name.strip(),
+        "category": payload.category,
         "quantity": payload.quantity,
         "unit": payload.unit,
         "purchase_date": purchase_date.isoformat(),

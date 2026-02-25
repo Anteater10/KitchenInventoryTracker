@@ -14,11 +14,21 @@ interface InventoryItemProps {
   onDeletePress?: () => void;
 }
 
+const CATEGORY_ICONS: Record<string, any> = {
+  Produce: "leaf-outline",
+  Protein: "restaurant-outline",
+  Dairy: "water-outline",
+  Pantry: "archive-outline",
+  Other: "help-circle-outline",
+};
+
+
 export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
   const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
   const colors = STATUS_COLORS[status];
+  const categoryIcon = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.Other;
 
   const subtitle =
     daysLeft === null
@@ -49,6 +59,12 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
           
           <View style={styles.textDetails}>
             <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
+            <View style={[styles.categoryBadge, { backgroundColor: 'rgba(0,0,0,0.05)' }]}>
+              <Ionicons name={categoryIcon} size={10} color={colors.text} />
+              <ThemedText style={[styles.categoryBadgeText, { color: colors.text }]}>
+                {item.category.toUpperCase()}
+              </ThemedText>
+            </View>
             <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
           </View>
       </Pressable>
@@ -122,5 +138,26 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 8,
     backgroundColor: "rgba(0,0,0,0.03)",
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  categoryBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 0.5,
+    borderColor: "rgba(0,0,0,0.1)",
+  },
+  categoryBadgeText: {
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
 });

@@ -12,6 +12,7 @@ import {
   Platform,
   TextInput,
   InteractionManager,
+  ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -72,16 +73,27 @@ export default function InventoryScreen() {
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
 
+  const CATEGORIES = ["All", "Produce", "Protein", "Dairy", "Pantry", "Other"];
+  const [selectedCategory, setSelectedCategory] = useState("All");
+
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
 
+    // filter by category
+    if (selectedCategory !== "All") {
+      items = items.filter((item) => item.category === selectedCategory);
+    }
+
+    // filter by search query
     if (searchQuery) {
       items = items.filter((item) =>
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()),
+        item.name.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
+
+    // sort final filtered list
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, searchQuery]);
+  }, [inventoryItems, sortKey, searchQuery, selectedCategory]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -114,6 +126,7 @@ export default function InventoryScreen() {
           id: data.item.id,
           household_id: data.item.household_id,
           name: data.item.display_name,
+          category: data.item.category,
           quantity: data.item.quantity,
           purchase_date: data.item.purchase_date,
           expiration_date: data.item.expiration_date,
@@ -283,6 +296,22 @@ export default function InventoryScreen() {
         onAddPress={() => setIsAddMenuVisible(true)}
         showProfileButton
       />
+
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar}>
+          {CATEGORIES.map(cat => (
+            <Pressable 
+              key={cat} 
+              onPress={() => setSelectedCategory(cat)}
+              style={[styles.filterPill, selectedCategory === cat && styles.filterPillActive]}
+            >
+              <ThemedText style={selectedCategory === cat ? styles.activeText : styles.pillText}>
+                {cat}
+              </ThemedText>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
 
       {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>
@@ -766,5 +795,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderRadius: 23,
+  },
+  filterBar: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(150,150,150,0.2)",
+  },
+  filterPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    marginRight: 8,
+  },
+  filterPillActive: {
+    backgroundColor: "#111827",
+  },
+  activeText: {
+    color: "white",
+    fontWeight: "600",
   },
 });

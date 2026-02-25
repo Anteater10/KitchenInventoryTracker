@@ -16,7 +16,6 @@ import { AuthProvider } from "@/context/auth-context";
 import { InventoryProvider } from "@/context/inventory-context";
 import { initializeNotifications, weeklySummaryNotification } from "@/utils/notifications";
 import { useAuth } from "@/context/auth-context";
-import React from "react";
 
 function RootLayoutInner() {
   const router = useRouter();
@@ -38,7 +37,7 @@ function RootLayoutInner() {
     }
 
     // logged in with household, so home page
-    router.replace("/(tabs)/");
+    router.replace("/");
   }, [session, loading, activeHouseholdId]);
 
   return <Stack screenOptions={{ headerShown: false }} />;

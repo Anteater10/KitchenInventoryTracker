@@ -320,7 +320,7 @@ export default function InventoryScreen() {
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Ionicons name={icon as any} size={16} color={isActive ? "white" : theme.icon} />
-                  <ThemedText style={[styles.pillText, isActive && styles.activeText]}>
+                  <ThemedText style={[styles.pillText, isActive && styles.pillTextActive]}>
                     {cat}
                   </ThemedText>
                 </View>
@@ -814,23 +814,19 @@ const styles = StyleSheet.create({
     borderRadius: 23,
   },
   filterBar: {
-    paddingVertical: 12,
+    paddingVertical: 8,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(150,150,150,0.2)",
   },
   filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
     backgroundColor: "rgba(150,150,150,0.1)",
-    marginRight: 8,
+    marginRight: 6,
   },
   filterPillActive: {
     backgroundColor: "#111827",
-  },
-  activeText: {
-    color: "white",
-    fontWeight: "600",
   },
 });

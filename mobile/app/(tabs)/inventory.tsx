@@ -829,7 +829,7 @@ const styles = StyleSheet.create({
     borderRadius: 23,
   },
   filterBar: {
-    paddingVertical: 4,
+    paddingVertical: 8,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(150,150,150,0.2)",

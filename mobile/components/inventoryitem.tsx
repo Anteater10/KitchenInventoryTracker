@@ -15,14 +15,6 @@ interface InventoryItemProps {
   onDeletePress?: () => void;
 }
 
-const CATEGORY_ICONS: Record<string, any> = {
-  Produce: "leaf-outline",
-  Protein: "restaurant-outline",
-  Dairy: "color-fill-outline",
-  Pantry: "archive-outline",
-  Other: "help-circle-outline",
-};
-
 export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
   const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
@@ -45,36 +37,40 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
         },
       ]}
     >
-      <Pressable style={styles.leftSection} onPress={onPress}>
-          <Ionicons name={iconName as any} size={24} color={colors.text} />
+      <Pressable 
+        style={styles.mainPressable} 
+        onPress={onPress}
+        android_ripple={{ color: 'rgba(0,0,0,0.05)' }}
+      >
+        <View style={styles.leftSection}>
+            <Ionicons name={iconName as any} size={24} color={colors.text} />
           
           <View style={styles.textDetails}>
-            <View style={styles.nameRow}>
-              <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
-            </View>
+            <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
             <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
           </View>
-      </Pressable>
-
-      <View style={styles.rightSection}>
-        <View style={[styles.dateContainer, { backgroundColor: 'rgba(255,255,255,0.4)', borderColor: colors.border, borderWidth: 1 }]}>
-          <ThemedText style={[styles.dateText, { color: colors.text }]}>{daysLeft !== null ? `${daysLeft}d` : "—"}</ThemedText>
         </View>
 
-        <Pressable 
-          onPress={onDeletePress} 
-          style={({ pressed }) => [
-            styles.trashButton, 
-            pressed && { opacity: 0.6 }
-          ]}
-        >
-          {isApple ? (
-            <IconSymbol name="trash" size={18} color="#FF3B30" />
-          ) : (
-            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
-          )}
-        </Pressable>
-      </View>
+        <View style={[styles.dateContainer, { backgroundColor: 'rgba(255,255,255,0.4)', borderColor: colors.border, borderWidth: 1 }]}>
+          <ThemedText style={[styles.dateText, { color: colors.text }]}>
+            {daysLeft !== null ? `${daysLeft}d` : "—"}
+          </ThemedText>
+        </View>
+      </Pressable>
+
+      <Pressable 
+        onPress={onDeletePress} 
+        style={({ pressed }) => [
+          styles.trashButton, 
+          pressed && { opacity: 0.6 }
+        ]}
+      >
+        {isApple ? (
+          <IconSymbol name="trash" size={18} color="#FF3B30" />
+        ) : (
+          <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+        )}
+      </Pressable>
     </ThemedView>
   );
 }
@@ -82,21 +78,29 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "stretch",
     justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 0,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(0,0,0,0.08)",
     borderLeftWidth: 5,
     borderRadius: 12,
     marginBottom: 10,
+    overflow: 'hidden',
+  },
+  mainPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 8,
   },
   leftSection: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    flexShrink: 1,
+    flex: 1,
   },
   textDetails: {
     flexDirection: "column",
@@ -110,26 +114,17 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 2,
+    marginRight: 8,
   },
   dateText: {
     fontSize: 11,
     fontWeight: "800",
   },
-  rightSection: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginLeft: 10,
-  },
   trashButton: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "rgba(0,0,0,0.03)",
-  },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    flexWrap: "wrap",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.02)",
   },
 });

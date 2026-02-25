@@ -7,6 +7,7 @@ import { Item } from '../types/item';
 import { calculateDaysToExpiration, getExpirationStatusFromDate } from "../utils/expiration";
 import { Ionicons } from "@expo/vector-icons";
 import { STATUS_COLORS } from "../utils/style-helpers";
+import { getCategoryIcon } from "../utils/categoryMapping";
 
 interface InventoryItemProps {
   item: Item;
@@ -17,28 +18,22 @@ interface InventoryItemProps {
 const CATEGORY_ICONS: Record<string, any> = {
   Produce: "leaf-outline",
   Protein: "restaurant-outline",
-  Dairy: "water-outline",
+  Dairy: "color-fill-outline",
   Pantry: "archive-outline",
   Other: "help-circle-outline",
 };
-
 
 export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
   const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
   const colors = STATUS_COLORS[status];
-  const categoryIcon = CATEGORY_ICONS[item.category] || CATEGORY_ICONS.Other;
+  const iconName = getCategoryIcon(item.category);
 
   const subtitle =
     daysLeft === null
       ? `Qty: ${item.quantity} • Expiration: unknown`
       : `Qty: ${item.quantity} • ${daysLeft}d left`;
-
-  const expText =
-    item.expiration_date
-      ? `Exp: ${new Date(item.expiration_date).toLocaleDateString()}`
-      : "Exp: Unknown";
 
   return (
     <ThemedView
@@ -51,19 +46,11 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
       ]}
     >
       <Pressable style={styles.leftSection} onPress={onPress}>
-          {isApple ? (
-            <IconSymbol name="bag.fill" size={24} color={colors.text} />
-          ) : (
-            <Ionicons name="bag-handle" size={24} color={colors.text} />
-          )}
+          <Ionicons name={iconName as any} size={24} color={colors.text} />
           
           <View style={styles.textDetails}>
-            <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
-            <View style={[styles.categoryBadge, { backgroundColor: 'rgba(0,0,0,0.05)' }]}>
-              <Ionicons name={categoryIcon} size={10} color={colors.text} />
-              <ThemedText style={[styles.categoryBadgeText, { color: colors.text }]}>
-                {item.category.toUpperCase()}
-              </ThemedText>
+            <View style={styles.nameRow}>
+              <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
             </View>
             <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
           </View>
@@ -144,20 +131,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     flexWrap: "wrap",
-  },
-  categoryBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
-    borderWidth: 0.5,
-    borderColor: "rgba(0,0,0,0.1)",
-  },
-  categoryBadgeText: {
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 0.5,
   },
 });

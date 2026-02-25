@@ -36,6 +36,7 @@ import UploadReceiptButton, {
   type UploadReceiptButtonHandle,
 } from "@/components/FileUploadButton";
 import UniversalHeader from "@/components/UniversalHeader";
+import { IconSymbol } from "@/components/ui/icon-symbol"; 
 
 import { Item, ItemPayload } from "@/types/item";
 import { sortItems, type SortKey } from "@/utils/inventoryView";
@@ -45,6 +46,7 @@ import {
 } from "@/utils/notifications";
 import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -73,7 +75,6 @@ export default function InventoryScreen() {
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const CATEGORIES = ["All", "Produce", "Protein", "Dairy", "Pantry", "Other"];
   const [selectedCategory, setSelectedCategory] = useState("All");
 
   const visibleItems = useMemo(() => {
@@ -287,6 +288,14 @@ export default function InventoryScreen() {
     );
   };
 
+  const toggleCategory = (cat: string) => {
+    if (selectedCategory === cat) {
+      setSelectedCategory("All");
+    } else {
+      setSelectedCategory(cat);
+    }
+  };
+
   return (
     <ThemedView style={styles.container}>
       <UniversalHeader
@@ -299,17 +308,25 @@ export default function InventoryScreen() {
 
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar}>
-          {CATEGORIES.map(cat => (
-            <Pressable 
-              key={cat} 
-              onPress={() => setSelectedCategory(cat)}
-              style={[styles.filterPill, selectedCategory === cat && styles.filterPillActive]}
-            >
-              <ThemedText style={selectedCategory === cat ? styles.activeText : styles.pillText}>
-                {cat}
-              </ThemedText>
-            </Pressable>
-          ))}
+          {CATEGORIES.map(cat => {
+            const isActive = selectedCategory === cat;
+            const icon = getCategoryIcon(cat);
+
+            return (
+              <Pressable 
+                key={cat} 
+                onPress={() => toggleCategory(cat)}
+                style={[styles.filterPill, isActive && styles.filterPillActive]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name={icon as any} size={16} color={isActive ? "white" : theme.icon} />
+                  <ThemedText style={[styles.pillText, isActive && styles.activeText]}>
+                    {cat}
+                  </ThemedText>
+                </View>
+              </Pressable>
+            );
+          })}
         </ScrollView>
       </View>
 
@@ -803,7 +820,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(150,150,150,0.2)",
   },
   filterPill: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
     backgroundColor: "rgba(150,150,150,0.1)",

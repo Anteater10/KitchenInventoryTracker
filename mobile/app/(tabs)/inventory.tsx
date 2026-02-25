@@ -317,11 +317,24 @@ export default function InventoryScreen() {
                 onPress={() => toggleCategory(cat)}
                 style={[styles.filterPill, isActive && styles.filterPillActive]}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name={icon as any} size={16} color={isActive ? "white" : theme.icon} />
+                <View style={styles.pillContent}>
+                  <Ionicons 
+                    name={icon as any} 
+                    size={14} 
+                    color={isActive ? "white" : theme.icon} 
+                  />
                   <ThemedText style={[styles.pillText, isActive && styles.pillTextActive]}>
                     {cat}
                   </ThemedText>
+                  
+                  {isActive && (
+                    <Ionicons 
+                      name="close-circle" 
+                      size={14} 
+                      color="white" 
+                      style={styles.closeIcon} 
+                    />
+                  )}
                 </View>
               </Pressable>
             );
@@ -689,13 +702,6 @@ const styles = StyleSheet.create({
   pillActive: {
     backgroundColor: "#007AFF",
   },
-  pillText: {
-    fontSize: 14,
-    fontWeight: "500",
-  },
-  pillTextActive: {
-    color: "white",
-  },
   applyButton: {
     marginTop: 30,
     backgroundColor: "#007AFF",
@@ -827,5 +833,23 @@ const styles = StyleSheet.create({
   },
   filterPillActive: {
     backgroundColor: "#111827",
+    paddingRight: 6, 
+  },
+  pillContent: {
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    gap: 6
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  pillTextActive: {
+    color: "white",
+    fontWeight: "600",
+  },
+  closeIcon: { 
+    marginLeft: 2, 
+    opacity: 0.8 
   },
 });

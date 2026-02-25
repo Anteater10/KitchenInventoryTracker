@@ -9,7 +9,10 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
+  ScrollView
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Item, ItemPayload } from "@/types/item";
 import DateLabelTooltip from "./DateLabelTooltip";
@@ -27,6 +30,7 @@ function toISODate(d: Date) {
 export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormProps) {
   const [display_name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState<number>(item.quantity);
+  const [category, setCategory] = useState(item.category || "Other");
 
   const [purchaseDate, setPurchaseDate] = useState<Date | null>(
     item.purchase_date ? new Date(item.purchase_date) : null
@@ -47,10 +51,11 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
     return (
       display_name.trim() !== item.name ||
       quantity !== item.quantity ||
+      category !== item.category ||
       purchaseIso !== (item.purchase_date ?? null) ||
       expIso !== (item.expiration_date ?? null)
     );
-  }, [display_name, quantity, purchaseDate, expirationDate, item]);
+  }, [display_name, quantity, category, purchaseDate, expirationDate, item]);
 
   const canSave = useMemo(() => {
     const nameOk = display_name.trim().length > 0;
@@ -108,6 +113,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
       id: item.id,
       household_id: item.household_id,
       display_name: display_name.trim(),
+      category: category,
       quantity,
       purchase_date: purchaseDate ? toISODate(purchaseDate) : null,
       expiration_date: expirationDate ? toISODate(expirationDate) : null,
@@ -142,6 +148,29 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
           placeholderTextColor="#9CA3AF"
           returnKeyType="done"
         />
+
+        <Text style={styles.label}>Category</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+            {CATEGORIES.map((cat) => {
+              const isActive = category === cat;
+              const icon = getCategoryIcon(cat);
+              
+              return (
+                <Pressable
+                  key={cat}
+                  onPress={() => setCategory(cat)}
+                  style={[styles.filterPill, isActive && styles.filterPillActive]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
+                    <Text style={[styles.pillText, isActive && styles.activeText]}>
+                      {cat}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
 
         <Text style={styles.label}>Purchase Date (optional)</Text>
         <View style={styles.dateRow}>
@@ -306,4 +335,30 @@ const styles = StyleSheet.create({
   },
   modalDone: { alignSelf: "flex-end", paddingHorizontal: 14, paddingVertical: 10 },
   modalDoneText: { fontWeight: "700", color: "#111827", fontSize: 16 },
+  categoryScroll: {
+    paddingVertical: 4,
+    marginBottom: 6,
+  },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    marginRight: 6,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  filterPillActive: {
+    backgroundColor: "#111827",
+    borderColor: "#111827",
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: "#4B5563",
+  },
+  activeText: {
+    color: "white",
+    fontWeight: "600",
+  },
 });

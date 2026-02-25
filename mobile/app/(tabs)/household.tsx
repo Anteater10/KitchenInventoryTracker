@@ -517,9 +517,9 @@ export default function HouseholdTabScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
-    paddingTop: 70,
+    paddingTop: 24,
     paddingHorizontal: 20,
-    paddingBottom: 36,
+    paddingBottom: 100,
     gap: 14,
   },
   title: { textAlign: "center", marginBottom: 4 },

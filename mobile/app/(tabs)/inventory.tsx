@@ -1,5 +1,6 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useEffect, useMemo, useState, useRef } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   FlatList,
   Pressable,
@@ -12,6 +13,7 @@ import {
   Platform,
   TextInput,
   InteractionManager,
+  ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -45,6 +47,7 @@ import {
 import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import { getAllDateAdded } from "@/utils/dateAddedStorage";
+import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -52,6 +55,15 @@ export default function InventoryScreen() {
   const cameraRef = useRef<CameraButtonHandle>(null);
   const uploadRef = useRef<UploadReceiptButtonHandle>(null);
   const [pendingOpenUpload, setPendingOpenUpload] = useState(false);
+  const params = useLocalSearchParams<{ add?: string }>();
+  const router = useRouter()
+
+  useEffect(() => {
+    if (params.add === "1") {
+      router.replace("/(tabs)/inventory");
+      setIsAddMenuVisible(true);
+    }
+  }, [params.add]);
 
   const {
     householdId,
@@ -93,12 +105,20 @@ export default function InventoryScreen() {
     };
   }, []);
 
+  const [selectedCategory, setSelectedCategory] = useState("All");
+
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
 
+    // filter by category
+    if (selectedCategory !== "All") {
+      items = items.filter((item) => item.category === selectedCategory);
+    }
+
+    // filter by search query
     if (searchQuery) {
       items = items.filter((item) =>
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()),
+        item.name.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
 
@@ -117,7 +137,7 @@ export default function InventoryScreen() {
     }
 
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, searchQuery, dateAddedMap]);
+  }, [inventoryItems, sortKey, searchQuery, dateAddedMap, selectedCategory]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -150,6 +170,7 @@ export default function InventoryScreen() {
           id: data.item.id,
           household_id: data.item.household_id,
           name: data.item.display_name,
+          category: data.item.category,
           quantity: data.item.quantity,
           purchase_date: data.item.purchase_date,
           expiration_date: data.item.expiration_date,
@@ -186,6 +207,7 @@ export default function InventoryScreen() {
           id: item.id,
           household_id: item.household_id,
           display_name: item.name,
+          category: item.category,
           quantity: item.quantity,
           purchase_date: item.purchase_date ?? null,
           expiration_date: item.expiration_date ?? null,
@@ -310,15 +332,59 @@ export default function InventoryScreen() {
     );
   };
 
+  const toggleCategory = (cat: string) => {
+    if (selectedCategory === cat) {
+      setSelectedCategory("All");
+    } else {
+      setSelectedCategory(cat);
+    }
+  };
+
   return (
     <ThemedView style={styles.container}>
       <UniversalHeader
         title="Kitchen"
         subtitle={`${inventoryItems.length} items tracked`}
-        showAddButton
         onAddPress={() => setIsAddMenuVisible(true)}
         showProfileButton
       />
+
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar}>
+          {CATEGORIES.map(cat => {
+            const isActive = selectedCategory === cat;
+            const icon = getCategoryIcon(cat);
+
+            return (
+              <Pressable 
+                key={cat} 
+                onPress={() => toggleCategory(cat)}
+                style={[styles.filterPill, isActive && styles.filterPillActive]}
+              >
+                <View style={styles.pillContent}>
+                  <Ionicons 
+                    name={icon as any} 
+                    size={14} 
+                    color={isActive ? "white" : theme.icon} 
+                  />
+                  <ThemedText style={[styles.pillText, isActive && styles.pillTextActive]}>
+                    {cat}
+                  </ThemedText>
+                  
+                  {isActive && (
+                    <Ionicons 
+                      name="close-circle" 
+                      size={14} 
+                      color="white" 
+                      style={styles.closeIcon} 
+                    />
+                  )}
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>
@@ -615,7 +681,7 @@ const styles = StyleSheet.create({
   },
   subtitle: { fontSize: 14, opacity: 0.6, marginTop: 2 },
   headerWrapper: {
-    paddingVertical: 6,
+    paddingVertical: 4,
     paddingBottom: 12,
     paddingHorizontal: 16,
   },
@@ -633,7 +699,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
-  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
+  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 90 },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
   emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },
@@ -685,13 +751,6 @@ const styles = StyleSheet.create({
   },
   pillActive: {
     backgroundColor: "#007AFF",
-  },
-  pillText: {
-    fontSize: 14,
-    fontWeight: "500",
-  },
-  pillTextActive: {
-    color: "white",
   },
   applyButton: {
     marginTop: 30,
@@ -808,5 +867,39 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderRadius: 23,
+  },
+  filterBar: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(150,150,150,0.2)",
+  },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    marginRight: 6,
+  },
+  filterPillActive: {
+    backgroundColor: "#111827",
+    paddingRight: 6, 
+  },
+  pillContent: {
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    gap: 6
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  pillTextActive: {
+    color: "white",
+    fontWeight: "600",
+  },
+  closeIcon: { 
+    marginLeft: 2, 
+    opacity: 0.8 
   },
 });

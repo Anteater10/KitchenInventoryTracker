@@ -10,6 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { STATUS_COLORS } from "../utils/style-helpers";
 import { useSettings } from "@/context/settings-context";
 import DateLabelTooltip from "./DateLabelTooltip";
+import { getCategoryIcon } from "../utils/categoryMapping";
 
 interface InventoryItemProps {
   item: Item;
@@ -24,7 +25,8 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const withinWarning = isWithinWarningBuffer(daysLeft, warningBuffer ?? 3);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
-  const colors = STATUS_COLORS[status] ?? STATUS_COLORS.UNKNOWN;
+  const colors = STATUS_COLORS[status];
+  const iconName = getCategoryIcon(item.category);
   const today = new Date();
   const resolvedDateAdded = (() => {
     if (item.expiration_date) return null;
@@ -96,7 +98,8 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
         },
       ]}
     >
-      <Modal
+      
+          <Modal
         visible={fridgeModalVisible}
         transparent
         animationType="fade"
@@ -124,26 +127,15 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
                 <Ionicons name="close" size={24} color="#333" />
               </Pressable>
             </View>
+
             <View style={styles.modalBody}>
-              <ThemedText
-                style={styles.modalRow}
-                lightColor="#333"
-                darkColor="#333"
-              >
+              <ThemedText style={styles.modalRow} lightColor="#333" darkColor="#333">
                 Added: {addedLabel ?? "Unknown"}
               </ThemedText>
-              <ThemedText
-                style={styles.modalRow}
-                lightColor="#333"
-                darkColor="#333"
-              >
+              <ThemedText style={styles.modalRow} lightColor="#333" darkColor="#333">
                 Days in fridge: {daysInFridgeLabel ?? "Unknown"}
               </ThemedText>
-              <ThemedText
-                style={styles.modalSource}
-                lightColor="#666"
-                darkColor="#666"
-              >
+              <ThemedText style={styles.modalSource} lightColor="#666" darkColor="#666">
                 Source: {fridgeInfoSourceLabel}
               </ThemedText>
             </View>
@@ -151,63 +143,76 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
         </Pressable>
       </Modal>
 
-      <Pressable style={styles.leftSection} onPress={onPress}>
-        {isApple ? (
-          <IconSymbol name="bag.fill" size={24} color={colors.text} />
-        ) : (
-          <Ionicons name="bag-handle" size={24} color={colors.text} />
-        )}
+      <Pressable
+        style={styles.mainPressable}
+        onPress={onPress}
+        android_ripple={{ color: "rgba(0,0,0,0.05)" }}
+      >
+        <View style={styles.leftSection}>
+          {isApple ? (
+            <IconSymbol name="bag.fill" size={24} color={colors.text} />
+          ) : (
+            <Ionicons name="bag-handle" size={24} color={colors.text} />
+          )}
 
-        <View style={styles.textDetails}>
-          <View style={styles.nameRow}>
-            <ThemedText type="defaultSemiBold" numberOfLines={1}>
-              {item.name}
-            </ThemedText>
-            {(withinWarning || (daysLeft ?? 0) < 0) && (
-              <Ionicons
-                name="warning-outline"
-                size={14}
-                color={colors.text}
-              />
-            )}
-            <DateLabelTooltip itemName={item.name} />
-            {showFridgeButton && (
-              <Pressable
-                onPress={() => setFridgeModalVisible(true)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                style={({ pressed }) => [pressed && { opacity: 0.7 }]}
-              >
-                <ThemedText type="link" style={styles.fridgeButtonLabel}>
-                  Check fridge days
-                </ThemedText>
-              </Pressable>
-            )}
+          <View style={styles.textDetails}>
+            <View style={styles.nameRow}>
+              <ThemedText type="defaultSemiBold" numberOfLines={1}>
+                {item.name}
+              </ThemedText>
+
+              {(withinWarning || (daysLeft ?? 0) < 0) && (
+                <Ionicons name="warning-outline" size={14} color={colors.text} />
+              )}
+
+              <DateLabelTooltip itemName={item.name} />
+
+              {showFridgeButton && (
+                <Pressable
+                  onPress={() => setFridgeModalVisible(true)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+                >
+                  <ThemedText type="link" style={styles.fridgeButtonLabel}>
+                    Check fridge days
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
+
+            <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
           </View>
-          <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
         </View>
-      </Pressable>
 
-      <View style={styles.rightSection}>
-        <View style={[styles.dateContainer, { backgroundColor: 'rgba(255,255,255,0.4)', borderColor: colors.border, borderWidth: 1 }]}>
+         <View
+          style={[
+            styles.dateContainer,
+            {
+              backgroundColor: "rgba(255,255,255,0.4)",
+              borderColor: colors.border,
+              borderWidth: 1,
+            },
+          ]}
+        >
           <ThemedText style={[styles.dateText, { color: colors.text }]}>
             {daysLeft !== null ? `${daysLeft}d` : "—"}
           </ThemedText>
         </View>
+      </Pressable>
 
-        <Pressable 
-          onPress={onDeletePress} 
-          style={({ pressed }) => [
-            styles.trashButton, 
-            pressed && { opacity: 0.6 }
-          ]}
-        >
-          {isApple ? (
-            <IconSymbol name="trash" size={18} color="#FF3B30" />
-          ) : (
-            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
-          )}
-        </Pressable>
-      </View>
+      <Pressable 
+        onPress={onDeletePress} 
+        style={({ pressed }) => [
+          styles.trashButton, 
+          pressed && { opacity: 0.6 }
+        ]}
+      >
+        {isApple ? (
+          <IconSymbol name="trash" size={18} color="#FF3B30" />
+        ) : (
+          <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+        )}
+      </Pressable>
     </ThemedView>
   );
 }
@@ -215,21 +220,29 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "stretch",
     justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 0,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(0,0,0,0.08)",
     borderLeftWidth: 5,
     borderRadius: 12,
     marginBottom: 10,
+    overflow: 'hidden',
+  },
+  mainPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 8,
   },
   leftSection: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    flexShrink: 1,
+    flex: 1,
   },
   textDetails: {
     flexDirection: "column",
@@ -248,21 +261,18 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 2,
+    marginRight: 8,
   },
   dateText: {
     fontSize: 11,
     fontWeight: "800",
   },
-  rightSection: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginLeft: 10,
-  },
   trashButton: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "rgba(0,0,0,0.03)",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.02)",
   },
   fridgeButtonLabel: {
     fontSize: 13,

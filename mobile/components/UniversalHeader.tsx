@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
   header: {
     paddingTop: 60,
     paddingHorizontal: 20,
-    paddingBottom: 15,
+    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(150,150,150,0.2)",
   },

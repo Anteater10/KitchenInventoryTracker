@@ -4,6 +4,14 @@ from datetime import date
 from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def client():
+    from app.main import app
+
+    return TestClient(app)
 
 
 class TestReadRoot:
@@ -44,7 +52,7 @@ class TestCreateHousehold:
             or "invalid" in r.json().get("message", "").lower()
         )
 
-    def test_201_when_auth_and_supabase_success(self, client):
+    def test_201_when_auth_and_supabase_success(self, client: TestClient):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.ensure_unique_invite_code", return_value="KIT-ABCD"),
@@ -71,7 +79,7 @@ class TestJoinHousehold:
         r = client.post("/households/join", json={"invite_code": "KIT-XXXX"})
         assert r.status_code == 401
 
-    def test_404_when_invite_code_not_found(self, client):
+    def test_404_when_invite_code_not_found(self, client: TestClient):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.requests.get") as mget,
@@ -101,8 +109,11 @@ class TestGetHouseholdInventory:
             or "missing" in r.json().get("message", "").lower()
         )
 
-    def test_returns_items_when_supabase_returns_list(self, client):
-        with patch("app.main.get_user_headers") as mheaders, patch("app.main.requests.get") as mget:
+    def test_returns_items_when_supabase_returns_list(self, client: TestClient):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.requests.get") as mget,
+        ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
             mget.return_value.status_code = 200
             mget.return_value.json.return_value = [{"id": "i1", "display_name": "Milk"}]
@@ -118,7 +129,7 @@ class TestGetHouseholdInventory:
 
 
 class TestCreateItem:
-    def test_returns_error_when_no_auth(self, client):
+    def test_returns_error_when_no_auth(self, client: TestClient):
         r = client.post(
             "/items",
             json={
@@ -130,7 +141,7 @@ class TestCreateItem:
         )
         assert r.json().get("ok") is False
 
-    def test_201_with_inferred_expiration(self, client):
+    def test_201_with_inferred_expiration(self, client: TestClient):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.requests.post") as mpost,
@@ -164,7 +175,7 @@ class TestUpdateItem:
         r = client.put("/items/item-1", json={"quantity": 2})
         assert r.json().get("ok") is False
 
-    def test_200_on_success(self, client):
+    def test_200_on_success(self, client: TestClient):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.requests.patch") as mpatch,
@@ -187,8 +198,11 @@ class TestDeleteItem:
         r = client.delete("/items/item-1")
         assert r.json().get("ok") is False
 
-    def test_404_when_item_not_found(self, client):
-        with patch("app.main.get_user_headers") as mheaders, patch("app.main.requests.get") as mget:
+    def test_404_when_item_not_found(self, client: TestClient):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.requests.get") as mget,
+        ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
             mget.return_value.status_code = 200
             mget.return_value.json.return_value = []
@@ -205,7 +219,7 @@ class TestRecipesSearch:
         assert r.json().get("ok") is False
         assert "SPOONACULAR" in r.json().get("message", "")
 
-    def test_returns_results_when_key_set_and_spoonacular_ok(self, client):
+    def test_returns_results_when_key_set_and_spoonacular_ok(self, client: TestClient):
         with (
             patch("app.main.SPOONACULAR_API_KEY", "test-key"),
             patch("app.main.requests.get") as mget,
@@ -231,7 +245,7 @@ class TestRecipesByIngredientsScored:
             )
         assert r.json().get("ok") is False
 
-    def test_returns_scored_results_when_ok(self, client):
+    def test_returns_scored_results_when_ok(self, client: TestClient):
         with (
             patch("app.main.SPOONACULAR_API_KEY", "test-key"),
             patch("app.main.requests.get") as mget,

@@ -17,7 +17,11 @@ const MAPPING = {
   trash: "delete",
   "archivebox.fill": "archive",
   "fork.knife": "restaurant",
-} as const satisfies Partial<Record<SymbolViewProps["name"], MaterialIconName>>;
+  "person.3.fill": "group",
+  'plus': 'add',
+} as const satisfies Partial<
+  Record<SymbolViewProps["name"], MaterialIconName>
+>;
 
 type IconSymbolName = keyof typeof MAPPING;
 

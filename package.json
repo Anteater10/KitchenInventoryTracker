@@ -1,8 +1,10 @@
 {
   "dependencies": {
-    "expo": "^54.0.33"
+    "expo": "^54.0.33",
+    "expo-camera": "~17.0.10"
   },
   "devDependencies": {
+    "@types/react": "~19.1.10",
     "typescript": "^5.9.3"
   }
 }

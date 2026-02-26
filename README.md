@@ -199,6 +199,61 @@ For local testing without a package, install **Expo Go** on your device and scan
 - iOS/Android production builds require valid EAS credentials and provisioning profiles.
 - Recipe data depends on the external Spoonacular API and may be rate-limited.
 
+### CI/CD
+
+#### What Runs Automatically
+- Pull requests to `main`: backend and mobile lint, tests, and build/smoke checks
+- Pushes to `main`: the same validation checks
+- Version tags matching `vX.Y.Z`: create a GitHub Release and attach a mobile web build artifact
+
+#### Local Validation Commands
+Backend:
+```bash
+cd backend
+pip install -r requirements-dev.txt
+ruff check app tests
+ruff format --check app tests
+pytest --cov=app --cov-report=term-missing
+python -m compileall app
+```
+
+Mobile:
+```bash
+cd mobile
+npm ci
+npm run lint
+npm run test:ci
+npm run build:web
+```
+
+#### How to Cut a Release
+Create and push a semantic version tag:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+GitHub Actions will create a GitHub Release and attach the mobile web export zip artifact.
+
+#### Branch Protection Setup (One-Time, Repo Admin)
+1) Open the repository **Settings** page.
+2) Go to **Branches** (or **Rules / Rulesets**, depending on GitHub UI).
+3) Add or edit a rule targeting `main`.
+4) Enable:
+   - `Require a pull request before merging`
+   - `Require status checks to pass before merging`
+5) Mark these checks as required:
+   - `backend-ci`
+   - `mobile-ci`
+6) Optional but recommended:
+   - require at least one approval
+   - dismiss stale approvals
+   - require conversation resolution
+7) Save the rule.
+
+After this is configured, pull requests will show GitHub checkmarks/X indicators and failing CI will block merges into `main`.
+
 ### Contributing
 Fork it!
 Create your feature branch: `git checkout -b my-new-feature`

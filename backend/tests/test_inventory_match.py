@@ -1,4 +1,5 @@
 """Unit tests for app.services.inventory_match."""
+
 import pytest
 
 from app.services.inventory_match import (
@@ -35,7 +36,9 @@ class TestBuildInventoryIndex:
         assert build_inventory_index([]) == {}
 
     def test_single_item_by_canonical_name(self):
-        items = [{"canonical_name": "milk", "display_name": "Milk", "expiration_date": "2025-03-01"}]
+        items = [
+            {"canonical_name": "milk", "display_name": "Milk", "expiration_date": "2025-03-01"}
+        ]
         idx = build_inventory_index(items)
         assert "milk" in idx
         assert idx["milk"]["canonical_name"] == "milk"

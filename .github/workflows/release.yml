@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
+      EXPO_PUBLIC_API_BASE: http://127.0.0.1:8000
+      CI: "true"
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        run: npm ci
+
+      - name: Build mobile web export
+        run: npm run build:web
+
+      - name: Archive web export
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          ZIP_NAME="kit-mobile-web-${TAG_NAME}.zip"
+          cd dist-web
+          zip -r "../${ZIP_NAME}" .
+          echo "RELEASE_ASSET=${ZIP_NAME}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: mobile/${{ env.RELEASE_ASSET }}

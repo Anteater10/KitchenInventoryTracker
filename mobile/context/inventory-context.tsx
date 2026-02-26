@@ -1,6 +1,7 @@
 // mobile/context/inventory-context.tsx
-import { createContext, useContext, useMemo, useState, useEffect } from "react";
+import { createContext, useContext, useMemo, useState, useEffect, useCallback } from "react";
 import type { Item } from "@/types/item";
+import type { WeeklyStats } from "@/types/stats";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/auth-context";
@@ -29,6 +30,14 @@ type InventoryCtx = {
   deleteItem: (itemId: string) => void;
   loading: boolean;
   refreshInventory: () => Promise<void>;
+  /** Bump this when an item is marked consumed/discarded so home refetches weekly insights. */
+  statsInvalidationVersion: number;
+  invalidateStats: () => void;
+  /** Context cache for weekly stats (survives tab unmount). Home uses this to avoid refetch on every focus. */
+  cachedWeeklyStats: WeeklyStats | null;
+  cachedWeeklyStatsHouseholdId: string | null;
+  cachedWeeklyStatsInvalidationVersion: number;
+  setCachedWeeklyStats: (data: WeeklyStats, householdId: string, versionAtFetch: number) => void;
 };
 
 const Ctx = createContext<InventoryCtx | null>(null);
@@ -39,6 +48,23 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const householdId = activeHouseholdId ?? "";
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statsInvalidationVersion, setStatsInvalidationVersion] = useState(0);
+  const [cachedWeeklyStats, setCachedWeeklyStatsState] = useState<WeeklyStats | null>(null);
+  const [cachedWeeklyStatsHouseholdId, setCachedWeeklyStatsHouseholdId] = useState<string | null>(null);
+  const [cachedWeeklyStatsInvalidationVersion, setCachedWeeklyStatsInvalidationVersion] = useState(-1);
+
+  const invalidateStats = useCallback(() => {
+    setStatsInvalidationVersion((v) => v + 1);
+  }, []);
+
+  const setCachedWeeklyStats = useCallback(
+    (data: WeeklyStats, householdId: string, versionAtFetch: number) => {
+      setCachedWeeklyStatsState(data);
+      setCachedWeeklyStatsHouseholdId(householdId);
+      setCachedWeeklyStatsInvalidationVersion(versionAtFetch);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!householdId) {
@@ -83,8 +109,24 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       updateItem: (next) =>
         setItems((prev) => prev.map((it) => (it.id === next.id ? next : it))),
       deleteItem: (itemId) => setItems((prev) => prev.filter((it) => it.id !== itemId)),
+      statsInvalidationVersion,
+      invalidateStats,
+      cachedWeeklyStats,
+      cachedWeeklyStatsHouseholdId,
+      cachedWeeklyStatsInvalidationVersion,
+      setCachedWeeklyStats,
     }),
-    [householdId, items, loading]
+    [
+      householdId,
+      items,
+      loading,
+      statsInvalidationVersion,
+      invalidateStats,
+      cachedWeeklyStats,
+      cachedWeeklyStatsHouseholdId,
+      cachedWeeklyStatsInvalidationVersion,
+      setCachedWeeklyStats,
+    ]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

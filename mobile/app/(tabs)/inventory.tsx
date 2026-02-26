@@ -46,6 +46,7 @@ import {
 } from "@/utils/notifications";
 import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import { getAllDateAdded } from "@/utils/dateAddedStorage";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 
 export default function InventoryScreen() {
@@ -72,6 +73,7 @@ export default function InventoryScreen() {
     deleteItem,
     loading,
     refreshInventory,
+    invalidateStats,
   } = useInventory();
   const { session } = useAuth();
 
@@ -83,6 +85,26 @@ export default function InventoryScreen() {
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
+  const [dateAddedMap, setDateAddedMap] = useState<Map<string, string>>(
+    () => new Map(),
+  );
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const map = await getAllDateAdded();
+        if (isMounted) {
+          setDateAddedMap(map);
+        }
+      } catch {
+        // non-fatal; UI will fall back to purchase_date or unknown
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const [selectedCategory, setSelectedCategory] = useState("All");
 
@@ -101,9 +123,22 @@ export default function InventoryScreen() {
       );
     }
 
-    // sort final filtered list
+    if (sortKey === "addDate") {
+      const parseTime = (s?: string | null): number => {
+        if (!s) return Number.NEGATIVE_INFINITY;
+        const t = Date.parse(s);
+        return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+      };
+
+      return items.sort((a, b) => {
+        const aDate = dateAddedMap.get(a.id) ?? a.purchase_date ?? null;
+        const bDate = dateAddedMap.get(b.id) ?? b.purchase_date ?? null;
+        return parseTime(bDate) - parseTime(aDate);
+      });
+    }
+
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, searchQuery, selectedCategory]);
+  }, [inventoryItems, sortKey, searchQuery, dateAddedMap, selectedCategory]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -185,6 +220,7 @@ export default function InventoryScreen() {
         swipeRef?.close();
         deleteItem(item.id);
         await cancelItemNotifications(item.id);
+        invalidateStats();
       } else {
         swipeRef?.close();
         Alert.alert("Error", data.message ?? "Failed to update item.");
@@ -379,6 +415,7 @@ export default function InventoryScreen() {
               >
                 <InventoryItem
                   item={item}
+                  dateAdded={dateAddedMap.get(item.id) ?? null}
                   onPress={() => setEditingItem(item)}
                   onDeletePress={() => handleRemoveItem(item, swipeRef)}
                 />
@@ -569,6 +606,11 @@ export default function InventoryScreen() {
             householdId={householdId}
             onItemAdded={(item) => {
               addItem(item);
+              setDateAddedMap((prev) => {
+                const next = new Map(prev);
+                next.set(item.id, new Date().toISOString());
+                return next;
+              });
               setIsManualAddVisible(false);
             }}
             onCancel={() => setIsManualAddVisible(false)}

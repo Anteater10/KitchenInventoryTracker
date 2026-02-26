@@ -1,25 +1,36 @@
 // mobile/app/(tabs)/index.tsx
 import { useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator } from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import UniversalHeader from "@/components/UniversalHeader";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
+import type { WeeklyStats } from "@/types/stats";
 import {
   calculateDaysToExpiration,
-  getExpirationStatusFromDate,
+  isWithinWarningBuffer,
 } from "@/utils/expiration";
-import type { WeeklyStats } from "@/types/stats";
 import { useAuth } from "@/context/auth-context";
+import { useSettings } from "@/context/settings-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { items, householdId } = useInventory();
+  const {
+    items,
+    householdId,
+    statsInvalidationVersion,
+    cachedWeeklyStats,
+    cachedWeeklyStatsHouseholdId,
+    cachedWeeklyStatsInvalidationVersion,
+    setCachedWeeklyStats,
+  } = useInventory();
   const { profile, signOut } = useAuth();
+  const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
   const colors = Colors[colorScheme];
   const [stats, setStats] = useState<WeeklyStats | null>(null);
@@ -28,26 +39,41 @@ export default function HomeScreen() {
   const { session } = useAuth();
   const [insightsCollapsed, setInsightsCollapsed] = useState(false);
 
-  const counts = {
-    EXPIRED: 0,
-    IMMEDIATE: 0,
-    SOON: 0,
-    GOOD_TO_GO: 0,
-    UNKNOWN: 0,
-  };
-
-  for (const it of items) {
-    const status = getExpirationStatusFromDate(it.expiration_date) ?? "UNKNOWN";
-    counts[status]++;
-  }
+  const summary = items.reduce(
+    (acc, it) => {
+      const daysLeft = calculateDaysToExpiration(it.expiration_date);
+      if (daysLeft === null) {
+        acc.unknown += 1;
+      } else if (daysLeft < 0) {
+        acc.expired += 1;
+      } else if (isWithinWarningBuffer(daysLeft, warningBuffer ?? 3)) {
+        acc.warning += 1;
+      } else {
+        acc.ok += 1;
+      }
+      return acc;
+    },
+    { expired: 0, warning: 0, ok: 0, unknown: 0 },
+  );
 
   const urgent = items
-    .map((it) => ({
-      ...it,
-      daysLeft: calculateDaysToExpiration(it.expiration_date),
-      status: getExpirationStatusFromDate(it.expiration_date) ?? "UNKNOWN",
-    }))
-    .filter((it) => it.status !== "GOOD_TO_GO")
+    .map((it) => {
+      const daysLeft = calculateDaysToExpiration(it.expiration_date);
+      const withinWarning = isWithinWarningBuffer(
+        daysLeft,
+        warningBuffer ?? 3,
+      );
+      return {
+        ...it,
+        daysLeft,
+        withinWarning,
+      };
+    })
+    .filter(
+      (it) =>
+        it.daysLeft !== null &&
+        (it.daysLeft < 0 || it.withinWarning),
+    )
     .sort((a, b) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999))
     .slice(0, 5);
 
@@ -204,8 +230,7 @@ export default function HomeScreen() {
                   {stats.money_saved_estimate != null &&
                   stats.money_saved_estimate > 0 ? (
                     <ThemedText style={styles.moneySavedText}>
-                      ~${stats.money_saved_estimate.toFixed(2)} (estimate from
-                      items used)
+                      ${stats.money_saved_estimate.toFixed(2)}
                     </ThemedText>
                   ) : (
                     <ThemedText style={styles.insightPlaceholder}>
@@ -276,19 +301,50 @@ export default function HomeScreen() {
                 : text || "Failed to load stats";
           throw new Error(msg);
         }
-        setStats(data as WeeklyStats);
+        const weeklyData = data as WeeklyStats;
+        setStats(weeklyData);
+        setCachedWeeklyStats(weeklyData, householdId, statsInvalidationVersion);
       } catch (err: any) {
         setStatsError(err?.message ?? "Couldn't load insights");
         setStats(null);
       } finally {
         setStatsLoading(false);
       }
-    }, [householdId, session?.access_token]);
-  
-    useEffect(() => {
+    }, [householdId, session?.access_token, statsInvalidationVersion, setCachedWeeklyStats]);
+
+  // When we have valid context cache (same household, version matches), restore it so we don't refetch
+  const hasValidCache =
+    cachedWeeklyStats != null &&
+    cachedWeeklyStatsHouseholdId === householdId &&
+    cachedWeeklyStatsInvalidationVersion === statsInvalidationVersion;
+
+  // On mount: only restore from context cache (no fetch here to avoid duplicate with focus)
+  useEffect(() => {
+    if (!householdId || !session?.access_token) return;
+    if (hasValidCache) {
+      setStats(cachedWeeklyStats);
+      setStatsError(null);
+    }
+  }, [householdId, session?.access_token, hasValidCache, cachedWeeklyStats]);
+
+  // Single source of fetch: on focus only (covers initial load and returning to tab)
+  useFocusEffect(
+    useCallback(() => {
+      if (!householdId || !session?.access_token) return;
+      if (hasValidCache) {
+        setStats(cachedWeeklyStats);
+        setStatsError(null);
+        return;
+      }
       fetchStats();
-    }, [fetchStats]);
-  
+    }, [
+      fetchStats,
+      householdId,
+      session?.access_token,
+      hasValidCache,
+      cachedWeeklyStats,
+    ]),
+  );
 
   return (
     <ThemedView style={styles.container}>
@@ -309,9 +365,9 @@ export default function HomeScreen() {
         {renderInsightsHeader()}
 
         <View style={styles.row}>
-          <StatCard title="Expired" value={counts.EXPIRED} />
-          <StatCard title="Urgent (≤3d)" value={counts.IMMEDIATE} />
-          <StatCard title="Soon (≤7d)" value={counts.SOON} />
+          <StatCard title="Expired" value={summary.expired} />
+          <StatCard title="Expiring soon" value={summary.warning} />
+          <StatCard title="Other items" value={summary.ok + summary.unknown} />
         </View>
 
         {urgent.length === 0 ? (

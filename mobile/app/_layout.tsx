@@ -14,6 +14,7 @@ import { Stack, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { AuthProvider } from "@/context/auth-context";
 import { InventoryProvider } from "@/context/inventory-context";
+import { SettingsProvider } from "@/context/settings-context";
 import { initializeNotifications, weeklySummaryNotification } from "@/utils/notifications";
 import { useAuth } from "@/context/auth-context";
 
@@ -60,9 +61,11 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
-        <InventoryProvider>
-          <RootLayoutInner />
-        </InventoryProvider>
+        <SettingsProvider>
+          <InventoryProvider>
+            <RootLayoutInner />
+          </InventoryProvider>
+        </SettingsProvider>
       </AuthProvider>
     </GestureHandlerRootView>
   );

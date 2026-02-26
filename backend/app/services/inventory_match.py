@@ -1,10 +1,13 @@
-# backend/services/inventory_match.py
 from __future__ import annotations
+
 from typing import Any, Dict, List, Optional
-from utils.expiration import days_left, expiration_weight
+
+from utils.expiration import days_left
+
 
 def _norm(s: Optional[str]) -> str:
     return (s or "").strip().lower()
+
 
 def find_inventory_match(
     name: str,
@@ -13,7 +16,7 @@ def find_inventory_match(
     # direct match
     if name in inventory_index:
         return inventory_index[name]
-    
+
     # flexible match
     for k, item in inventory_index.items():
         if k and (name in k or k in name):
@@ -24,8 +27,9 @@ def find_inventory_match(
         k_words = set(k.split())
         if name_words & k_words:
             return item
-            
+
     return None
+
 
 def build_inventory_index(inventory_items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """
@@ -55,6 +59,7 @@ def build_inventory_index(inventory_items: List[Dict[str, Any]]) -> Dict[str, Di
 
     return best
 
+
 def enrich_findbyingredients_recipe(
     recipe: Dict[str, Any],
     inventory_index: Dict[str, Dict[str, Any]],
@@ -75,7 +80,7 @@ def enrich_findbyingredients_recipe(
 
         inv = find_inventory_match(name, inventory_index)
         dleft = days_left(inv.get("expiration_date")) if inv else None
-        
+
         uses.append(u.get("name") or name_raw)
 
         # items expiring within a 3 day window
@@ -85,10 +90,12 @@ def enrich_findbyingredients_recipe(
 
     for m in missed:
         mname = m.get("name")
-        if mname: missing.append(mname)
+        if mname:
+            missing.append(mname)
 
     used_count = len(uses)
-    total_needed = used_count + len(missing)
+    missed_count = len(missing)
+    total_needed = used_count + missed_count
 
     # base Match (0.0 to 1.0), how much of this can i make?
     s_match = used_count / total_needed if total_needed > 0 else 0
@@ -107,12 +114,15 @@ def enrich_findbyingredients_recipe(
     out["kit_match"] = {
         "uses": uses,
         "missing": missing,
-        "score": final_score, # match %
+        "used_count": used_count,
+        "missed_count": missed_count,
+        "score": final_score,  # match %
         "uses_expiring_soon": uses_expiring_soon,
         "match_ratio": round(s_match, 2),
         "sustainability_ratio": round(s_exp, 2),
     }
     return out
+
 
 def score_and_sort_findbyingredients(
     recipes: List[Dict[str, Any]],

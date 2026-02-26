@@ -18,7 +18,9 @@ PERSISTENT_CACHE_TTL_DAYS = 7
 _persistent_cache: Dict[str, Dict[str, Any]] = {}
 _persistent_cache_loaded = False
 
-_BLS_ITEMS: List[Tuple[str, str, str, float]] = []  # (series_id, searchable_name, basis_unit, factor)
+_BLS_ITEMS: List[
+    Tuple[str, str, str, float]
+] = []  # (series_id, searchable_name, basis_unit, factor)
 _BLS_ITEMS_LOADED = False
 
 # After a rate-limit response, skip BLS API calls for this long to avoid N individual failures
@@ -88,7 +90,9 @@ def _persistent_cache_get(key: str) -> Optional[float]:
     return float(val) if val is not None else None
 
 
-def _persistent_cache_set(key: str, price_per_basis: float, series_id: Optional[str], basis_unit: str) -> None:
+def _persistent_cache_set(
+    key: str, price_per_basis: float, series_id: Optional[str], basis_unit: str
+) -> None:
     _load_persistent_cache()
     _persistent_cache[key] = {
         "price_per_basis": float(price_per_basis),
@@ -116,7 +120,7 @@ def _parse_basis_and_factor(item_name: str) -> Optional[Tuple[str, float]]:
     if "per doz" in n:
         return "dozen", 1.0
     if "per 1/2 gal" in n:
-        return "gallon", 2.0  
+        return "gallon", 2.0
     if "per gal" in n or "3.8 lit" in n:
         return "gallon", 1.0
     if "per lb" in n or "per pound" in n or "453.6 gm" in n:
@@ -150,10 +154,16 @@ def _load_bls_item_list() -> None:
         if BLS_ITEM_LOCAL_PATH.exists():
             lines = BLS_ITEM_LOCAL_PATH.read_text(encoding="utf-8").strip().splitlines()
         else:
-            logger.warning("Local BLS item file %s not found. Using minimal fallback.", BLS_ITEM_LOCAL_PATH)
+            logger.warning(
+                "Local BLS item file %s not found. Using minimal fallback.", BLS_ITEM_LOCAL_PATH
+            )
             lines = _FALLBACK_ITEM_LINES
     except Exception as e:
-        logger.warning("Could not read local BLS item file %s: %s. Using minimal fallback.", BLS_ITEM_LOCAL_PATH, e)
+        logger.warning(
+            "Could not read local BLS item file %s: %s. Using minimal fallback.",
+            BLS_ITEM_LOCAL_PATH,
+            e,
+        )
         lines = _FALLBACK_ITEM_LINES
 
     items: List[Tuple[str, str, str, float]] = []
@@ -283,7 +293,9 @@ def _fetch_bls_latest_batch(series_ids: List[str]) -> Dict[str, Optional[float]]
                 timeout=25,
             )
             if r.status_code != 200:
-                logger.warning("BLS API returned status %s for batch of %d series", r.status_code, len(chunk))
+                logger.warning(
+                    "BLS API returned status %s for batch of %d series", r.status_code, len(chunk)
+                )
                 continue
             data = r.json()
             if data.get("status") != "REQUEST_SUCCEEDED":
@@ -451,9 +463,7 @@ def prefetch_prices_for_items(items: List[Tuple[str, float, str]]) -> None:
     for series_id, cache_key, factor, basis_unit in to_fetch:
         raw_value = results.get(series_id)
         if raw_value is None:
-            fallback = _STATIC_FALLBACK_PRICE.get(
-                (cache_key.split("|")[0], basis_unit)
-            )
+            fallback = _STATIC_FALLBACK_PRICE.get((cache_key.split("|")[0], basis_unit))
             if fallback is not None:
                 _persistent_cache_set(cache_key, float(fallback), series_id, basis_unit)
             continue

@@ -30,13 +30,16 @@ SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
 # Initialize scheduler
 scheduler = BackgroundScheduler()
+
+
+def _env_truthy(value: Optional[str]) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @asynccontextmanager
@@ -45,26 +48,32 @@ async def lifespan(app: FastAPI):
     Lifespan context manager for FastAPI startup/shutdown.
     Starts the notification scheduler on app startup.
     """
-    # Startup: Start the scheduler
-    logger.info("Starting notification scheduler...")
-    scheduler.start()
-    
-    # Schedule daily check at 9:00 AM (adjust timezone as needed)
-    scheduler.add_job(
-        check_and_notify_expiring_items,
-        trigger=CronTrigger(hour=9, minute=0),  # 9:00 AM daily
-        id="daily_expiration_check",
-        name="Check for expiring items daily",
-        replace_existing=True,
-    )
-    logger.info("✅ Notification scheduler started. Daily checks scheduled for 9:00 AM.")
-    
+    scheduler_disabled = _env_truthy(os.getenv("KIT_DISABLE_SCHEDULER"))
+
+    if scheduler_disabled:
+        logger.info("KIT_DISABLE_SCHEDULER is enabled; skipping scheduler startup.")
+    else:
+        # Startup: Start the scheduler
+        logger.info("Starting notification scheduler...")
+        scheduler.start()
+
+        # Schedule daily check at 9:00 AM (adjust timezone as needed)
+        scheduler.add_job(
+            check_and_notify_expiring_items,
+            trigger=CronTrigger(hour=9, minute=0),  # 9:00 AM daily
+            id="daily_expiration_check",
+            name="Check for expiring items daily",
+            replace_existing=True,
+        )
+        logger.info("✅ Notification scheduler started. Daily checks scheduled for 9:00 AM.")
+
     yield
-    
+
     # Shutdown: Stop the scheduler
-    logger.info("Shutting down notification scheduler...")
-    scheduler.shutdown()
-    logger.info("Notification scheduler stopped.")
+    if scheduler.running:
+        logger.info("Shutting down notification scheduler...")
+        scheduler.shutdown()
+        logger.info("Notification scheduler stopped.")
 
 
 app = FastAPI(lifespan=lifespan)
@@ -369,7 +378,9 @@ def generate_household_invite_code(household_id: str, request: Request):
         timeout=5,
     )
     if h_r.status_code != 200 or len(h_r.json()) == 0:
-        return JSONResponse(status_code=404, content={"ok": False, "message": "Household not found"})
+        return JSONResponse(
+            status_code=404, content={"ok": False, "message": "Household not found"}
+        )
     household = h_r.json()[0]
     if household.get("invite_code"):
         return {"ok": True, "household": household}
@@ -444,7 +455,12 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
     if r.status_code != 200:
         return JSONResponse(
             status_code=r.status_code if r.status_code >= 400 else 502,
-            content={"ok": False, "error": "Failed to fetch stats", "status": r.status_code, "detail": r.text[:500] if r.text else None},
+            content={
+                "ok": False,
+                "error": "Failed to fetch stats",
+                "status": r.status_code,
+                "detail": r.text[:500] if r.text else None,
+            },
         )
 
     try:
@@ -452,7 +468,11 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
     except ValueError:
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "error": "Invalid response from database", "message": "Response was not JSON"},
+            content={
+                "ok": False,
+                "error": "Invalid response from database",
+                "message": "Response was not JSON",
+            },
         )
     rows = raw if isinstance(raw, list) else []
 
@@ -479,7 +499,9 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
         for x in discarded:
             cat = (x.get("canonical_name") or "").strip() or "unknown"
             by_cat.setdefault(cat, []).append(x)
-        best_cat = max(by_cat.keys(), key=lambda c: sum(float(x.get("quantity") or 0) for x in by_cat[c]))
+        best_cat = max(
+            by_cat.keys(), key=lambda c: sum(float(x.get("quantity") or 0) for x in by_cat[c])
+        )
         best_items = by_cat[best_cat]
         best_qty = sum(float(x.get("quantity") or 0) for x in best_items)
         best_unit = most_common_unit(best_items)
@@ -623,7 +645,12 @@ def recipes_by_ingredients_scored(
         timeout=8,
     )
     if inv.status_code != 200:
-        return {"ok": False, "message": "Failed to fetch inventory for scoring", "status": inv.status_code, "error": inv.text}
+        return {
+            "ok": False,
+            "message": "Failed to fetch inventory for scoring",
+            "status": inv.status_code,
+            "error": inv.text,
+        }
 
     inventory_items = inv.json()
 
@@ -652,6 +679,7 @@ def recipes_by_ingredients_scored(
 
     return {"ok": True, "results": scored}
 
+
 @app.get("/recipes/{recipe_id}/information")
 def get_recipe_info(recipe_id: int):
     missing = require_spoonacular_key()
@@ -661,12 +689,12 @@ def get_recipe_info(recipe_id: int):
     r = requests.get(
         f"https://api.spoonacular.com/recipes/{recipe_id}/information",
         params={"apiKey": SPOONACULAR_API_KEY},
-        timeout=8
+        timeout=8,
     )
-    
+
     if r.status_code != 200:
         return {"ok": False, "message": "Failed to fetch recipe info", "status": r.status_code}
-    
+
     return {"ok": True, "recipe": r.json()}
 
 
@@ -762,7 +790,12 @@ def delete_item(item_id: str, request: Request):
             "supabase_status": r.status_code,
             "supabase_error": r.text,
         }
-    return {"ok": True, "message": f"Item with id {item_id} has been deleted.", "deleted_id": item_id}
+    return {
+        "ok": True,
+        "message": f"Item with id {item_id} has been deleted.",
+        "deleted_id": item_id,
+    }
+
 
 class UpdateItemBody(BaseModel):
     display_name: Optional[str] = None
@@ -772,6 +805,7 @@ class UpdateItemBody(BaseModel):
     purchase_date: Optional[date] = None
     expiration_date: Optional[date] = None
     status: Optional[str] = None
+
 
 @app.put("/items/{item_id}")
 def update_item(item_id: str, payload: UpdateItemBody, request: Request):
@@ -835,7 +869,7 @@ def trigger_notification_check(request: Request):
     headers, error = get_user_headers(request)
     if error:
         return error
-    
+
     try:
         result = check_and_notify_expiring_items()
         return {
@@ -870,17 +904,16 @@ def get_notification_status():
         ],
     }
 
+
 ## Open food facts api endpoint
 
 OFF_URL = "https://world.openfoodfacts.org/api/v2/product/"
 
+
 @app.get("/product/{barcode}")
 def get_product(barcode: str):
     response = requests.get(
-        f"{OFF_URL}{barcode}.json",
-        headers={
-            "User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"
-        }
+        f"{OFF_URL}{barcode}.json", headers={"User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"}
     )
 
     if response.status_code != 200:
@@ -890,7 +923,7 @@ def get_product(barcode: str):
 
     if data.get("status") == 0:
         return {"error": "Product not found"}
-    
+
     product = data["product"]
 
     return {
@@ -905,10 +938,8 @@ def get_product(barcode: str):
             "protein": product.get("nutriments", {}).get("proteins_100g"),
             "fat": product.get("nutriments", {}).get("fat_100g"),
             "carbs": product.get("nutriments", {}).get("carbohydrates_100g"),
-        }
+        },
     }
-
-    
 
 
 if __name__ == "__main__":

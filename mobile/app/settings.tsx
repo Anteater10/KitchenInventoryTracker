@@ -18,6 +18,7 @@ import { ThemedText } from "@/components/themed-text";
 import { useSettings } from "@/context/settings-context";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import UniversalHeader from "@/components/UniversalHeader";
 
 function parseTimeStringToDate(time: string): Date {
   const [hStr, mStr] = time.split(":");
@@ -159,12 +160,12 @@ export default function SettingsScreen() {
       testID="settings-screen-touch-dismiss"
     >
       <ThemedView style={styles.container}>
+        <UniversalHeader 
+          title="Settings" 
+          subtitle="Preferences" 
+          showBackButton={true} 
+        />
         <View style={styles.content}>
-          <ThemedText style={styles.title}>Settings</ThemedText>
-          <ThemedText style={styles.subtitle}>
-            Device-local preferences
-          </ThemedText>
-
           <View style={styles.section}>
             <ThemedText style={styles.sectionTitle}>
               Warning buffer (days)
@@ -288,11 +289,11 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 60,
-    paddingHorizontal: 24,
   },
   content: {
     flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 20,
   },
   title: {
     fontSize: 24,

@@ -347,7 +347,6 @@ export default function InventoryScreen() {
       <UniversalHeader
         title="Kitchen"
         subtitle={`${inventoryItems.length} items tracked`}
-        onAddPress={() => setIsAddMenuVisible(true)}
         showProfileButton
       />
 

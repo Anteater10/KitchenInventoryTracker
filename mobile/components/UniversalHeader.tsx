@@ -11,18 +11,16 @@ import { useAuth } from "@/context/auth-context";
 interface Props {
   title?: string;
   subtitle?: string;
-  showAddButton?: boolean;
   showProfileButton?: boolean;
-  onAddPress?: () => void;
+  showBackButton?: boolean;
   onProfilePress?: () => void;
 }
 
 export default function UniversalHeader({
   title,
   subtitle,
-  showAddButton,
   showProfileButton,
-  onAddPress,
+  showBackButton,
   onProfilePress,
 }: Props) {
   const [isMenuVisible, setIsMenuVisible] = useState(false);
@@ -58,14 +56,13 @@ export default function UniversalHeader({
   return (
     <View style={styles.header}>
       <View style={styles.titleRow}>
-        {showAddButton ? (
-          <Pressable style={styles.iconButton} onPress={onAddPress}>
-            <Ionicons name="add" size={24} color="#007AFF" />
+        {showBackButton ? (
+          <Pressable style={styles.iconButton} onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={24} color="#007AFF" />
           </Pressable>
         ) : (
           <View style={styles.spacer} />
         )}
-
         <View style={styles.centeredTextGroup}>
           {title && <ThemedText type="title">{title}</ThemedText>}
           {subtitle && (

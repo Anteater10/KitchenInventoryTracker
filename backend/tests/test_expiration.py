@@ -1,4 +1,5 @@
 """Unit tests for app.utils.expiration."""
+
 from datetime import date
 
 import pytest

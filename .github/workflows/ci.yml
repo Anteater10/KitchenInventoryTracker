@@ -19,6 +19,9 @@ jobs:
   backend-ci:
     name: backend-ci
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      KIT_DISABLE_SCHEDULER: "1"
 
     steps:
       - name: Checkout
@@ -64,6 +67,7 @@ jobs:
   mobile-ci:
     name: mobile-ci
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
       EXPO_PUBLIC_SUPABASE_ANON_KEY: test-anon-key

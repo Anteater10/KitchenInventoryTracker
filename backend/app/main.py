@@ -762,6 +762,7 @@ def delete_item(item_id: str, request: Request):
         "deleted_id": item_id,
     }
 
+
 class UpdateItemBody(BaseModel):
     display_name: Optional[str] = None
     category: Optional[str] = None
@@ -771,15 +772,16 @@ class UpdateItemBody(BaseModel):
     expiration_date: Optional[date] = None
     status: Optional[str] = None
 
+
 @app.put("/items/{item_id}")
 def update_item(item_id: str, payload: UpdateItemBody, request: Request):
     headers, error = get_user_headers(request)
     if error:
         return error
-    
+
     # exclude unset fields
     update_data = payload.dict(exclude_unset=True)
-    
+
     # display_name to the DB column name if they differ
     if "display_name" in update_data:
         update_data["display_name"] = update_data.pop("display_name")

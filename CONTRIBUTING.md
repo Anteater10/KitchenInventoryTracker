@@ -15,6 +15,9 @@ The goal of this guide is simple: help you avoid opening a PR that fails on basi
 
 ### Backend (Python + Ruff + Pytest)
 
+Use any Python environment you prefer (project venv, global Python, pyenv, conda, etc.).
+The only requirement is that the environment you run commands from has the backend dev dependencies installed.
+
 ```bash
 cd backend
 python3 -m venv .venv
@@ -43,19 +46,33 @@ cd ..
 
 Run the checks for the part of the repo you changed.
 
+### Backend Command Prefix (Choose One)
+
+Use whichever command style matches your setup:
+
+- Activated Python environment:
+  - `ruff ...`
+  - `pytest ...`
+- Project venv without activating:
+  - `backend/.venv/bin/ruff ...`
+  - `backend/.venv/bin/pytest ...`
+- Module form (works if installed in the Python you are using):
+  - `python -m ruff ...`
+  - `python -m pytest ...`
+
 ### If You Changed Backend Code
 
 ```bash
-backend/.venv/bin/ruff check backend/app backend/tests
-backend/.venv/bin/ruff format --check backend/app backend/tests
-backend/.venv/bin/pytest -c backend/pytest.ini backend/tests
+ruff check backend/app backend/tests
+ruff format --check backend/app backend/tests
+pytest -c backend/pytest.ini backend/tests
 ```
 
 If Ruff format check fails:
 
 ```bash
-backend/.venv/bin/ruff format backend/app backend/tests
-backend/.venv/bin/ruff format --check backend/app backend/tests
+ruff format backend/app backend/tests
+ruff format --check backend/app backend/tests
 ```
 
 ### If You Changed Mobile Code
@@ -95,9 +112,9 @@ If your team prefers rebasing, use rebase instead of merge.
 #### Backend
 
 ```bash
-backend/.venv/bin/ruff check backend/app backend/tests
-backend/.venv/bin/ruff format --check backend/app backend/tests
-backend/.venv/bin/pytest -c backend/pytest.ini --cov=app --cov-report=term-missing --cov-report=xml:backend/coverage.xml backend/tests
+ruff check backend/app backend/tests
+ruff format --check backend/app backend/tests
+pytest -c backend/pytest.ini --cov=app --cov-report=term-missing --cov-report=xml:backend/coverage.xml backend/tests
 python3 -m compileall backend/app
 ```
 
@@ -118,20 +135,32 @@ Ruff is used for backend linting and formatting checks in CI.
 ### Check (no changes)
 
 ```bash
-backend/.venv/bin/ruff check backend/app backend/tests
-backend/.venv/bin/ruff format --check backend/app backend/tests
+ruff check backend/app backend/tests
+ruff format --check backend/app backend/tests
 ```
 
 ### Auto-format
 
 ```bash
-backend/.venv/bin/ruff format backend/app backend/tests
+ruff format backend/app backend/tests
 ```
 
 ### Optional autofix for lint issues (review the diff)
 
 ```bash
-backend/.venv/bin/ruff check --fix backend/app backend/tests
+ruff check --fix backend/app backend/tests
+```
+
+If you are not in an activated environment, use either:
+
+```bash
+backend/.venv/bin/ruff ...
+```
+
+or
+
+```bash
+python -m ruff ...
 ```
 
 ## Tests: When You Need to Add Them
@@ -206,4 +235,3 @@ Examples:
 - `mobile/coverage/`
 - `mobile/dist-web/`
 - `.ai/` (local agent context only)
-

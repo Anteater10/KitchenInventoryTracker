@@ -72,6 +72,7 @@ export default function InventoryScreen() {
     deleteItem,
     loading,
     refreshInventory,
+    invalidateStats,
   } = useInventory();
   const { session } = useAuth();
 
@@ -185,6 +186,7 @@ export default function InventoryScreen() {
         swipeRef?.close();
         deleteItem(item.id);
         await cancelItemNotifications(item.id);
+        invalidateStats();
       } else {
         swipeRef?.close();
         Alert.alert("Error", data.message ?? "Failed to update item.");

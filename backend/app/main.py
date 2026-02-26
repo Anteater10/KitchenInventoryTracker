@@ -667,6 +667,7 @@ def get_recipe_info(recipe_id: int):
 class NewItemBody(BaseModel):
     household_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
+    category: str = "Other"
     quantity: float = Field(..., gt=0)
     unit: str = Field(..., min_length=1)
     purchase_date: Optional[date] = None
@@ -691,6 +692,7 @@ def create_item(payload: NewItemBody, request: Request):
         "household_id": payload.household_id,
         "canonical_name": payload.name.strip().lower(),
         "display_name": payload.name.strip(),
+        "category": payload.category,
         "quantity": payload.quantity,
         "unit": payload.unit,
         "purchase_date": purchase_date.isoformat(),
@@ -760,12 +762,28 @@ def delete_item(item_id: str, request: Request):
         "deleted_id": item_id,
     }
 
+class UpdateItemBody(BaseModel):
+    display_name: Optional[str] = None
+    category: Optional[str] = None
+    quantity: Optional[float] = None
+    unit: Optional[str] = None
+    purchase_date: Optional[date] = None
+    expiration_date: Optional[date] = None
+    status: Optional[str] = None
 
 @app.put("/items/{item_id}")
-def update_item(item_id: str, item: dict, request: Request):
+def update_item(item_id: str, payload: UpdateItemBody, request: Request):
     headers, error = get_user_headers(request)
     if error:
         return error
+    
+    # exclude unset fields
+    update_data = payload.dict(exclude_unset=True)
+    
+    # display_name to the DB column name if they differ
+    if "display_name" in update_data:
+        update_data["display_name"] = update_data.pop("display_name")
+
     r = requests.patch(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
         headers={
@@ -773,7 +791,7 @@ def update_item(item_id: str, item: dict, request: Request):
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         },
-        json=item,
+        json=update_data,
         timeout=5,
     )
     if r.status_code != 200:

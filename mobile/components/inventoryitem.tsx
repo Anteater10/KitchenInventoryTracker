@@ -98,8 +98,7 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
         },
       ]}
     >
-      
-          <Modal
+      <Modal
         visible={fridgeModalVisible}
         transparent
         animationType="fade"
@@ -149,11 +148,7 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
         android_ripple={{ color: "rgba(0,0,0,0.05)" }}
       >
         <View style={styles.leftSection}>
-          {isApple ? (
-            <IconSymbol name="bag.fill" size={24} color={colors.text} />
-          ) : (
-            <Ionicons name="bag-handle" size={24} color={colors.text} />
-          )}
+          <Ionicons name={iconName as any} size={24} color={colors.text} />
 
           <View style={styles.textDetails}>
             <View style={styles.nameRow}>

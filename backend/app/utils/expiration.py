@@ -12,7 +12,9 @@ def parse_iso_date(s: Optional[str]):
         return None
 
 
-def days_left(expiration_date: Optional[str], today: Optional[date] = None) -> Optional[int]:
+def days_left(
+    expiration_date: Optional[str], today: Optional[date] = None
+) -> Optional[int]:
     d = parse_iso_date(expiration_date)
     if not d:
         return None
@@ -36,7 +38,9 @@ def expiration_weight(dleft: Optional[int]) -> float:
 
 
 def is_expiring_soon(
-    expiration_date: Optional[str], threshold_days: int = 3, today: Optional[date] = None
+    expiration_date: Optional[str],
+    threshold_days: int = 3,
+    today: Optional[date] = None,
 ) -> bool:
     """Return True if the given ISO `expiration_date` is within `threshold_days` from `today`.
 
@@ -51,7 +55,9 @@ def is_expiring_soon(
 
 
 def list_expiring_items(
-    inventory_items: List[Dict[str, Any]], threshold_days: int = 3, today: Optional[date] = None
+    inventory_items: List[Dict[str, Any]],
+    threshold_days: int = 3,
+    today: Optional[date] = None,
 ) -> List[Dict[str, Any]]:
     """Filter `inventory_items` and return those that are expiring soon.
 

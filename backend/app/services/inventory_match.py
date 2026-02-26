@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 from utils.expiration import days_left, expiration_weight
 from utils.units import normalize_unit, to_base
 
+
 def _norm(s: Optional[str]) -> str:
     return (s or "").strip().lower()
 
@@ -30,7 +31,9 @@ def find_inventory_match(
     return None
 
 
-def build_inventory_index(inventory_items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+def build_inventory_index(
+    inventory_items: List[Dict[str, Any]],
+) -> Dict[str, Dict[str, Any]]:
     """
     Map canonical_name -> earliest-expiring active batch.
     This respects your batch-based DB model.
@@ -58,6 +61,7 @@ def build_inventory_index(inventory_items: List[Dict[str, Any]]) -> Dict[str, Di
 
     return best
 
+
 def find_inventory_key(name: str, keys: List[str]) -> Optional[str]:
     """
     Returns best-matching inventory canonical key for an ingredient name.
@@ -82,7 +86,9 @@ def find_inventory_key(name: str, keys: List[str]) -> Optional[str]:
     return None
 
 
-def build_inventory_totals(inventory_items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+def build_inventory_totals(
+    inventory_items: List[Dict[str, Any]],
+) -> Dict[str, Dict[str, Any]]:
     """
     Sum inventory quantities across batches by canonical key and unit kind.
     Output:
@@ -138,23 +144,30 @@ def recipe_has_sufficient_inventory(
         unit = normalize_unit(u.get("unit") or "ea")
         need_conv = to_base(amount, unit)
         if need_conv is None:
-            problems.append({"ingredient": name_raw, "reason": "unit_not_supported", "unit": unit})
+            problems.append(
+                {"ingredient": name_raw, "reason": "unit_not_supported", "unit": unit}
+            )
             continue
 
         need_kind, need_base = need_conv
-        have_base = float(inv_totals.get(inv_key, {}).get("by_kind", {}).get(need_kind, 0.0))
+        have_base = float(
+            inv_totals.get(inv_key, {}).get("by_kind", {}).get(need_kind, 0.0)
+        )
 
         if have_base + 1e-9 < need_base:
-            problems.append({
-                "ingredient": name_raw,
-                "reason": "insufficient",
-                "inventory_key": inv_key,
-                "need_kind": need_kind,
-                "have_base": have_base,
-                "need_base": need_base,
-            })
+            problems.append(
+                {
+                    "ingredient": name_raw,
+                    "reason": "insufficient",
+                    "inventory_key": inv_key,
+                    "need_kind": need_kind,
+                    "have_base": have_base,
+                    "need_base": need_base,
+                }
+            )
 
     return (len(problems) == 0), problems
+
 
 def enrich_findbyingredients_recipe(
     recipe: Dict[str, Any],

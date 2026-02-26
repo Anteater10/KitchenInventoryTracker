@@ -12,7 +12,6 @@ _UNIT_TABLE = {
     "kg": ("mass", 1000.0),
     "oz": ("mass", 28.349523125),
     "lb": ("mass", 453.59237),
-
     # volume
     "ml": ("vol", 1.0),
     "l": ("vol", 1000.0),
@@ -20,10 +19,10 @@ _UNIT_TABLE = {
     "tsp": ("vol", 4.92892159375),
     "tbsp": ("vol", 14.78676478125),
     "cup": ("vol", 236.5882365),
-
     # each
     "ea": ("each", 1.0),
 }
+
 
 def normalize_unit(u: Optional[str]) -> str:
     u = (u or "").strip().lower().replace(" ", "_")
@@ -54,6 +53,7 @@ def normalize_unit(u: Optional[str]) -> str:
         return "ea"
 
     return u
+
 
 def to_base(amount: float, unit: str) -> Optional[Tuple[str, float]]:
     """

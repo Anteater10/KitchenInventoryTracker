@@ -18,8 +18,16 @@ import logging
 from services.inventory_match import score_and_sort_findbyingredients
 from services.notifications import check_and_notify_expiring_items
 from utils.expiration import list_expiring_items
+<<<<<<< HEAD
 from services.inventory_match import build_inventory_totals, recipe_has_sufficient_inventory, find_inventory_key
 from services.pricing import get_estimated_price, prefetch_prices_for_items
+=======
+from services.inventory_match import (
+    build_inventory_totals,
+    recipe_has_sufficient_inventory,
+    find_inventory_key,
+)
+>>>>>>> 683460e2 (jt - format backend with ruff)
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -105,7 +113,10 @@ def get_user_headers(request: Request):
     if not auth_header:
         return None, {"ok": False, "message": "Missing Authorization header"}
     if not SUPABASE_ANON_KEY:
-        return None, {"ok": False, "message": "Missing SUPABASE_ANON_KEY in backend/.env"}
+        return None, {
+            "ok": False,
+            "message": "Missing SUPABASE_ANON_KEY in backend/.env",
+        }
     return {
         "apikey": SUPABASE_ANON_KEY,
         "Authorization": auth_header,
@@ -295,7 +306,10 @@ def join_household(payload: JoinHouseholdBody, request: Request):
     if not SUPABASE_KEY:
         return JSONResponse(
             status_code=500,
-            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+            content={
+                "ok": False,
+                "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY",
+            },
         )
     code = payload.invite_code.strip().upper()
     r = requests.get(
@@ -307,7 +321,11 @@ def join_household(payload: JoinHouseholdBody, request: Request):
         timeout=5,
     )
     if r.status_code != 200:
-        return {"ok": False, "message": "Failed to look up household", "status": r.status_code}
+        return {
+            "ok": False,
+            "message": "Failed to look up household",
+            "status": r.status_code,
+        }
     rows = r.json()
     if not rows:
         return JSONResponse(
@@ -332,7 +350,10 @@ def join_household(payload: JoinHouseholdBody, request: Request):
     if member_r.status_code == 409:
         return JSONResponse(
             status_code=409,
-            content={"ok": False, "message": "You are already a member of this household"},
+            content={
+                "ok": False,
+                "message": "You are already a member of this household",
+            },
         )
     return {
         "ok": False,
@@ -354,7 +375,10 @@ def generate_household_invite_code(household_id: str, request: Request):
     if not SUPABASE_KEY:
         return JSONResponse(
             status_code=500,
-            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+            content={
+                "ok": False,
+                "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY",
+            },
         )
     # Check user is a member of this household
     mem_r = requests.get(
@@ -425,7 +449,11 @@ def get_household_inventory(household_id: str, request: Request):
     )
 
     if r.status_code != 200:
-        return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
+        return {
+            "ok": False,
+            "error": "Failed to fetch inventory",
+            "status": r.status_code,
+        }
 
     return {"ok": True, "household_id": household_id, "items": r.json()}
 
@@ -451,7 +479,11 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
     except requests.RequestException as e:
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "error": "Failed to reach database", "message": str(e)},
+            content={
+                "ok": False,
+                "error": "Failed to reach database",
+                "message": str(e),
+            },
         )
 
     if r.status_code != 200:
@@ -502,7 +534,8 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             cat = (x.get("canonical_name") or "").strip() or "unknown"
             by_cat.setdefault(cat, []).append(x)
         best_cat = max(
-            by_cat.keys(), key=lambda c: sum(float(x.get("quantity") or 0) for x in by_cat[c])
+            by_cat.keys(),
+            key=lambda c: sum(float(x.get("quantity") or 0) for x in by_cat[c]),
         )
         best_items = by_cat[best_cat]
         best_qty = sum(float(x.get("quantity") or 0) for x in best_items)
@@ -529,7 +562,9 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             consumed_by_cat.setdefault(cat, []).append(x)
         sorted_cats = sorted(
             consumed_by_cat.keys(),
-            key=lambda c: sum(float(x.get("quantity") or 0) for x in consumed_by_cat[c]),
+            key=lambda c: sum(
+                float(x.get("quantity") or 0) for x in consumed_by_cat[c]
+            ),
             reverse=True,
         )
         for cat in sorted_cats[:3]:
@@ -537,7 +572,9 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             qty = sum(float(x.get("quantity") or 0) for x in items)
             unit = most_common_unit(items)
             display = (items[0].get("display_name") or cat).strip() or cat.title()
-            top_consumed.append({"display_name": display, "quantity": qty, "unit": unit})
+            top_consumed.append(
+                {"display_name": display, "quantity": qty, "unit": unit}
+            )
 
     # Money saved estimate: use pricing service on consumed items (no ZIP path).
     consumed_tuples = [
@@ -598,6 +635,7 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
         "money_saved_estimate": money_saved_estimate,
     }
 
+
 @app.get("/households/{household_id}/recipes/expiring")
 def recipes_using_expiring_inventory(
     household_id: str,
@@ -634,7 +672,11 @@ def recipes_using_expiring_inventory(
     if inv.status_code != 200:
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "message": "Failed to fetch inventory", "status": inv.status_code},
+            content={
+                "ok": False,
+                "message": "Failed to fetch inventory",
+                "status": inv.status_code,
+            },
         )
 
     inventory_items = inv.json() if isinstance(inv.json(), list) else []
@@ -642,7 +684,12 @@ def recipes_using_expiring_inventory(
     # Use the existing Issue #37 logic
     expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
     if not expiring_items:
-        return {"ok": True, "household_id": household_id, "window_days": window_days, "results": []}
+        return {
+            "ok": True,
+            "household_id": household_id,
+            "window_days": window_days,
+            "results": [],
+        }
 
     expiring_items.sort(key=lambda it: it.get("days_left", 10**9))  # soonest first
 
@@ -668,7 +715,11 @@ def recipes_using_expiring_inventory(
     if spoon.status_code != 200:
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "message": "Failed to fetch recipes", "spoonacular_status": spoon.status_code},
+            content={
+                "ok": False,
+                "message": "Failed to fetch recipes",
+                "spoonacular_status": spoon.status_code,
+            },
         )
 
     candidates = spoon.json() if isinstance(spoon.json(), list) else []
@@ -685,7 +736,9 @@ def recipes_using_expiring_inventory(
     results = []
     for recipe in candidates:
         used = recipe.get("usedIngredients") or []
-        used_names = [(u.get("name") or u.get("original") or "").strip().lower() for u in used]
+        used_names = [
+            (u.get("name") or u.get("original") or "").strip().lower() for u in used
+        ]
 
         uses_expiring = []
         for uname in used_names:
@@ -710,7 +763,10 @@ def recipes_using_expiring_inventory(
         results.append(out)
 
     # prioritize recipes that use more expiring items
-    results.sort(key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])), reverse=True)
+    results.sort(
+        key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])),
+        reverse=True,
+    )
 
     return {
         "ok": True,
@@ -719,6 +775,7 @@ def recipes_using_expiring_inventory(
         "seed_ingredients": seed_names,
         "results": results,
     }
+
 
 @app.get("/recipes/search")
 def search_recipes(query: str, number: int = 10):
@@ -816,7 +873,11 @@ def get_recipe_info(recipe_id: int):
     )
 
     if r.status_code != 200:
-        return {"ok": False, "message": "Failed to fetch recipe info", "status": r.status_code}
+        return {
+            "ok": False,
+            "message": "Failed to fetch recipe info",
+            "status": r.status_code,
+        }
 
     return {"ok": True, "recipe": r.json()}
 
@@ -967,7 +1028,11 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
             "supabase_error": r.text,
         }
 
-    return {"ok": True, "message": f"Item with id {item_id} has been updated.", "item": r.json()[0]}
+    return {
+        "ok": True,
+        "message": f"Item with id {item_id} has been updated.",
+        "item": r.json()[0],
+    }
 
 
 @app.get("/pricing/estimate")
@@ -1021,7 +1086,9 @@ def get_notification_status():
             {
                 "id": job.id,
                 "name": job.name,
-                "next_run": job.next_run_time.isoformat() if job.next_run_time else None,
+                "next_run": job.next_run_time.isoformat()
+                if job.next_run_time
+                else None,
             }
             for job in jobs
         ],
@@ -1036,7 +1103,8 @@ OFF_URL = "https://world.openfoodfacts.org/api/v2/product/"
 @app.get("/product/{barcode}")
 def get_product(barcode: str):
     response = requests.get(
-        f"{OFF_URL}{barcode}.json", headers={"User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"}
+        f"{OFF_URL}{barcode}.json",
+        headers={"User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"},
     )
 
     if response.status_code != 200:

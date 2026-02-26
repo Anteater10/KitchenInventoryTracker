@@ -18,16 +18,8 @@ import logging
 from services.inventory_match import score_and_sort_findbyingredients
 from services.notifications import check_and_notify_expiring_items
 from utils.expiration import list_expiring_items
-<<<<<<< HEAD
 from services.inventory_match import build_inventory_totals, recipe_has_sufficient_inventory, find_inventory_key
 from services.pricing import get_estimated_price, prefetch_prices_for_items
-=======
-from services.inventory_match import (
-    build_inventory_totals,
-    recipe_has_sufficient_inventory,
-    find_inventory_key,
-)
->>>>>>> 683460e2 (jt - format backend with ruff)
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"

@@ -78,9 +78,7 @@ def get_expiring_items(days_ahead: int = 7) -> List[Dict]:
                         }
                     )
             except (ValueError, TypeError) as e:
-                logger.warning(
-                    f"Invalid expiration_date for item {item.get('id')}: {e}"
-                )
+                logger.warning(f"Invalid expiration_date for item {item.get('id')}: {e}")
                 continue
 
         return filtered_items

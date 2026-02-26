@@ -18,7 +18,11 @@ import logging
 from services.inventory_match import score_and_sort_findbyingredients
 from services.notifications import check_and_notify_expiring_items
 from utils.expiration import list_expiring_items
-from services.inventory_match import build_inventory_totals, recipe_has_sufficient_inventory, find_inventory_key
+from services.inventory_match import (
+    build_inventory_totals,
+    recipe_has_sufficient_inventory,
+    find_inventory_key,
+)
 from services.pricing import get_estimated_price, prefetch_prices_for_items
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -554,9 +558,7 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             consumed_by_cat.setdefault(cat, []).append(x)
         sorted_cats = sorted(
             consumed_by_cat.keys(),
-            key=lambda c: sum(
-                float(x.get("quantity") or 0) for x in consumed_by_cat[c]
-            ),
+            key=lambda c: sum(float(x.get("quantity") or 0) for x in consumed_by_cat[c]),
             reverse=True,
         )
         for cat in sorted_cats[:3]:
@@ -564,9 +566,7 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             qty = sum(float(x.get("quantity") or 0) for x in items)
             unit = most_common_unit(items)
             display = (items[0].get("display_name") or cat).strip() or cat.title()
-            top_consumed.append(
-                {"display_name": display, "quantity": qty, "unit": unit}
-            )
+            top_consumed.append({"display_name": display, "quantity": qty, "unit": unit})
 
     # Money saved estimate: use pricing service on consumed items (no ZIP path).
     consumed_tuples = [
@@ -728,9 +728,7 @@ def recipes_using_expiring_inventory(
     results = []
     for recipe in candidates:
         used = recipe.get("usedIngredients") or []
-        used_names = [
-            (u.get("name") or u.get("original") or "").strip().lower() for u in used
-        ]
+        used_names = [(u.get("name") or u.get("original") or "").strip().lower() for u in used]
 
         uses_expiring = []
         for uname in used_names:
@@ -1078,9 +1076,7 @@ def get_notification_status():
             {
                 "id": job.id,
                 "name": job.name,
-                "next_run": job.next_run_time.isoformat()
-                if job.next_run_time
-                else None,
+                "next_run": job.next_run_time.isoformat() if job.next_run_time else None,
             }
             for job in jobs
         ],
@@ -1124,6 +1120,7 @@ def get_product(barcode: str):
         },
     }
 
+
 @app.get("/households/{household_id}/recipes/expiring")
 def recipes_using_expiring_inventory(
     household_id: str,
@@ -1160,7 +1157,11 @@ def recipes_using_expiring_inventory(
     if inv.status_code != 200:
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "message": "Failed to fetch inventory", "status": inv.status_code},
+            content={
+                "ok": False,
+                "message": "Failed to fetch inventory",
+                "status": inv.status_code,
+            },
         )
 
     inventory_items = inv.json() if isinstance(inv.json(), list) else []
@@ -1194,7 +1195,11 @@ def recipes_using_expiring_inventory(
     if spoon.status_code != 200:
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "message": "Failed to fetch recipes", "spoonacular_status": spoon.status_code},
+            content={
+                "ok": False,
+                "message": "Failed to fetch recipes",
+                "spoonacular_status": spoon.status_code,
+            },
         )
 
     candidates = spoon.json() if isinstance(spoon.json(), list) else []
@@ -1236,7 +1241,9 @@ def recipes_using_expiring_inventory(
         results.append(out)
 
     # prioritize recipes that use more expiring items
-    results.sort(key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])), reverse=True)
+    results.sort(
+        key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])), reverse=True
+    )
 
     return {
         "ok": True,
@@ -1244,7 +1251,7 @@ def recipes_using_expiring_inventory(
         "window_days": window_days,
         "seed_ingredients": seed_names,
         "results": results,
-    }    
+    }
 
 
 if __name__ == "__main__":

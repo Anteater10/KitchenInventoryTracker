@@ -12,9 +12,7 @@ def parse_iso_date(s: Optional[str]):
         return None
 
 
-def days_left(
-    expiration_date: Optional[str], today: Optional[date] = None
-) -> Optional[int]:
+def days_left(expiration_date: Optional[str], today: Optional[date] = None) -> Optional[int]:
     d = parse_iso_date(expiration_date)
     if not d:
         return None

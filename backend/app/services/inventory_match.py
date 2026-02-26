@@ -144,15 +144,11 @@ def recipe_has_sufficient_inventory(
         unit = normalize_unit(u.get("unit") or "ea")
         need_conv = to_base(amount, unit)
         if need_conv is None:
-            problems.append(
-                {"ingredient": name_raw, "reason": "unit_not_supported", "unit": unit}
-            )
+            problems.append({"ingredient": name_raw, "reason": "unit_not_supported", "unit": unit})
             continue
 
         need_kind, need_base = need_conv
-        have_base = float(
-            inv_totals.get(inv_key, {}).get("by_kind", {}).get(need_kind, 0.0)
-        )
+        have_base = float(inv_totals.get(inv_key, {}).get("by_kind", {}).get(need_kind, 0.0))
 
         if have_base + 1e-9 < need_base:
             problems.append(

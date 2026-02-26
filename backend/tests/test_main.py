@@ -102,9 +102,7 @@ class TestJoinHousehold:
 class TestGetHouseholdInventory:
     def test_returns_error_when_no_auth_header(self, client):
         r = client.get("/households/hh-1/inventory")
-        assert (
-            r.status_code == 200
-        )  # main returns error dict, not 401 for get_user_headers
+        assert r.status_code == 200  # main returns error dict, not 401 for get_user_headers
         assert r.json().get("ok") is False
         assert (
             "authorization" in r.json().get("message", "").lower()
@@ -208,9 +206,7 @@ class TestDeleteItem:
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
             mget.return_value.status_code = 200
             mget.return_value.json.return_value = []
-            r = client.delete(
-                "/items/item-1", headers={"Authorization": "Bearer fake-jwt"}
-            )
+            r = client.delete("/items/item-1", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 200
         assert r.json()["ok"] is False
         assert "not found" in r.json().get("message", "").lower()
@@ -229,9 +225,7 @@ class TestRecipesSearch:
             patch("app.main.requests.get") as mget,
         ):
             mget.return_value.status_code = 200
-            mget.return_value.json.return_value = {
-                "results": [{"id": 1, "title": "Pasta"}]
-            }
+            mget.return_value.json.return_value = {"results": [{"id": 1, "title": "Pasta"}]}
             r = client.get("/recipes/search", params={"query": "pasta"})
         assert r.status_code == 200
         assert r.json()["ok"] is True

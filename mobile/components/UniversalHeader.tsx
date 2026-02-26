@@ -1,6 +1,7 @@
 // mobile/components/UniversalHeader.tsx
 import { useState } from "react";
-import { View, Pressable, StyleSheet, Modal, TouchableWithoutFeedback, Alert, Platform } from "react-native";
+import { View, Pressable, StyleSheet, Modal, TouchableWithoutFeedback, Alert } from "react-native";
+import {useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { ThemedText } from "./themed-text";
@@ -27,6 +28,7 @@ export default function UniversalHeader({
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const { signOut } = useAuth();
   const colorScheme = useColorScheme() ?? "light";
+  const router = useRouter();
 
   const handleProfilePress = () => {
     setIsMenuVisible(true);
@@ -101,6 +103,19 @@ export default function UniversalHeader({
                       <ThemedText style={styles.menuText}>My Profile</ThemedText>
                     </Pressable>
                     
+                    <View style={styles.menuSeparator} />
+
+                    <Pressable
+                    style={styles.menuItem}
+                    onPress={() => {
+                      setIsMenuVisible(false);
+                      router.push("/settings")
+                    }}
+                    >
+                      <Ionicons name="settings-outline" size={18} color="#4B5563" />
+                      <ThemedText style={styles.menuText}>Settings</ThemedText>
+                    </Pressable>
+
                     <View style={styles.menuSeparator} />
 
                     <Pressable 

@@ -29,7 +29,7 @@ export default function HomeScreen() {
     cachedWeeklyStatsInvalidationVersion,
     setCachedWeeklyStats,
   } = useInventory();
-  const { profile, signOut } = useAuth();
+  const { profile } = useAuth();
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
   const colors = Colors[colorScheme];
@@ -354,7 +354,6 @@ export default function HomeScreen() {
           profile?.display_name ? `Hi, ${profile.display_name}` : "Welcome back"
         }
         showProfileButton={true}
-        onProfilePress={signOut}
       />
 
       <ScrollView
@@ -426,15 +425,6 @@ const styles = StyleSheet.create({
   headerRow: {
     alignItems: "center",
   },
-  signOut: {
-    position: "absolute",
-    right: 0,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: "rgba(150,150,150,0.12)",
-  },
-  signOutText: { fontWeight: "600" },
   subtitle: { textAlign: "center", opacity: 0.7, marginBottom: 6 },
   placeholder: { textAlign: "center", marginTop: 12, opacity: 0.7 },
 

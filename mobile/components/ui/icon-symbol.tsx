@@ -18,6 +18,7 @@ const MAPPING = {
   "archivebox.fill": "archive",
   "fork.knife": "restaurant",
   "person.3.fill": "group",
+  'plus': 'add',
 } as const satisfies Partial<
   Record<SymbolViewProps["name"], MaterialIconName>
 >;

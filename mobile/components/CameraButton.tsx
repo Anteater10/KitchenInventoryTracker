@@ -20,6 +20,8 @@ import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import { fetchProductByBarcode } from "@/utils/barcodeProduct";
 
 export type CameraButtonHandle = {
   openCamera: () => Promise<void>;
@@ -39,43 +41,56 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
   const [modalOpen, setModalOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const { session } = useAuth();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanned, setScanned] = useState(false);
+  const [loadingProduct, setLoadingProduct] = useState(false);
 
   const pendingRetakeRef = useRef(false);
+  const scannedRef = useRef(false);
+
 
   const openCamera = useCallback(async () => {
-    try {
-      if (Platform.OS === "web") {
-        onError("Camera is not supported on web.");
-        return;
-      }
-
-      const permissions = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permissions.granted) {
-        onError("Camera permission is required.");
-        return;
-      }
-
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 1,
-        allowsEditing: false,
-        exif: false,
-      });
-
-      if (result.canceled) return;
-
-      const uri = result.assets?.[0]?.uri;
-      if (!uri) {
-        onError("Failed to capture image.");
-        return;
-      }
-
-      setPreviewUri(uri);
-      setModalOpen(true);
-    } catch (e: any) {
-      onError(e?.message ?? "Failed to open camera.");
+    if (Platform.OS === "web") {
+      onError("Camera not supported on web.");
+      return;
     }
-  }, [onError]);
+
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        onError("Camera permission required.");
+        return;
+      }
+    }
+
+    scannedRef.current = false;
+    setScannerOpen(true);
+  }, [permission, requestPermission, onError]);
+
+  const handleBarCodeScanned = async ({ data }: { data: string }) => {
+    if (scannedRef.current) return; 
+    scannedRef.current = true;      
+    setScannerOpen(false);          
+
+    try {
+      setLoadingProduct(true);
+      const product = await fetchProductByBarcode(
+        data,
+        session?.access_token
+      );
+      setLoadingProduct(false);
+
+      if (product?.error) {
+        onError(product.error);
+        return;
+      }
+      alert(`Scanned product: ${product.name ?? product.display_name ?? data}`);
+      onSuccess(product);
+    } catch (e: any) {
+      onError(e?.message ?? "Failed to fetch product.");
+    }
+  };
 
   useImperativeHandle(ref, () => ({ openCamera }), [openCamera]);
 
@@ -210,6 +225,38 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
           </View>
+        </View>
+      </Modal>
+      <Modal visible={scannerOpen} animationType="slide">
+        <View style={{ flex: 1 }}>
+          <CameraView
+            style={{ flex: 1 }}
+            barcodeScannerSettings={{
+              barcodeTypes: [
+                "ean13",
+                "ean8",
+                "upc_a",
+                "upc_e",
+                "code128",
+                "qr",
+              ],
+            }}
+            onBarcodeScanned={scannedRef.current ? undefined : handleBarCodeScanned}
+          />
+
+          <Pressable
+            onPress={() => setScannerOpen(false)}
+            style={{
+              position: "absolute",
+              bottom: 40,
+              alignSelf: "center",
+              backgroundColor: "white",
+              padding: 14,
+              borderRadius: 12,
+            }}
+          >
+            <Text>Cancel</Text>
+          </Pressable>
         </View>
       </Modal>
     </>

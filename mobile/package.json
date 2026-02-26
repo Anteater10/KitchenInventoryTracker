@@ -10,7 +10,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "TZ=UTC jest",
-    "test:watch": "TZ=UTC jest --watch"
+    "test:watch": "TZ=UTC jest --watch",
+    "test:ci": "TZ=UTC jest --ci --coverage --watch=false",
+    "build:web": "expo export --platform web --output-dir dist-web"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

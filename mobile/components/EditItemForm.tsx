@@ -1,5 +1,5 @@
 // mobile/components/EditItemForm.tsx
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -15,8 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Item, ItemPayload } from "@/types/item";
-
-import Constants from "expo-constants";
+import DateLabelTooltip from "./DateLabelTooltip";
 
 type EditItemFormProps = {
   item: Item;
@@ -187,7 +186,10 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
           )}
         </View>
 
-        <Text style={styles.label}>Expiration Date (optional)</Text>
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>Expiration Date (optional)</Text>
+          <DateLabelTooltip itemName={display_name} />
+        </View>
         <View style={styles.dateRow}>
           <Pressable onPress={openExpirationPicker} style={[styles.dateButton, { flex: 1 }]}>
             <Text style={styles.dateText}>
@@ -272,6 +274,11 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: "700", marginBottom: 6, color: "#111827" },
   label: { fontSize: 12, fontWeight: "600", color: "#374151" },
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   input: { 
     borderWidth: 1, 
     borderColor: "#E5E7EB", 

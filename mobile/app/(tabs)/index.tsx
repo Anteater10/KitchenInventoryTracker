@@ -10,9 +10,10 @@ import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import type { WeeklyStats } from "@/types/stats";
 import {
   calculateDaysToExpiration,
-  getExpirationStatusFromDate,
+  isWithinWarningBuffer,
 } from "@/utils/expiration";
 import { useAuth } from "@/context/auth-context";
+import { useSettings } from "@/context/settings-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
@@ -29,6 +30,7 @@ export default function HomeScreen() {
     setCachedWeeklyStats,
   } = useInventory();
   const { profile, signOut } = useAuth();
+  const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
   const colors = Colors[colorScheme];
   const [stats, setStats] = useState<WeeklyStats | null>(null);
@@ -37,26 +39,41 @@ export default function HomeScreen() {
   const { session } = useAuth();
   const [insightsCollapsed, setInsightsCollapsed] = useState(false);
 
-  const counts = {
-    EXPIRED: 0,
-    IMMEDIATE: 0,
-    SOON: 0,
-    GOOD_TO_GO: 0,
-    UNKNOWN: 0,
-  };
-
-  for (const it of items) {
-    const status = getExpirationStatusFromDate(it.expiration_date) ?? "UNKNOWN";
-    counts[status]++;
-  }
+  const summary = items.reduce(
+    (acc, it) => {
+      const daysLeft = calculateDaysToExpiration(it.expiration_date);
+      if (daysLeft === null) {
+        acc.unknown += 1;
+      } else if (daysLeft < 0) {
+        acc.expired += 1;
+      } else if (isWithinWarningBuffer(daysLeft, warningBuffer ?? 3)) {
+        acc.warning += 1;
+      } else {
+        acc.ok += 1;
+      }
+      return acc;
+    },
+    { expired: 0, warning: 0, ok: 0, unknown: 0 },
+  );
 
   const urgent = items
-    .map((it) => ({
-      ...it,
-      daysLeft: calculateDaysToExpiration(it.expiration_date),
-      status: getExpirationStatusFromDate(it.expiration_date) ?? "UNKNOWN",
-    }))
-    .filter((it) => it.status !== "GOOD_TO_GO")
+    .map((it) => {
+      const daysLeft = calculateDaysToExpiration(it.expiration_date);
+      const withinWarning = isWithinWarningBuffer(
+        daysLeft,
+        warningBuffer ?? 3,
+      );
+      return {
+        ...it,
+        daysLeft,
+        withinWarning,
+      };
+    })
+    .filter(
+      (it) =>
+        it.daysLeft !== null &&
+        (it.daysLeft < 0 || it.withinWarning),
+    )
     .sort((a, b) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999))
     .slice(0, 5);
 
@@ -348,9 +365,9 @@ export default function HomeScreen() {
         {renderInsightsHeader()}
 
         <View style={styles.row}>
-          <StatCard title="Expired" value={counts.EXPIRED} />
-          <StatCard title="Urgent (≤3d)" value={counts.IMMEDIATE} />
-          <StatCard title="Soon (≤7d)" value={counts.SOON} />
+          <StatCard title="Expired" value={summary.expired} />
+          <StatCard title="Expiring soon" value={summary.warning} />
+          <StatCard title="Other items" value={summary.ok + summary.unknown} />
         </View>
 
         {urgent.length === 0 ? (

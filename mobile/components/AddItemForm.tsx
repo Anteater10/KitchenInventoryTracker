@@ -20,6 +20,15 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./CameraButton";
+import { setDateAdded } from "@/utils/dateAddedStorage";
+
+// export default function AddItemForm({
+//   householdId,
+//   onItemAdded,
+// }: {
+//   householdId: string;
+//   onItemAdded?: (item: Item) => void;
+// }) {
 import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
@@ -229,6 +238,8 @@ export default function AddItemForm({
     onItemAdded?.(newItem);
     // schedule notifications for this item (if expiration exists)
     scheduleNotificationsForItem(newItem);
+
+    await setDateAdded(newItem.id, new Date().toISOString());
 
     //setOpen(false);
     

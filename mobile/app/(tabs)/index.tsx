@@ -1,16 +1,17 @@
 // mobile/app/(tabs)/index.tsx
 import { useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator } from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import UniversalHeader from "@/components/UniversalHeader";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
+import type { WeeklyStats } from "@/types/stats";
 import {
   calculateDaysToExpiration,
   isWithinWarningBuffer,
 } from "@/utils/expiration";
-import type { WeeklyStats } from "@/types/stats";
 import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,7 +20,15 @@ import { Colors } from "@/constants/theme";
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { items, householdId } = useInventory();
+  const {
+    items,
+    householdId,
+    statsInvalidationVersion,
+    cachedWeeklyStats,
+    cachedWeeklyStatsHouseholdId,
+    cachedWeeklyStatsInvalidationVersion,
+    setCachedWeeklyStats,
+  } = useInventory();
   const { profile, signOut } = useAuth();
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
@@ -221,8 +230,7 @@ export default function HomeScreen() {
                   {stats.money_saved_estimate != null &&
                   stats.money_saved_estimate > 0 ? (
                     <ThemedText style={styles.moneySavedText}>
-                      ~${stats.money_saved_estimate.toFixed(2)} (estimate from
-                      items used)
+                      ${stats.money_saved_estimate.toFixed(2)}
                     </ThemedText>
                   ) : (
                     <ThemedText style={styles.insightPlaceholder}>
@@ -293,19 +301,50 @@ export default function HomeScreen() {
                 : text || "Failed to load stats";
           throw new Error(msg);
         }
-        setStats(data as WeeklyStats);
+        const weeklyData = data as WeeklyStats;
+        setStats(weeklyData);
+        setCachedWeeklyStats(weeklyData, householdId, statsInvalidationVersion);
       } catch (err: any) {
         setStatsError(err?.message ?? "Couldn't load insights");
         setStats(null);
       } finally {
         setStatsLoading(false);
       }
-    }, [householdId, session?.access_token]);
-  
-    useEffect(() => {
+    }, [householdId, session?.access_token, statsInvalidationVersion, setCachedWeeklyStats]);
+
+  // When we have valid context cache (same household, version matches), restore it so we don't refetch
+  const hasValidCache =
+    cachedWeeklyStats != null &&
+    cachedWeeklyStatsHouseholdId === householdId &&
+    cachedWeeklyStatsInvalidationVersion === statsInvalidationVersion;
+
+  // On mount: only restore from context cache (no fetch here to avoid duplicate with focus)
+  useEffect(() => {
+    if (!householdId || !session?.access_token) return;
+    if (hasValidCache) {
+      setStats(cachedWeeklyStats);
+      setStatsError(null);
+    }
+  }, [householdId, session?.access_token, hasValidCache, cachedWeeklyStats]);
+
+  // Single source of fetch: on focus only (covers initial load and returning to tab)
+  useFocusEffect(
+    useCallback(() => {
+      if (!householdId || !session?.access_token) return;
+      if (hasValidCache) {
+        setStats(cachedWeeklyStats);
+        setStatsError(null);
+        return;
+      }
       fetchStats();
-    }, [fetchStats]);
-  
+    }, [
+      fetchStats,
+      householdId,
+      session?.access_token,
+      hasValidCache,
+      cachedWeeklyStats,
+    ]),
+  );
 
   return (
     <ThemedView style={styles.container}>

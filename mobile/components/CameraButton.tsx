@@ -16,7 +16,6 @@ import {
   Platform,
   InteractionManager,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
@@ -43,8 +42,6 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
   const { session } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [scanned, setScanned] = useState(false);
-  const [loadingProduct, setLoadingProduct] = useState(false);
 
   const pendingRetakeRef = useRef(false);
   const scannedRef = useRef(false);
@@ -74,12 +71,11 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
     setScannerOpen(false);          
 
     try {
-      setLoadingProduct(true);
+      
       const product = await fetchProductByBarcode(
         data,
         session?.access_token
       );
-      setLoadingProduct(false);
 
       if (product?.error) {
         onError(product.error);

@@ -468,7 +468,7 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             f"?household_id=eq.{household_id}"
             f"&status=in.(consumed,discarded)"
             f"&updated_at=gte.{seven_days_ago}"
-            f"&select=id,status,quantity,unit,canonical_name,display_name",
+            f"&select=id,status,quantity,unit,canonical_name,display_name,created_at,updated_at",
             headers=headers,
             timeout=5,
         )
@@ -568,6 +568,69 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             display = (items[0].get("display_name") or cat).strip() or cat.title()
             top_consumed.append({"display_name": display, "quantity": qty, "unit": unit})
 
+    # Top 3 discarded by quantity per category (for "avoid overbuying" tips)
+    top_discarded: list[dict] = []
+    if discarded:
+        discarded_by_cat: dict[str, list] = {}
+        for x in discarded:
+            cat = (x.get("canonical_name") or "").strip() or "unknown"
+            discarded_by_cat.setdefault(cat, []).append(x)
+        sorted_discarded_cats = sorted(
+            discarded_by_cat.keys(),
+            key=lambda c: sum(float(x.get("quantity") or 0) for x in discarded_by_cat[c]),
+            reverse=True,
+        )
+        for cat in sorted_discarded_cats[:3]:
+            cat_items = discarded_by_cat[cat]
+            qty = sum(float(x.get("quantity") or 0) for x in cat_items)
+            unit = most_common_unit(cat_items)
+            display = (cat_items[0].get("display_name") or cat).strip() or cat.title()
+            top_discarded.append({"display_name": display, "quantity": qty, "unit": unit})
+
+    # Quickly consumed: items consumed within 2 days of being added (for "consider buying more")
+    quickly_consumed: list[dict] = []
+    if consumed:
+        try:
+            quick_threshold_days = 2
+            quick_items: list[dict] = []
+            for x in consumed:
+                created_s = x.get("created_at")
+                updated_s = x.get("updated_at")
+                if not created_s or not updated_s:
+                    continue
+                try:
+                    created = datetime.fromisoformat(created_s.replace("Z", "+00:00"))
+                    updated = datetime.fromisoformat(updated_s.replace("Z", "+00:00"))
+                    if created.tzinfo:
+                        created = created.replace(tzinfo=None)
+                    if updated.tzinfo:
+                        updated = updated.replace(tzinfo=None)
+                    days_in_inventory = (updated - created).days
+                    if days_in_inventory <= quick_threshold_days:
+                        quick_items.append(x)
+                except (ValueError, TypeError):
+                    continue
+            if quick_items:
+                quick_by_cat: dict[str, list] = {}
+                for x in quick_items:
+                    cat = (x.get("canonical_name") or "").strip() or "unknown"
+                    quick_by_cat.setdefault(cat, []).append(x)
+                sorted_quick_cats = sorted(
+                    quick_by_cat.keys(),
+                    key=lambda c: sum(float(x.get("quantity") or 0) for x in quick_by_cat[c]),
+                    reverse=True,
+                )
+                for cat in sorted_quick_cats[:3]:
+                    cat_items = quick_by_cat[cat]
+                    qty = sum(float(x.get("quantity") or 0) for x in cat_items)
+                    unit = most_common_unit(cat_items)
+                    display = (cat_items[0].get("display_name") or cat).strip() or cat.title()
+                    quickly_consumed.append(
+                        {"display_name": display, "quantity": qty, "unit": unit}
+                    )
+        except Exception as e:
+            logger.warning("Failed to compute quickly_consumed: %s", e)
+
     # Money saved estimate: use pricing service on consumed items (no ZIP path).
     consumed_tuples = [
         (
@@ -624,6 +687,8 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
         "waste_ratio": round(waste_ratio, 4),
         "most_wasted_category": most_wasted,
         "top_consumed_items": top_consumed,
+        "top_discarded_items": top_discarded,
+        "quickly_consumed_items": quickly_consumed,
         "money_saved_estimate": money_saved_estimate,
     }
 

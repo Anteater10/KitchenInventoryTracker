@@ -87,6 +87,85 @@ export default function HomeScreen() {
       ? stats.by_status.consumed.total_quantity / totalRemoved
       : 0.5;
 
+  const hasDiscarded =
+    (stats?.top_discarded_items?.length ?? 0) > 0 ||
+    stats?.most_wasted_category != null;
+  const hasQuicklyConsumed =
+    (stats?.quickly_consumed_items?.length ?? 0) > 0;
+  const showShopSmarter = hasDiscarded || hasQuicklyConsumed;
+
+  const renderShopSmarter = () => {
+    if (!stats || !showShopSmarter) return null;
+    const discardedList =
+      (stats.top_discarded_items?.length ?? 0) > 0
+        ? stats.top_discarded_items!
+        : stats.most_wasted_category
+          ? [
+              {
+                display_name: stats.most_wasted_category.display_name,
+                quantity: stats.most_wasted_category.quantity,
+                unit: stats.most_wasted_category.unit,
+              },
+            ]
+          : [];
+    return (
+      <ThemedView style={styles.shopSmarterCard}>
+        <View style={styles.shopSmarterTitleRow}>
+          <Ionicons
+            name="cart-outline"
+            size={20}
+            color="#007AFF"
+            style={styles.shopSmarterIcon}
+          />
+          <ThemedText style={styles.shopSmarterTitle}>Shop Smarter</ThemedText>
+        </View>
+        <ThemedText style={styles.shopSmarterSubtitle}>
+          Recommendations from your recent usage
+        </ThemedText>
+        {discardedList.length > 0 && (
+          <View style={styles.shopSmarterBlock}>
+            <ThemedText style={styles.shopSmarterLabel}>
+              Avoid overbuying
+            </ThemedText>
+            {discardedList.map((entry, idx) => (
+              <View key={idx} style={styles.shopSmarterBulletRow}>
+                <ThemedText style={styles.shopSmarterBullet}>•</ThemedText>
+                <ThemedText
+                  style={styles.shopSmarterBulletText}
+                  numberOfLines={2}
+                >
+                  {entry.unit === "ea"
+                    ? `You discarded ${entry.quantity} ${entry.display_name}.`
+                    : `You discarded ${entry.quantity} ${entry.unit} of ${entry.display_name}.`}
+                </ThemedText>
+              </View>
+            ))}
+          </View>
+        )}
+        {(stats.quickly_consumed_items?.length ?? 0) > 0 && (
+          <View style={styles.shopSmarterBlock}>
+            <ThemedText style={styles.shopSmarterLabel}>
+              Consider buying more
+            </ThemedText>
+            {stats.quickly_consumed_items!.map((entry, idx) => (
+              <View key={idx} style={styles.shopSmarterBulletRow}>
+                <ThemedText style={styles.shopSmarterBullet}>•</ThemedText>
+                <ThemedText
+                  style={styles.shopSmarterBulletText}
+                  numberOfLines={2}
+                >
+                  {entry.unit === "ea"
+                    ? `You used ${entry.quantity} ${entry.display_name} quickly.`
+                    : `You used ${entry.quantity} ${entry.unit} of ${entry.display_name} quickly.`}
+                </ThemedText>
+              </View>
+            ))}
+          </View>
+        )}
+      </ThemedView>
+    );
+  };
+
   const renderInsightsHeader = () => (
     <View style={styles.headerWrapper}>
       <View
@@ -362,6 +441,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         {renderInsightsHeader()}
+        {renderShopSmarter()}
 
         <View style={styles.row}>
           <StatCard title="Expired" value={summary.expired} />
@@ -567,5 +647,55 @@ const styles = StyleSheet.create({
   },
   headerWrapper: {
     paddingBottom: 16,
+  },
+  shopSmarterCard: {
+    backgroundColor: "rgba(150,150,150,0.06)",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "rgba(150,150,150,0.12)",
+  },
+  shopSmarterTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 4,
+  },
+  shopSmarterIcon: {
+    marginRight: 0,
+  },
+  shopSmarterTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  shopSmarterSubtitle: {
+    fontSize: 12,
+    opacity: 0.75,
+    marginBottom: 12,
+  },
+  shopSmarterBlock: {
+    marginTop: 8,
+  },
+  shopSmarterLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    opacity: 0.9,
+    marginBottom: 4,
+  },
+  shopSmarterBulletRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+    marginBottom: 4,
+  },
+  shopSmarterBullet: {
+    fontSize: 14,
+    opacity: 0.9,
+  },
+  shopSmarterBulletText: {
+    fontSize: 14,
+    flex: 1,
+    opacity: 0.9,
   },
 });

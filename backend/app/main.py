@@ -625,7 +625,9 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
                     qty = sum(float(x.get("quantity") or 0) for x in cat_items)
                     unit = most_common_unit(cat_items)
                     display = (cat_items[0].get("display_name") or cat).strip() or cat.title()
-                    quickly_consumed.append({"display_name": display, "quantity": qty, "unit": unit})
+                    quickly_consumed.append(
+                        {"display_name": display, "quantity": qty, "unit": unit}
+                    )
         except Exception as e:
             logger.warning("Failed to compute quickly_consumed: %s", e)
 

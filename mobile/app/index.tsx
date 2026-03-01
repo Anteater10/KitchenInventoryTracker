@@ -4,7 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 import { useAuth } from "@/context/auth-context";
 
 export default function Index() {
-  const { session, activeHouseholdId, loading } = useAuth();
+  const { session, loading } = useAuth();
 
   if (loading) {
     return (
@@ -15,6 +15,5 @@ export default function Index() {
   }
 
   if (!session) return <Redirect href="/(auth)/login" />;
-  if (!activeHouseholdId) return <Redirect href="/(tabs)/household" />;
   return <Redirect href="/(tabs)" />;
 }

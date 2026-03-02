@@ -46,6 +46,6 @@ export function isWithinWarningBuffer(
 ): boolean {
   if (daysLeft === null) return false;
   if (!Number.isFinite(bufferDays) || bufferDays <= 0) return false;
-  return daysLeft >= 1 && daysLeft <= bufferDays;
+  return daysLeft >= 0 && daysLeft <= bufferDays;
 }
 

@@ -19,7 +19,7 @@ import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
-import CameraButton from "./CameraButton";
+import CameraButton from "./ui/Camera/CameraButton";
 import { setDateAdded } from "@/utils/dateAddedStorage";
 
 // export default function AddItemForm({

@@ -521,14 +521,14 @@ class TestGetEstimatedPrice:
         assert result["currency"] == "USD"
         assert result["price"] == pytest.approx(2.00, rel=1e-2)
 
-    def test_returns_zero_when_unit_conversion_not_supported(self):
-        """qty_in_basis=None when unit cannot be converted to basis -> price=0."""
-        # eggs basis is "dozen"; passing "gallon" cannot convert to dozens.
+    def test_unknown_unit_treated_as_ea_for_dozen_basis(self):
+        """Unknown units (e.g. 'gallon' for eggs) are treated as 'ea' (1/12 dozen).
+        1 ea at $3.00/doz = $3.00 * (1/12) = $0.25."""
         with patch.object(pricing_mod, "_fetch_bls_latest_batch", return_value={"APU0000708111": 3.00}):
             with patch.object(pricing_mod, "_save_persistent_cache"):
                 result = get_estimated_price("eggs", 1.0, "gallon")
         assert result["currency"] == "USD"
-        assert result["price"] == 0.0
+        assert result["price"] == pytest.approx(0.25, rel=1e-2)
 
     def test_milk_gallon_unit(self):
         """Milk priced per gallon; 1 gallon should return price_per_gallon."""

@@ -988,7 +988,7 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         return error
 
     # exclude unset fields
-    update_data = payload.dict(exclude_unset=True)
+    update_data = payload.model_dump(exclude_unset=True)
 
     # ensure date fields are JSON-serializable (ISO strings)
     for key in ("purchase_date", "expiration_date"):

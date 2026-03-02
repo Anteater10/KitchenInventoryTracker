@@ -13,15 +13,23 @@ import pytest
 
 import app.services.pricing as pricing_mod
 from app.services.pricing import (
+    _fetch_bls_latest,
+    _fetch_bls_latest_batch,
     _find_bls_match,
+    _load_bls_item_list,
+    _load_persistent_cache,
     _normalize_name,
+    _parse_bls_series_latest,
     _parse_basis_and_factor,
+    _persistent_cache_get,
+    _save_persistent_cache,
     _to_8oz,
     _to_dozen,
     _to_gallon,
     _to_kg,
     _to_lb,
     get_estimated_price,
+    prefetch_prices_for_items,
 )
 
 
@@ -474,7 +482,9 @@ class TestGetEstimatedPrice:
     def test_returns_price_when_bls_match_found(self):
         """Happy path: BLS returns a value -> price calculated correctly."""
         # eggs: BLS price = $3.00 / dozen.  We have 12 ea -> 1 dozen.
-        with patch.object(pricing_mod, "_fetch_bls_latest_batch", return_value={"APU0000708111": 3.00}):
+        with patch.object(
+            pricing_mod, "_fetch_bls_latest_batch", return_value={"APU0000708111": 3.00}
+        ):
             with patch.object(pricing_mod, "_save_persistent_cache"):
                 result = get_estimated_price("eggs", 12.0, "ea")
         assert result["currency"] == "USD"
@@ -514,7 +524,9 @@ class TestGetEstimatedPrice:
 
     def test_static_fallback_used_when_bls_returns_none(self):
         """When BLS returns None for a series, static fallback price is used."""
-        with patch.object(pricing_mod, "_fetch_bls_latest_batch", return_value={"APU0000702111": None}):
+        with patch.object(
+            pricing_mod, "_fetch_bls_latest_batch", return_value={"APU0000702111": None}
+        ):
             with patch.object(pricing_mod, "_save_persistent_cache"):
                 # bread is in static fallback: ("bread", "lb") -> 2.00
                 result = get_estimated_price("bread", 1.0, "lb")
@@ -524,7 +536,9 @@ class TestGetEstimatedPrice:
     def test_unknown_unit_treated_as_ea_for_dozen_basis(self):
         """Unknown units (e.g. 'gallon' for eggs) are treated as 'ea' (1/12 dozen).
         1 ea at $3.00/doz = $3.00 * (1/12) = $0.25."""
-        with patch.object(pricing_mod, "_fetch_bls_latest_batch", return_value={"APU0000708111": 3.00}):
+        with patch.object(
+            pricing_mod, "_fetch_bls_latest_batch", return_value={"APU0000708111": 3.00}
+        ):
             with patch.object(pricing_mod, "_save_persistent_cache"):
                 result = get_estimated_price("eggs", 1.0, "gallon")
         assert result["currency"] == "USD"
@@ -570,3 +584,278 @@ class TestGetEstimatedPrice:
         result = get_estimated_price("", 1.0, "lb")
         assert result["currency"] == "USD"
         assert result["price"] == 0.0
+
+
+class TestPersistentCacheIO:
+    def test_load_reads_existing_json_file(self, tmp_path):
+        cache_file = tmp_path / "bls_price_cache.json"
+        cache_file.write_text(
+            '{"eggs|nozip|dozen":{"price_per_basis":3.5,"fetched_at":1000}}',
+            encoding="utf-8",
+        )
+        pricing_mod._persistent_cache_loaded = False
+        pricing_mod._persistent_cache = {}
+        with patch.object(pricing_mod, "PERSISTENT_CACHE_PATH", cache_file):
+            _load_persistent_cache()
+        assert "eggs|nozip|dozen" in pricing_mod._persistent_cache
+
+    def test_load_missing_file_yields_empty_cache(self, tmp_path):
+        missing_file = tmp_path / "does_not_exist.json"
+        pricing_mod._persistent_cache_loaded = False
+        pricing_mod._persistent_cache = {"stale": {"value": 1}}
+        with patch.object(pricing_mod, "PERSISTENT_CACHE_PATH", missing_file):
+            _load_persistent_cache()
+        assert pricing_mod._persistent_cache == {}
+
+    def test_load_malformed_json_is_handled(self, tmp_path):
+        cache_file = tmp_path / "bad_cache.json"
+        cache_file.write_text("{bad json", encoding="utf-8")
+        pricing_mod._persistent_cache_loaded = False
+        with patch.object(pricing_mod, "PERSISTENT_CACHE_PATH", cache_file):
+            _load_persistent_cache()
+        assert pricing_mod._persistent_cache == {}
+
+    def test_load_noop_when_already_loaded(self, tmp_path):
+        cache_file = tmp_path / "ignored_cache.json"
+        cache_file.write_text('{"fresh":{"price_per_basis":1}}', encoding="utf-8")
+        pricing_mod._persistent_cache_loaded = True
+        pricing_mod._persistent_cache = {"existing": {"price_per_basis": 2.0}}
+        with patch.object(pricing_mod, "PERSISTENT_CACHE_PATH", cache_file):
+            _load_persistent_cache()
+        assert "existing" in pricing_mod._persistent_cache
+        assert "fresh" not in pricing_mod._persistent_cache
+
+    def test_save_swallow_write_exception(self, tmp_path):
+        cache_file = tmp_path / "cache.json"
+        pricing_mod._persistent_cache = {"x": {"price_per_basis": 1.0}}
+        with (
+            patch.object(pricing_mod, "PERSISTENT_CACHE_PATH", cache_file),
+            patch("pathlib.Path.write_text", side_effect=OSError("disk full")),
+        ):
+            _save_persistent_cache()
+
+
+class TestPersistentCacheGet:
+    def test_returns_none_for_non_dict_entry(self):
+        pricing_mod._persistent_cache_loaded = True
+        pricing_mod._persistent_cache = {"eggs|nozip|dozen": "bad-entry"}
+        assert _persistent_cache_get("eggs|nozip|dozen") is None
+
+    def test_returns_none_for_invalid_fetched_at(self):
+        pricing_mod._persistent_cache_loaded = True
+        pricing_mod._persistent_cache = {
+            "eggs|nozip|dozen": {
+                "price_per_basis": 3.5,
+                "fetched_at": "not-a-number",
+            }
+        }
+        assert _persistent_cache_get("eggs|nozip|dozen") is None
+
+    def test_expired_entry_is_purged(self):
+        pricing_mod._persistent_cache_loaded = True
+        pricing_mod._persistent_cache = {
+            "eggs|nozip|dozen": {
+                "price_per_basis": 3.5,
+                "fetched_at": 0,
+            }
+        }
+        now = pricing_mod.PERSISTENT_CACHE_TTL_DAYS * 24 * 60 * 60 + 1
+        with patch("app.services.pricing.time.time", return_value=now):
+            assert _persistent_cache_get("eggs|nozip|dozen") is None
+        assert "eggs|nozip|dozen" not in pricing_mod._persistent_cache
+
+
+class TestLoadBlsItemList:
+    def test_load_from_local_file_parses_supported_items(self, tmp_path):
+        bls_file = tmp_path / "bls_ap_item.txt"
+        bls_file.write_text(
+            "item_code item_name\n"
+            "708111 Eggs, grade A, large, per doz.\n"
+            "709112 Milk, fresh, whole, fortified, per gal. (3.8 lit)\n"
+            "999999 Unsupported test item\n",
+            encoding="utf-8",
+        )
+        pricing_mod._BLS_ITEMS = []
+        pricing_mod._BLS_ITEMS_LOADED = False
+        with patch.object(pricing_mod, "BLS_ITEM_LOCAL_PATH", bls_file):
+            _load_bls_item_list()
+        assert len(pricing_mod._BLS_ITEMS) == 2
+        assert pricing_mod._BLS_ITEMS[0][0].startswith("APU0000")
+
+    def test_missing_local_file_uses_embedded_fallback(self, tmp_path):
+        missing = tmp_path / "missing_ap_item.txt"
+        pricing_mod._BLS_ITEMS = []
+        pricing_mod._BLS_ITEMS_LOADED = False
+        with patch.object(pricing_mod, "BLS_ITEM_LOCAL_PATH", missing):
+            _load_bls_item_list()
+        assert len(pricing_mod._BLS_ITEMS) > 0
+
+    def test_read_error_uses_embedded_fallback(self, tmp_path):
+        fake = tmp_path / "bls_ap_item.txt"
+        pricing_mod._BLS_ITEMS = []
+        pricing_mod._BLS_ITEMS_LOADED = False
+        with (
+            patch.object(pricing_mod, "BLS_ITEM_LOCAL_PATH", fake),
+            patch("pathlib.Path.exists", return_value=True),
+            patch("pathlib.Path.read_text", side_effect=OSError("cannot read")),
+        ):
+            _load_bls_item_list()
+        assert len(pricing_mod._BLS_ITEMS) > 0
+
+
+class TestBlsFetchBatch:
+    def test_parse_latest_value_prefers_latest_flag(self):
+        series = {
+            "data": [
+                {"value": "2.00"},
+                {"value": "3.25", "latest": True},
+                {"value": "2.75"},
+            ]
+        }
+        assert _parse_bls_series_latest(series) == pytest.approx(3.25)
+
+    def test_parse_latest_value_handles_missing_data(self):
+        assert _parse_bls_series_latest({"data": []}) is None
+        assert _parse_bls_series_latest({"data": [{"latest": True}]}) is None
+
+    def test_fetch_latest_wrapper_reads_from_batch_result(self):
+        with patch.object(pricing_mod, "_fetch_bls_latest_batch", return_value={"SID1": 1.5}):
+            assert _fetch_bls_latest("SID1") == pytest.approx(1.5)
+
+    def test_fetch_batch_empty_input(self):
+        assert _fetch_bls_latest_batch([]) == {}
+
+    def test_fetch_batch_respects_backoff_window(self):
+        pricing_mod._BLS_BACKOFF_UNTIL = 500.0
+        with (
+            patch("app.services.pricing.time.time", return_value=100.0),
+            patch("app.services.pricing.requests.post") as mock_post,
+        ):
+            out = _fetch_bls_latest_batch(["SID1"])
+        assert out == {"SID1": None}
+        mock_post.assert_not_called()
+
+    def test_fetch_batch_handles_non_200_response(self):
+        resp = MagicMock()
+        resp.status_code = 503
+        with (
+            patch("app.services.pricing.requests.post", return_value=resp),
+            patch("app.services.pricing.time.gmtime", return_value=time.gmtime(0)),
+        ):
+            out = _fetch_bls_latest_batch(["SID1"])
+        assert out["SID1"] is None
+
+    def test_fetch_batch_handles_request_exception(self):
+        with (
+            patch(
+                "app.services.pricing.requests.post",
+                side_effect=pricing_mod.requests.RequestException("network"),
+            ),
+            patch("app.services.pricing.time.gmtime", return_value=time.gmtime(0)),
+        ):
+            out = _fetch_bls_latest_batch(["SID1"])
+        assert out["SID1"] is None
+
+    def test_fetch_batch_sets_backoff_on_rate_limit_message(self):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {
+            "status": "REQUEST_FAILED",
+            "message": "Daily request limit threshold exceeded",
+        }
+        pricing_mod._BLS_BACKOFF_UNTIL = 0.0
+        with (
+            patch("app.services.pricing.requests.post", return_value=resp),
+            patch("app.services.pricing.time.time", return_value=1000.0),
+            patch("app.services.pricing.time.gmtime", return_value=time.gmtime(0)),
+        ):
+            _fetch_bls_latest_batch(["SID1"])
+        assert pricing_mod._BLS_BACKOFF_UNTIL > 1000.0
+
+    def test_fetch_batch_parses_results_dict_shape(self):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {
+            "status": "REQUEST_SUCCEEDED",
+            "Results": {
+                "series": [
+                    {"seriesID": "SID1", "data": [{"value": "2.50"}]},
+                ]
+            },
+        }
+        with (
+            patch("app.services.pricing.requests.post", return_value=resp),
+            patch("app.services.pricing.time.gmtime", return_value=time.gmtime(0)),
+        ):
+            out = _fetch_bls_latest_batch(["SID1"])
+        assert out["SID1"] == pytest.approx(2.50)
+
+    def test_fetch_batch_parses_results_list_shape(self):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {
+            "status": "REQUEST_SUCCEEDED",
+            "Results": [
+                {
+                    "series": [
+                        {
+                            "seriesID": "SID1",
+                            "data": [{"value": "1.00"}, {"value": "4.00", "latest": True}],
+                        }
+                    ]
+                }
+            ],
+        }
+        with (
+            patch("app.services.pricing.requests.post", return_value=resp),
+            patch("app.services.pricing.time.gmtime", return_value=time.gmtime(0)),
+        ):
+            out = _fetch_bls_latest_batch(["SID1"])
+        assert out["SID1"] == pytest.approx(4.00)
+
+
+class TestPrefetchPrices:
+    def setup_method(self):
+        pricing_mod._persistent_cache_loaded = True
+        pricing_mod._persistent_cache = {}
+        pricing_mod._BLS_ITEMS_LOADED = True
+
+    def test_prefetch_skips_invalid_items(self):
+        pricing_mod._BLS_ITEMS = [("SID1", "eggs, per doz.", "dozen", 1.0)]
+        with patch.object(pricing_mod, "_fetch_bls_latest_batch") as mock_fetch:
+            prefetch_prices_for_items([("", 1.0, "ea"), ("eggs", 0.0, "ea")])
+        mock_fetch.assert_not_called()
+
+    def test_prefetch_skips_duplicate_and_cached_keys(self):
+        pricing_mod._BLS_ITEMS = [("SID1", "eggs, per doz.", "dozen", 1.0)]
+        pricing_mod._persistent_cache["eggs|nozip|dozen"] = {
+            "price_per_basis": 3.5,
+            "series_id": "SID1",
+            "basis_unit": "dozen",
+            "fetched_at": time.time(),
+        }
+        with patch.object(pricing_mod, "_fetch_bls_latest_batch") as mock_fetch:
+            prefetch_prices_for_items([("eggs", 1.0, "ea"), ("eggs", 2.0, "ea")])
+        mock_fetch.assert_not_called()
+
+    def test_prefetch_uses_static_fallback_when_bls_value_missing(self):
+        pricing_mod._BLS_ITEMS = [("SID_BREAD", "bread, white, per lb.", "lb", 1.0)]
+        with (
+            patch.object(pricing_mod, "_save_persistent_cache"),
+            patch.object(pricing_mod, "_fetch_bls_latest_batch", return_value={"SID_BREAD": None}),
+        ):
+            prefetch_prices_for_items([("bread", 1.0, "lb")])
+        assert pricing_mod._persistent_cache["bread|nozip|lb"]["price_per_basis"] == pytest.approx(
+            2.00
+        )
+
+    def test_prefetch_saves_bls_price_with_factor(self):
+        pricing_mod._BLS_ITEMS = [("SID_EGGS", "eggs, per doz.", "dozen", 2.0)]
+        with (
+            patch.object(pricing_mod, "_save_persistent_cache"),
+            patch.object(pricing_mod, "_fetch_bls_latest_batch", return_value={"SID_EGGS": 3.0}),
+        ):
+            prefetch_prices_for_items([("eggs", 12.0, "ea")])
+        assert pricing_mod._persistent_cache["eggs|nozip|dozen"][
+            "price_per_basis"
+        ] == pytest.approx(6.0)

@@ -99,6 +99,9 @@ jobs:
       - name: Run mobile tests with coverage
         run: npm run test:ci
 
+      - name: Run mobile rendered component tests
+        run: npm run test:render
+
       - name: Build mobile web export
         run: npm run build:web
 

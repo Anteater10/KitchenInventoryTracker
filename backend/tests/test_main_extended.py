@@ -10,6 +10,8 @@ Covers:
   - Structural: duplicate route registration guard
 """
 
+import asyncio
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -302,9 +304,7 @@ class TestBarcodeProduct:
     """OpenFoodFacts barcode lookup."""
 
     def test_returns_error_when_http_fails(self, client):
-        with patch(
-            "app.main.requests.get", return_value=_mock_get(404, {"status": 0})
-        ):
+        with patch("app.main.requests.get", return_value=_mock_get(404, {"status": 0})):
             r = client.get("/product/1234567890")
         assert "error" in r.json()
 
@@ -333,9 +333,7 @@ class TestBarcodeProduct:
                 },
             },
         }
-        with patch(
-            "app.main.requests.get", return_value=_mock_get(200, product_payload)
-        ):
+        with patch("app.main.requests.get", return_value=_mock_get(200, product_payload)):
             r = client.get("/product/1234567890")
         body = r.json()
         assert body["barcode"] == "1234567890"
@@ -483,13 +481,9 @@ class TestNotificationsEndpoints:
         }
         with (
             patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
-            patch(
-                "app.main.check_and_notify_expiring_items", return_value=fake_result
-            ),
+            patch("app.main.check_and_notify_expiring_items", return_value=fake_result),
         ):
-            r = client.post(
-                "/notifications/check", headers={"Authorization": "Bearer x"}
-            )
+            r = client.post("/notifications/check", headers={"Authorization": "Bearer x"})
         body = r.json()
         assert body["ok"] is True
         assert body["results"]["total"] == 6
@@ -535,3 +529,197 @@ class TestRouteSafety:
             f"Duplicate route(s) detected — second handler is unreachable dead code:\n"
             + "\n".join(f"  {m} {p}" for m, p in duplicates)
         )
+
+
+class TestMainHelpers:
+    def test_env_truthy_helper(self):
+        from app.main import _env_truthy
+
+        assert _env_truthy("true") is True
+        assert _env_truthy("YES") is True
+        assert _env_truthy("0") is False
+        assert _env_truthy(None) is False
+
+    def test_get_user_headers_missing_anon_key(self):
+        from app.main import get_user_headers
+
+        req = SimpleNamespace(headers={"authorization": "Bearer token"})
+        with patch("app.main.SUPABASE_ANON_KEY", None):
+            headers, err = get_user_headers(req)
+        assert headers is None
+        assert err is not None
+        assert "SUPABASE_ANON_KEY" in err["message"]
+
+    def test_get_user_id_missing_auth_returns_none(self):
+        from app.main import get_user_id
+
+        req = SimpleNamespace(headers={})
+        assert get_user_id(req) is None
+
+    def test_get_user_id_missing_url_returns_none(self):
+        from app.main import get_user_id
+
+        req = SimpleNamespace(headers={"authorization": "Bearer token"})
+        with patch("app.main.SUPABASE_URL", None):
+            assert get_user_id(req) is None
+
+    def test_get_user_id_non_200_returns_none(self):
+        from app.main import get_user_id
+
+        req = SimpleNamespace(headers={"authorization": "Bearer token"})
+        resp = MagicMock(status_code=401)
+        with (
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.main.requests.get", return_value=resp),
+        ):
+            assert get_user_id(req) is None
+
+    def test_get_user_id_uses_id_or_sub(self):
+        from app.main import get_user_id
+
+        req = SimpleNamespace(headers={"authorization": "Bearer token"})
+        resp_id = MagicMock(status_code=200)
+        resp_id.json.return_value = {"id": "user-id"}
+        with (
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.main.requests.get", return_value=resp_id),
+        ):
+            assert get_user_id(req) == "user-id"
+
+        resp_sub = MagicMock(status_code=200)
+        resp_sub.json.return_value = {"sub": "user-sub"}
+        with (
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.main.requests.get", return_value=resp_sub),
+        ):
+            assert get_user_id(req) == "user-sub"
+
+    def test_get_user_id_non_dict_json_returns_none(self):
+        from app.main import get_user_id
+
+        req = SimpleNamespace(headers={"authorization": "Bearer token"})
+        resp = MagicMock(status_code=200)
+        resp.json.return_value = ["not-a-dict"]
+        with (
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.main.requests.get", return_value=resp),
+        ):
+            assert get_user_id(req) is None
+
+    def test_ensure_unique_invite_code_retries_then_succeeds(self):
+        from app.main import ensure_unique_invite_code
+
+        taken = MagicMock(status_code=200)
+        taken.json.return_value = [{"id": "hh-1"}]
+        free = MagicMock(status_code=200)
+        free.json.return_value = []
+        with (
+            patch("app.main.generate_invite_code", side_effect=["KIT-AAAA", "KIT-BBBB"]),
+            patch("app.main.requests.get", side_effect=[taken, free]) as mock_get,
+        ):
+            code = ensure_unique_invite_code()
+        assert code == "KIT-BBBB"
+        assert mock_get.call_count == 2
+
+    def test_ensure_unique_invite_code_raises_after_ten_collisions(self):
+        from app.main import ensure_unique_invite_code
+
+        taken = MagicMock(status_code=200)
+        taken.json.return_value = [{"id": "hh-1"}]
+        with (
+            patch("app.main.generate_invite_code", return_value="KIT-TAKEN"),
+            patch("app.main.requests.get", return_value=taken),
+        ):
+            with pytest.raises(RuntimeError):
+                ensure_unique_invite_code()
+
+    def test_infer_default_expiration_days_hit_and_miss(self):
+        from app.main import infer_default_expiration_days
+
+        assert infer_default_expiration_days("whole milk") == 7
+        assert infer_default_expiration_days("unknown ingredient") is None
+
+    def test_lifespan_skips_scheduler_when_disabled(self):
+        import app.main as main_mod
+
+        fake_scheduler = MagicMock()
+        fake_scheduler.running = False
+
+        async def _run():
+            async with main_mod.lifespan(main_mod.app):
+                pass
+
+        with (
+            patch.object(main_mod, "scheduler", fake_scheduler),
+            patch("app.main.os.getenv", return_value="1"),
+        ):
+            asyncio.run(_run())
+
+        fake_scheduler.start.assert_not_called()
+        fake_scheduler.add_job.assert_not_called()
+        fake_scheduler.shutdown.assert_not_called()
+
+    def test_lifespan_starts_and_stops_scheduler_when_enabled(self):
+        import app.main as main_mod
+
+        fake_scheduler = MagicMock()
+        fake_scheduler.running = True
+
+        def fake_getenv(key, default=None):
+            if key == "KIT_DISABLE_SCHEDULER":
+                return "0"
+            return default
+
+        async def _run():
+            async with main_mod.lifespan(main_mod.app):
+                pass
+
+        with (
+            patch.object(main_mod, "scheduler", fake_scheduler),
+            patch("app.main.os.getenv", side_effect=fake_getenv),
+        ):
+            asyncio.run(_run())
+
+        fake_scheduler.start.assert_called_once()
+        fake_scheduler.add_job.assert_called_once()
+        fake_scheduler.shutdown.assert_called_once()
+
+
+class TestAdditionalEndpoints:
+    def test_recipe_information_requires_spoonacular_key(self, client):
+        with patch("app.main.SPOONACULAR_API_KEY", ""):
+            r = client.get("/recipes/123/information")
+        assert r.json().get("ok") is False
+
+    def test_recipe_information_handles_non_200(self, client):
+        with (
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.requests.get", return_value=_mock_get(502, {})),
+        ):
+            r = client.get("/recipes/123/information")
+        body = r.json()
+        assert body["ok"] is False
+        assert body["status"] == 502
+
+    def test_recipe_information_success(self, client):
+        payload = {"id": 123, "title": "Pasta"}
+        with (
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.requests.get", return_value=_mock_get(200, payload)),
+        ):
+            r = client.get("/recipes/123/information")
+        body = r.json()
+        assert body["ok"] is True
+        assert body["recipe"]["title"] == "Pasta"
+
+    def test_pricing_estimate_success(self, client):
+        with patch("app.main.get_estimated_price", return_value={"price": 4.25, "currency": "USD"}):
+            r = client.get("/pricing/estimate", params={"name": "milk", "qty": 1, "unit": "gallon"})
+        assert r.status_code == 200
+        assert r.json()["price"] == pytest.approx(4.25)
+
+    def test_pricing_estimate_handles_exception(self, client):
+        with patch("app.main.get_estimated_price", side_effect=RuntimeError("BLS down")):
+            r = client.get("/pricing/estimate", params={"name": "milk", "qty": 1, "unit": "gallon"})
+        assert r.status_code == 200
+        assert r.json() == {"price": 0.0, "currency": "USD"}

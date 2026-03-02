@@ -8,110 +8,128 @@
 - Verification Date: March 2, 2026
 
 ## Scope Completed
-- Fixed backend test reproducibility deadlock (D-01, D-02)
-- Added targeted backend tests for `units.py`, `pricing.py`, `notifications.py`
-- Added extended API tests for 4 previously untested endpoints + structural route safety
-- Discovered and fixed duplicate route registration defect (D-04)
-- Added mobile logic-level tests for `AddItemForm.tsx` and `EditItemForm.tsx`
-- Added mobile **rendered** component tests via isolated Jest project (`jest.render.config.js`)
-- Added CI coverage threshold (`--cov-fail-under=75`)
+- Expanded backend evaluation with targeted unit/API tests for:
+  - `backend/app/main.py`
+  - `backend/app/services/pricing.py`
+  - `backend/app/services/notifications.py`
+  - `backend/app/utils/units.py`
+- Kept mobile logic-level tests and added isolated rendered component tests.
+- Stabilized mobile CI so rendered tests run as a separate gate.
+- Removed backend Pydantic v2 deprecation usage in `main.py`.
 
 ## Commands Run and Final Outputs (March 2, 2026)
 
-### Backend full suite
+### Backend full suite + coverage
 ```bash
 cd backend && .venv/bin/pytest -q --cov=app --cov-report=term-missing --cov-report=xml
 ```
-Result: **270 passed, 0 failed, 1 warning**
+Result:
+- `312 passed, 0 failed`
+- Total backend coverage: `91%`
+- Coverage file output: `backend/coverage.xml`
 
-### Mobile existing suite
+### Mobile primary suite (logic-level)
 ```bash
-cd mobile && npm test -- --coverage
+cd mobile && npm run test:ci
 ```
-Result: **114 passed, 0 failed**
-Coverage: Statements 41.58%, Branches 30.3%, Functions 36.95%, Lines 42.96%
+Result:
+- `6 passed` suites
+- `114 passed, 0 failed`
+- Coverage:
+  - Statements: `41.58%`
+  - Branches: `30.3%`
+  - Functions: `36.95%`
+  - Lines: `42.96%`
 
-### Mobile rendered suite (new, separate config)
+### Mobile rendered suite (separate Jest config)
 ```bash
-cd mobile && npx jest --config jest.render.config.js
+cd mobile && npm run test:render
 ```
-Result: **2 passed, 0 failed** — actual `render()` tests for `EditItemForm`
+Result:
+- `1 passed` suite
+- `2 passed, 0 failed`
 
 ---
 
 ## Defects Found During Evaluation
 
 ### D-01 — Backend test fixture deadlock (Critical)
-- **File:** `backend/tests/test_main.py` lines 7–14 (original)
-- **Symptom:** Single-test invocation timed out after 45 s. Full-suite baseline was unrunnable.
-- **Root cause:** Local `client` fixture used `fastapi.testclient.TestClient`, which triggers `asyncio.run()` internally and deadlocks against the `anyio` threadpool. The safe `SimpleASGITestClient` in `conftest.py` was overshadowed.
-- **Fix:** Removed local fixture + import. Runtime dropped from >45 s to 0.03 s.
-- **Test proving fix:** `TestReadRoot::test_returns_welcome_and_docs` — previously hung, now passes in 0.03 s.
+- **File:** `backend/tests/test_main.py` (prior state)
+- **Symptom:** Targeted test invocation hung and blocked reproducible re-baseline.
+- **Fix:** Removed local `TestClient` fixture and relied on safe fixture from `backend/tests/conftest.py`.
+- **Outcome:** Backend re-baseline became fully runnable.
 
-### D-02 — Stale TestClient type annotations (Low)
-- **File:** `backend/tests/test_main.py`
-- **Symptom:** `NameError: name 'TestClient' is not defined` at collection time after D-01 fix.
-- **Root cause:** Nine method signatures retained `client: TestClient` annotations after import removal.
-- **Fix:** Stripped all nine annotations.
+### D-02 — Stale `TestClient` type annotations (Low)
+- **File:** `backend/tests/test_main.py` (prior state)
+- **Symptom:** `NameError` after fixture/import cleanup.
+- **Fix:** Removed stale `TestClient` type annotations.
 
-### D-03 — Wrong test assertion for unknown unit conversion (Low)
-- **File:** `backend/tests/test_pricing.py`
-- **Symptom:** Test asserted `price == 0.0` for a gallon-of-eggs query; actual was `0.25`.
-- **Root cause:** `_to_dozen()` treats unknown units as `ea` (1/12 dozen), not zero.
-- **Fix:** Corrected assertion; renamed test to document actual behavior.
+### D-03 — Wrong assertion for unknown pricing unit (Low)
+- **File:** `backend/tests/test_pricing.py` (prior state)
+- **Symptom:** Unknown unit expected `0.0`; implementation treats unknown dozen-basis unit as `ea` fallback.
+- **Fix:** Corrected assertion and test naming to reflect behavior.
 
-### D-04 — Duplicate route registration in main.py (High)
-- **File:** `backend/app/main.py` lines 1124–1254
-- **Symptom:** `GET /households/{household_id}/recipes/expiring` was registered twice with the same function name and identical implementation. The second handler (130 lines) was permanently unreachable dead code.
-- **Root cause:** Function was copy-pasted to a second location in `main.py` during feature development and never cleaned up. FastAPI routes all requests to the first match; the second is silently ignored.
-- **Detection:** Structural test `TestRouteSafety::test_no_duplicate_path_method_pairs` confirmed the defect programmatically before the fix.
-- **Fix:** Removed lines 1124–1254 (the duplicate). First registration at line 631 is the authoritative implementation.
-- **Test proving fix:** `TestRouteSafety::test_no_duplicate_path_method_pairs` — now passes; will fail again if any future duplicate is introduced.
+### D-04 — Duplicate route registration (High)
+- **File:** `backend/app/main.py` (prior state)
+- **Symptom:** Duplicate `GET /households/{household_id}/recipes/expiring` route created unreachable dead code.
+- **Fix:** Removed duplicate registration; added structural route-safety test.
+
+### D-05 — Mobile CI misconfiguration for rendered tests (Medium)
+- **Files:** `mobile/jest.config.js`, `mobile/package.json`, `.github/workflows/ci.yml`
+- **Symptom:** `npm run test:ci` attempted to run rendered tests under `ts-jest`/node config and failed parse/transform.
+- **Fix:** Excluded `__tests__/rendered/**` from main Jest config, added explicit `test:render` script, and added a dedicated CI step to run rendered tests separately.
+- **Outcome:** Both mobile gates are now green and deterministic.
 
 ---
 
 ## Residual Risks
 
-### R-01 — pricing.py BLS API path partially tested (57%)
-Live `_fetch_bls_latest_batch`, retry/backoff, and persistent cache file I/O are partially covered. Failures degrade silently to zero-price responses.
+### R-01 — `app/main.py` still not fully covered
+- Current coverage is `88%` with several error branches still untested.
 
-### R-02 — Mobile component files excluded from coverage accounting
-`jest.config.js` collects coverage only from `utils/**/*.ts`. Component files (`AddItemForm.tsx`, `EditItemForm.tsx`) do not appear in coverage numbers. The new rendered tests (`jest.render.config.js`) validate rendering and prop-wiring but are not integrated into the CI coverage report.
+### R-02 — Mobile coverage accounting excludes component/page files
+- `mobile/jest.config.js` intentionally collects from `utils/**/*.ts` only.
+- Rendered tests validate behavior, but component/page files are not reflected in coverage percentages.
 
-### R-03 — Hardcoded 2025 dates in existing mobile utility tests
-`expiration.test.ts` and `notifications.test.ts` use absolute dates now in the past. Currently green; could silently flip if test environment date handling changes.
+### R-03 — Date-sensitive mobile utility tests use fixed calendar dates
+- Current tests pass, but hardcoded dates can become maintenance hazards over time.
 
-### R-04 — Pydantic v2 deprecation warning in main.py
-`payload.dict(exclude_unset=True)` at line 991 is deprecated; should be `payload.model_dump(exclude_unset=True)`. Non-blocking now but will break on Pydantic v3 upgrade.
+### R-04 — Backend CI threshold is conservative
+- CI enforces `--cov-fail-under=75` while current backend total is `91%`.
+- This still protects against regression but could be tightened later.
 
 ---
 
 ## Testing Layers Used
 
-| Layer | What | Files |
-|-------|------|-------|
-| Unit | Pure function tests (unit conversion, BLS matching, date math) | `test_units.py`, `test_pricing.py`, `test_notifications.py` |
-| API Integration | Endpoint tests with mocked Supabase/Spoonacular | `test_main.py`, `test_main_extended.py` |
-| Logic-level component | Business logic replicated from React Native components | `__tests__/components/AddItemForm.test.tsx`, `EditItemForm.test.tsx` |
-| Rendered component | Real `render()` + `fireEvent` via jest-expo | `__tests__/rendered/EditItemForm.rendered.test.tsx` |
-| Structural | Route registration safety guard | `TestRouteSafety` in `test_main_extended.py` |
+| Layer | What | Representative Files |
+|---|---|---|
+| Unit tests | Pure functions and conversions | `backend/tests/test_units.py`, `backend/tests/test_pricing.py` |
+| API integration tests | Endpoint behavior with mocked external services | `backend/tests/test_main.py`, `backend/tests/test_main_extended.py` |
+| Logic-level component tests | Form logic validation without rendering | `mobile/__tests__/components/AddItemForm.test.tsx`, `mobile/__tests__/components/EditItemForm.test.tsx` |
+| Rendered component tests | Real `render()` + UI event assertions | `mobile/__tests__/rendered/EditItemForm.rendered.test.tsx` |
+| Structural safety tests | Route registration integrity | `backend/tests/test_main_extended.py::TestRouteSafety` |
 
 ---
 
 ## Regression Guardrails
 
-### CI — enforced threshold (added this pass)
-`.github/workflows/ci.yml` now runs pytest with `--cov-fail-under=75`. Any PR that drops total backend coverage below 75% will fail CI.
+### CI guardrails
+- Backend CI enforces:
+  - `pytest ... --cov=app --cov-fail-under=75`
+- Mobile CI now runs:
+  - `npm run test:ci`
+  - `npm run test:render`
 
-### Local gate
+### Local pre-PR gate
 ```bash
 cd backend && .venv/bin/pytest -q --cov=app --cov-report=term-missing
-# Expected: 270 passed, 0 failed; TOTAL ≥ 75%
+# Expected: 312 passed, 0 failed; TOTAL >= 75%
 
-cd mobile && npm test -- --coverage
+cd mobile && npm run test:ci
 # Expected: 114 passed, 0 failed
 
-cd mobile && npx jest --config jest.render.config.js
+cd mobile && npm run test:render
 # Expected: 2 passed, 0 failed
 ```
 
@@ -121,46 +139,46 @@ cd mobile && npx jest --config jest.render.config.js
 
 ### Backend
 
-| File | HW04A Baseline | Final | Δ |
-|------|---------------|-------|---|
-| `app/main.py` | 41% | **80%** | +39% |
+| File | HW04A Baseline | Final | Delta |
+|---|---:|---:|---:|
+| `app/main.py` | 41% | **88%** | +47% |
 | `app/services/notifications.py` | 13% | **100%** | +87% |
-| `app/services/pricing.py` | ~0% | 57% | +57% |
+| `app/services/pricing.py` | ~0% | **95%** | +95% |
 | `app/utils/units.py` | ~0% | **100%** | +100% |
 | `app/utils/expiration.py` | ~66% | 89% | +23% |
 | `app/services/inventory_match.py` | ~55% | 81% | +26% |
-| **TOTAL** | **49.62%** | **75%** | **+25.4%** |
+| **TOTAL** | **49.62%** | **91%** | **+41.38%** |
 
-Full suite: **270 passed, 0 failed**
+Backend final test status: **312 passed, 0 failed**.
 
 ### Mobile
 
-| Metric | HW04A Baseline | Final | Δ |
-|--------|---------------|-------|---|
+| Metric | HW04A Baseline | Final | Delta |
+|---|---:|---:|---:|
 | Statements | 38.61% | 41.58% | +2.97% |
 | Branches | 29.29% | 30.3% | +1.01% |
 | Functions | 32.6% | 36.95% | +4.35% |
 | Lines | 40.23% | 42.96% | +2.73% |
 
-Full suite: **114 passed + 2 rendered = 116 total tests passing**
+Mobile final test status: **114 logic-level + 2 rendered = 116 passed tests**.
 
 ---
 
 ## HW04-B Draft Answers
 
 ### Q4 — Scope and Purpose
-**Type:** Unit tests, API integration tests, rendered component tests, structural safety tests.
+**Type:** Unit tests, API integration tests, rendered component tests, and structural safety tests.
 
-**Problem:** The project had no reproducible test baseline (suite deadlocked on single-test invocation), large untested endpoint surface in `app/main.py` (~41% covered), and no regression protection against coverage drops. Mobile tests existed only for utility functions; component rendering was unvalidated.
+**Specific problem:** The project needed a reproducible test baseline, stronger backend branch coverage in high-risk services/endpoints, and real rendered mobile behavior checks.
 
-**Definition of Done:** Backend total coverage ≥ 70%, all 4 priority endpoints covered (stats, expiring-recipes, barcode, invite-code), suite runs without deadlock, at least one rendered mobile component test, CI enforces a minimum threshold.
+**Definition of Done:** Backend suite fully reproducible, major high-risk backend modules covered with meaningful branch tests, rendered mobile behavior validated in at least one real component suite, and CI guardrails preventing silent regression.
 
-### Q5 — Main Results
-- **Fixed D-01:** Deadlocking TestClient fixture removed → full-suite re-baseline unblocked for first time
-- **Discovered + fixed D-04:** Duplicate route in `main.py` — structural test now permanently guards against re-introduction
-- **Backend coverage:** 49.62% → **75%** (+25%); `app/main.py` 41% → **80%**
-- **Mobile rendered tests:** Added separate `jest.render.config.js` + 2 real render() tests for `EditItemForm` without disturbing existing 114-test suite
-- **270 backend + 116 mobile tests pass, 0 fail**
+### Q5 — Main Products/Results
+- Backend coverage improved from **49.62%** to **91%**.
+- `main.py` improved from **41%** to **88%**.
+- `pricing.py`, `notifications.py`, and `units.py` reached **95%+** or full coverage.
+- Added and validated rendered mobile tests without destabilizing existing mobile test suite.
+- Fixed CI/test architecture issue so logic and rendered suites run reliably.
 
 ### Q7 — Impact on Project
-The duplicate route defect (D-04) shows a code review gap — identical 130-line function blocks can be merged without detection. The structural route safety test now catches this class of error at CI time. The CI coverage threshold (`--cov-fail-under=75`) means future implementation work cannot silently erode test quality. The team now has a meaningful, runnable coverage baseline that was previously blocked by the fixture deadlock.
+The project is better off now because test results are reproducible, backend risk paths are much better covered, and CI now guards both backend coverage and mobile rendered behavior. The team has a clearer quality baseline for the final project stretch instead of ad-hoc or fragile testing.

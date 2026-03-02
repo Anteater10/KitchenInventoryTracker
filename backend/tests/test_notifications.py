@@ -16,6 +16,7 @@ from app.services.notifications import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_item(
     item_id: str,
     household_id: str,
@@ -53,6 +54,7 @@ def _error_response(status: int = 500) -> MagicMock:
 # ---------------------------------------------------------------------------
 # get_expiring_items — missing env vars
 # ---------------------------------------------------------------------------
+
 
 class TestGetExpiringItemsMissingEnvVars:
     """When SUPABASE_URL or SUPABASE_KEY is absent, return [] without HTTP call."""
@@ -102,6 +104,7 @@ class TestGetExpiringItemsMissingEnvVars:
 # get_expiring_items — Supabase non-200 response
 # ---------------------------------------------------------------------------
 
+
 class TestGetExpiringItemsSupabaseError:
     """When Supabase returns non-200, log and return []."""
 
@@ -127,7 +130,10 @@ class TestGetExpiringItemsSupabaseError:
         with (
             patch.object(notif_mod, "SUPABASE_URL", "https://test.supabase.co"),
             patch.object(notif_mod, "SUPABASE_KEY", "key"),
-            patch("app.services.notifications.requests.get", side_effect=Exception("connection refused")),
+            patch(
+                "app.services.notifications.requests.get",
+                side_effect=Exception("connection refused"),
+            ),
         ):
             result = get_expiring_items()
         assert result == []
@@ -137,13 +143,19 @@ class TestGetExpiringItemsSupabaseError:
 # get_expiring_items — invalid expiration_date format
 # ---------------------------------------------------------------------------
 
+
 class TestGetExpiringItemsInvalidDate:
     """Items with invalid or missing expiration_date are silently skipped."""
 
     def test_skips_item_with_invalid_date_string(self):
         items = [
-            {"id": "a", "household_id": "h1", "display_name": "Milk",
-             "expiration_date": "not-a-date", "canonical_name": "milk"},
+            {
+                "id": "a",
+                "household_id": "h1",
+                "display_name": "Milk",
+                "expiration_date": "not-a-date",
+                "canonical_name": "milk",
+            },
         ]
         with (
             patch.object(notif_mod, "SUPABASE_URL", "https://test.supabase.co"),
@@ -155,8 +167,13 @@ class TestGetExpiringItemsInvalidDate:
 
     def test_skips_item_with_none_expiration_date(self):
         items = [
-            {"id": "b", "household_id": "h1", "display_name": "Eggs",
-             "expiration_date": None, "canonical_name": "eggs"},
+            {
+                "id": "b",
+                "household_id": "h1",
+                "display_name": "Eggs",
+                "expiration_date": None,
+                "canonical_name": "eggs",
+            },
         ]
         with (
             patch.object(notif_mod, "SUPABASE_URL", "https://test.supabase.co"),
@@ -182,8 +199,13 @@ class TestGetExpiringItemsInvalidDate:
         """A bad-date item is skipped; a valid item in the same batch is kept."""
         valid = _make_item("v1", "h1", "Yogurt", days_from_today=3)
         items = [
-            {"id": "bad", "household_id": "h1", "display_name": "X",
-             "expiration_date": "bad-date", "canonical_name": "x"},
+            {
+                "id": "bad",
+                "household_id": "h1",
+                "display_name": "X",
+                "expiration_date": "bad-date",
+                "canonical_name": "x",
+            },
             valid,
         ]
         with (
@@ -199,6 +221,7 @@ class TestGetExpiringItemsInvalidDate:
 # ---------------------------------------------------------------------------
 # get_expiring_items — date window filtering
 # ---------------------------------------------------------------------------
+
 
 class TestGetExpiringItemsDateWindow:
     """Items are filtered by 0 <= days_until_expiration <= days_ahead."""
@@ -241,7 +264,10 @@ class TestGetExpiringItemsDateWindow:
         with (
             patch.object(notif_mod, "SUPABASE_URL", "https://test.supabase.co"),
             patch.object(notif_mod, "SUPABASE_KEY", "key"),
-            patch("app.services.notifications.requests.get", return_value=_ok_response([today_item, tomorrow_item])),
+            patch(
+                "app.services.notifications.requests.get",
+                return_value=_ok_response([today_item, tomorrow_item]),
+            ),
         ):
             result = get_expiring_items(days_ahead=0)
         assert len(result) == 1
@@ -271,6 +297,7 @@ class TestGetExpiringItemsDateWindow:
 # ---------------------------------------------------------------------------
 # check_and_notify_expiring_items — household grouping
 # ---------------------------------------------------------------------------
+
 
 class TestCheckAndNotifyGrouping:
     """check_and_notify_expiring_items groups items by household_id correctly."""

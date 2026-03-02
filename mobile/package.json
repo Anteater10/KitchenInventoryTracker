@@ -12,6 +12,7 @@
     "test": "TZ=UTC jest",
     "test:watch": "TZ=UTC jest --watch",
     "test:ci": "TZ=UTC jest --ci --coverage --watch=false",
+    "test:render": "TZ=UTC jest --config jest.render.config.js",
     "build:web": "expo export --platform web --output-dir dist-web"
   },
   "dependencies": {

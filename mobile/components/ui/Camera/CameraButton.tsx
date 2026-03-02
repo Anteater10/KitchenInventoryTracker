@@ -1,0 +1,164 @@
+import {
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+  useState,
+
+} from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  Modal,
+  Image,
+  ActivityIndicator,
+  StyleSheet,
+  Platform,
+  InteractionManager,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import BarcodeScanner from "./BarcodeScanner";
+import ReceiptCapture from "./ReceiptCapture";
+import { ThemedText } from "../../themed-text";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+export type CameraMode = "barcode" | "receipt";
+
+export type CameraButtonHandle = {
+  openCamera: () => Promise<void>;
+};
+
+type Props = {
+  onSuccess: (data: any) => void;
+  onError: (errorMessage: string) => void;
+};
+
+const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton(
+  { onSuccess, onError }, ref) {
+
+  const [CameraOpen, setCameraOpen] = useState(false);
+  const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
+  const insets = useSafeAreaInsets();
+
+  const openCamera = useCallback(async () => {
+    setMode("barcode");
+    setCameraOpen(true);
+
+
+
+  }, []);
+
+  useImperativeHandle(ref, () => ({ openCamera }));
+
+  return (
+    <>
+      <Pressable onPress={openCamera}>
+        <Ionicons name="camera-outline" size={24} />
+      </Pressable>
+
+      <Modal visible={CameraOpen} animationType="slide">
+        <View style={{ flex: 1, backgroundColor: "black" }}>
+
+          {/* Segmented Toggle */}
+          <View style={[styles.segmentedToggleContainer, { marginTop: insets.top + 10 }]}>
+            <Pressable
+              style={[
+                styles.segmentedToggleOption,
+                mode === "barcode" && styles.segmentedToggleOptionActive,
+                { borderTopLeftRadius: 20, borderBottomLeftRadius: 20 }, // left rounded
+              ]}
+              onPress={() => setMode("barcode")}
+            >
+              <ThemedText
+                style={[
+                  styles.segmentedToggleText,
+                  mode === "barcode" && styles.segmentedToggleTextActive,
+                ]}
+              >
+                Barcode Scanner
+              </ThemedText>
+            </Pressable>
+
+            <Pressable
+              style={[
+                styles.segmentedToggleOption,
+                mode === "receipt" && styles.segmentedToggleOptionActive,
+                { borderTopRightRadius: 20, borderBottomRightRadius: 20 }, // right rounded
+              ]}
+              onPress={() => setMode("receipt")}
+            >
+              <ThemedText
+                style={[
+                  styles.segmentedToggleText,
+                  mode === "receipt" && styles.segmentedToggleTextActive,
+                ]}
+              >
+                Receipt Scan
+              </ThemedText>
+            </Pressable>
+          </View>
+
+          {mode === "barcode" ? (
+            <BarcodeScanner
+              onSuccess={(data) => {
+                setCameraOpen(false);
+                onSuccess(data);
+              }}
+              onError={onError}
+            />
+          ) : (
+            <ReceiptCapture
+              onSuccess={(data) => {
+                setCameraOpen(false);
+                onSuccess(data);
+              }}
+              onError={onError}
+            />
+          )}
+
+          <Pressable
+            onPress={() => setCameraOpen(false)}
+            style={{ position: "absolute", bottom: 40, alignSelf: "center" }}
+          >
+            <Text style={{ color: "white" }}>Cancel</Text>
+          </Pressable>
+
+        </View>
+      </Modal>
+    </>
+  );
+});
+
+const styles = StyleSheet.create({
+  segmentedToggleContainer: {
+    flexDirection: "row",
+    alignSelf: "center",
+    borderWidth: 1,
+    borderColor: "#007AFF",
+    borderRadius: 20,
+    overflow: "hidden",
+    marginBottom: 10,
+  },
+  segmentedToggleOption: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    backgroundColor: "white",
+    flex: 1,
+    alignItems: "center",
+  },
+  segmentedToggleOptionActive: {
+    backgroundColor: "#007AFF",
+  },
+  segmentedToggleText: {
+    fontSize: 16,
+    fontWeight: "500",
+    color: "#007AFF",
+  },
+  segmentedToggleTextActive: {
+    color: "white",
+  },
+});
+
+export default CameraButton;
+

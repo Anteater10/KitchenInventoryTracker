@@ -13,14 +13,11 @@ const API_BASE =
     // grab host ip from expo manifrest
     const hostUri = Constants.expoConfig?.hostUri ?? (Constants.manifest as any)?.debuggerHost;
     const devHost = hostUri ? hostUri.split(":")[0] : null;
-    const LOCAL_IP = "192.168.254.81";
     
     if (Platform.OS === "android") {
       return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
-      //return `http://${LOCAL_IP}:8000`;
     }
     return devHost ? `http://${devHost}:8000` : "http://localhost:8000";
-    //return `http://${LOCAL_IP}:8000`;
   })();
 
 export const API_BASE_URL = __DEV__ ? API_BASE : "https://your-production-url.fly.dev";

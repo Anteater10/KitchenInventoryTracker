@@ -32,7 +32,7 @@ import AddItemForm from "@/components/AddItemForm";
 import EditItemForm from "@/components/EditItemForm";
 import CameraButton, {
   type CameraButtonHandle,
-} from "@/components/CameraButton";
+} from "@/components/ui/Camera/CameraButton";
 import UploadReceiptButton, {
   type UploadReceiptButtonHandle,
 } from "@/components/FileUploadButton";
@@ -639,7 +639,6 @@ export default function InventoryScreen() {
       />
       <CameraButton
         ref={cameraRef}
-        hideButton
         onSuccess={(data) => {
           Alert.alert("Scan complete", "Receipt scanned successfully.");
         }}

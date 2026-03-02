@@ -44,6 +44,7 @@ APP_JWT_EXP_MINUTES = int(os.getenv("APP_JWT_EXP_MINUTES", "60"))
 
 APP_USERS: Dict[str, dict] = {}
 
+
 def verify_google_id_token(id_token: str) -> dict:
     """
     Verify a Google ID token using Google's public keys.
@@ -93,6 +94,7 @@ def create_app_jwt(user_id: str) -> str:
     }
 
     return jwt.encode(claims, APP_JWT_SECRET, algorithm=APP_JWT_ALG)
+
 
 # Configure logging
 logging.basicConfig(
@@ -272,8 +274,10 @@ def db_health():
         "rows": len(r.json()) if r.status_code == 200 else None,
     }
 
+
 class GoogleAuthRequest(BaseModel):
     id_token: str = Field(..., min_length=10)
+
 
 @app.post("/auth/google")
 def auth_with_google(payload: GoogleAuthRequest, request: Request):
@@ -326,6 +330,7 @@ def auth_with_google(payload: GoogleAuthRequest, request: Request):
         "token_type": "bearer",
         "expires_in_minutes": APP_JWT_EXP_MINUTES,
     }
+
 
 class CreateHouseholdBody(BaseModel):
     name: str = Field(..., min_length=1)

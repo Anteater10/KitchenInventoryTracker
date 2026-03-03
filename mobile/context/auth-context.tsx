@@ -160,11 +160,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const nextMemberships = await fetchMemberships(user.id);
     setProfile(nextProfile);
     setMemberships(nextMemberships);
-    if (nextProfile?.default_household_id) {
-      setActiveHouseholdIdState(nextProfile.default_household_id);
-    } else if (nextMemberships[0]?.household_id) {
-      setActiveHouseholdIdState(nextMemberships[0].household_id);
-    }
+    // Only set active to a household that is still in memberships (avoids broken state after leave/delete)
+    const preferred =
+      nextProfile?.default_household_id ?? nextMemberships[0]?.household_id ?? null;
+    const stillMember =
+      preferred && nextMemberships.some((m) => m.household_id === preferred);
+    setActiveHouseholdIdState(stillMember ? preferred : (nextMemberships[0]?.household_id ?? null));
   };
 
   const value = useMemo<AuthCtx>(

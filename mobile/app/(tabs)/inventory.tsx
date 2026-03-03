@@ -639,8 +639,10 @@ export default function InventoryScreen() {
       />
       <CameraButton
         ref={cameraRef}
-        onSuccess={(data) => {
-          Alert.alert("Scan complete", "Receipt scanned successfully.");
+        onSuccess={({data, mode}) => {
+          if(mode === "receipt"){
+            Alert.alert("Scan complete", "Receipt scanned successfully.");
+          }
         }}
         onError={(msg) => Alert.alert("Camera Error", msg)}
       />

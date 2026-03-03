@@ -64,6 +64,9 @@ class TestCreateHousehold:
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert r.json()["household"]["name"] == "My House"
+        # Should include a human-readable confirmation message
+        assert "message" in r.json()
+        assert "My House" in r.json()["message"]
 
 
 class TestJoinHousehold:
@@ -89,6 +92,72 @@ class TestJoinHousehold:
             "invite" in r.json().get("message", "").lower()
             or "invalid" in r.json().get("message", "").lower()
         )
+
+    def test_success_includes_confirmation_message(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.requests.get") as mget,
+            patch("app.main.requests.post") as mpost,
+        ):
+            # lookup household by invite code
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [{"id": "hh-1", "name": "Test Home"}]
+            # membership insert ok
+            mpost.return_value.status_code = 201
+
+            r = client.post(
+                "/households/join",
+                json={"invite_code": "KIT-ABCD"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+
+        assert r.status_code == 200
+        data = r.json()
+        assert data["ok"] is True
+        assert data["household"]["id"] == "hh-1"
+        assert "message" in data
+        # message should reference joining a household
+        assert "join" in data["message"].lower()
+        assert "test home" in data["message"].lower()
+
+
+class TestGenerateInviteCode:
+    def test_returns_existing_code_with_message(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.requests.get") as mget,
+        ):
+            # first GET: membership check
+            mem_resp = mget.return_value
+            mem_resp.status_code = 200
+            mem_resp.json.return_value = [{"household_id": "hh-1"}]
+
+            def side_effect(url, **kwargs):
+                class Resp:
+                    status_code = 200
+
+                if "household_memberships" in url:
+                    r = Resp()
+                    r.json = lambda: [{"household_id": "hh-1"}]
+                    return r
+                # households lookup returns existing invite_code
+                r = Resp()
+                r.json = lambda: [{"id": "hh-1", "name": "My House", "invite_code": "KIT-EXIST"}]
+                return r
+
+            mget.side_effect = side_effect
+
+            r = client.patch(
+                "/households/hh-1/invite-code",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+
+        assert r.status_code == 200
+        data = r.json()
+        assert data["ok"] is True
+        assert data["invite_code"] == "KIT-EXIST"
+        assert "message" in data
+        assert "invite code" in data["message"].lower()
 
 
 class TestGetHouseholdInventory:
@@ -162,6 +231,9 @@ class TestCreateItem:
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert r.json()["item"]["display_name"] == "Milk"
+        # Should include a confirmation message for UI to surface
+        assert "message" in r.json()
+        assert "milk" in r.json()["message"].lower()
 
 
 class TestUpdateItem:
@@ -339,6 +411,8 @@ class TestDeleteHousehold:
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert mdel.call_count == 2  # memberships + household
+        assert "message" in r.json()
+        assert "delete" in r.json()["message"].lower()
 
 
 class TestLeaveHousehold:
@@ -375,6 +449,8 @@ class TestLeaveHousehold:
             r = client.post("/households/hh-1/leave", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 200
         assert r.json()["ok"] is True
+        assert "message" in r.json()
+        assert "leave" in r.json()["message"].lower()
 
     def test_200_when_viewer_leaves(self, client):
         with (
@@ -386,6 +462,7 @@ class TestLeaveHousehold:
             r = client.post("/households/hh-1/leave", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 200
         assert r.json()["ok"] is True
+        assert "message" in r.json()
 
 
 class TestRoleEnforcementOnItems:

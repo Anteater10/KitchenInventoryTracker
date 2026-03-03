@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
-from utils.expiration import days_left, expiration_weight
-from utils.units import normalize_unit, to_base
+from app.utils.expiration import days_left, expiration_weight
+from app.utils.units import normalize_unit, to_base
 
 
 def _norm(s: Optional[str]) -> str:

@@ -1,5 +1,5 @@
 # backend/app/main.py
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -9,21 +9,24 @@ import random
 import requests
 import uvicorn
 from pydantic import BaseModel, Field
-from typing import Optional
-from datetime import date, datetime, timedelta
+from typing import Optional, Dict
+from datetime import date, datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 import logging
-from services.inventory_match import score_and_sort_findbyingredients
-from services.notifications import check_and_notify_expiring_items
-from utils.expiration import list_expiring_items
-from services.inventory_match import (
+from app.services.inventory_match import score_and_sort_findbyingredients
+from app.services.notifications import check_and_notify_expiring_items
+from app.utils.expiration import list_expiring_items
+from app.services.inventory_match import (
     build_inventory_totals,
     recipe_has_sufficient_inventory,
     find_inventory_key,
 )
-from services.pricing import get_estimated_price, prefetch_prices_for_items
+from app.services.pricing import get_estimated_price, prefetch_prices_for_items
+from google.oauth2 import id_token as google_id_token
+from google.auth.transport import requests as google_requests
+import jwt
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -33,6 +36,65 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
 SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
+
+GOOGLE_OAUTH_WEB_CLIENT_ID = os.getenv("GOOGLE_OAUTH_WEB_CLIENT_ID")
+APP_JWT_SECRET = os.getenv("APP_JWT_SECRET")
+APP_JWT_ALG = "HS256"
+APP_JWT_EXP_MINUTES = int(os.getenv("APP_JWT_EXP_MINUTES", "60"))
+
+APP_USERS: Dict[str, dict] = {}
+
+
+def verify_google_id_token(id_token: str) -> dict:
+    """
+    Verify a Google ID token using Google's public keys.
+    Validates signature, aud, iss, and exp.
+    """
+    if not GOOGLE_OAUTH_WEB_CLIENT_ID:
+        raise HTTPException(
+            status_code=500,
+            detail="Server misconfigured: GOOGLE_OAUTH_WEB_CLIENT_ID is not set",
+        )
+
+    try:
+        payload = google_id_token.verify_oauth2_token(
+            id_token,
+            google_requests.Request(),
+            GOOGLE_OAUTH_WEB_CLIENT_ID,
+        )
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid Google ID token")
+
+    iss = payload.get("iss")
+    if iss not in {"accounts.google.com", "https://accounts.google.com"}:
+        raise HTTPException(status_code=401, detail="Invalid token issuer")
+
+    return payload
+
+
+def create_app_jwt(user_id: str) -> str:
+    """
+    Issue an application JWT/session token for the given user_id.
+    """
+    if not APP_JWT_SECRET:
+        raise HTTPException(
+            status_code=500,
+            detail="Server misconfigured: APP_JWT_SECRET is not set",
+        )
+
+    now = datetime.now(tz=timezone.utc)
+    exp = now + timedelta(minutes=APP_JWT_EXP_MINUTES)
+
+    claims = {
+        "sub": user_id,
+        "iat": int(now.timestamp()),
+        "exp": int(exp.timestamp()),
+        "iss": "kit-backend",
+        "aud": "kit-mobile",
+    }
+
+    return jwt.encode(claims, APP_JWT_SECRET, algorithm=APP_JWT_ALG)
+
 
 # Configure logging
 logging.basicConfig(
@@ -210,6 +272,63 @@ def db_health():
         "ok": r.status_code == 200,
         "status": r.status_code,
         "rows": len(r.json()) if r.status_code == 200 else None,
+    }
+
+
+class GoogleAuthRequest(BaseModel):
+    id_token: str = Field(..., min_length=10)
+
+
+@app.post("/auth/google")
+def auth_with_google(payload: GoogleAuthRequest, request: Request):
+    """
+    Exchange a Google ID token for an application JWT.
+    - Verifies Google ID token (signature, aud, iss, exp)
+    - Creates or retrieves a user using the sub claim
+    - Returns an app JWT/session token
+    """
+
+    if os.getenv("KIT_REQUIRE_HTTPS", "1") == "1":
+        scheme = request.url.scheme
+        forwarded_proto = request.headers.get("x-forwarded-proto")
+        if scheme != "https" and forwarded_proto != "https":
+            raise HTTPException(status_code=403, detail="HTTPS is required")
+
+    # verify Google ID token
+    token_payload = verify_google_id_token(payload.id_token)
+
+    sub = token_payload.get("sub")
+    if not sub:
+        raise HTTPException(status_code=401, detail="Missing sub claim in ID token")
+
+    email = token_payload.get("email")
+    name = token_payload.get("name") or email or "Google User"
+    picture = token_payload.get("picture")
+
+    # create/retreive user by sub
+    user = APP_USERS.get(sub)
+    is_new = False
+    if user is None:
+        is_new = True
+        user = {
+            "id": sub,
+            "email": email,
+            "name": name,
+            "picture": picture,
+            "created_at": datetime.now(tz=timezone.utc).isoformat(),
+        }
+        APP_USERS[sub] = user
+
+    # issue application JWT/session token
+    app_jwt = create_app_jwt(user_id=sub)
+
+    return {
+        "ok": True,
+        "is_new_user": is_new,
+        "user": user,
+        "token": app_jwt,
+        "token_type": "bearer",
+        "expires_in_minutes": APP_JWT_EXP_MINUTES,
     }
 
 

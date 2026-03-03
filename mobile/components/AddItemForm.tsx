@@ -62,6 +62,9 @@ export default function AddItemForm({
   // prevents auto-default from overriding user's manual choice
   const [expirationTouched, setExpirationTouched] = useState(false);
 
+  // prevents auto-categorization from overriding user's manual choice
+  const [categoryTouched, setCategoryTouched] = useState(false);
+
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -84,9 +87,11 @@ export default function AddItemForm({
 
   const handleNameChange = (t: string) => {
     setName(t);
-    // auto categorize
+    // auto categorize (unless user has manually chosen a category)
     const guessed = getGuessedCategory(t);
-    setCategory(guessed);
+    if (!categoryTouched) {
+      setCategory(guessed);
+    }
     // auto expire
     applySmartExpiration(t, purchaseDate ?? new Date());
   };
@@ -182,6 +187,9 @@ export default function AddItemForm({
     setExpirationDate(null);
     setDraftExpirationDate(now);
     setExpirationTouched(false);
+
+    setCategory("Other");
+    setCategoryTouched(false);
 
     setActivePicker(null);
   };
@@ -294,7 +302,10 @@ export default function AddItemForm({
                   return (
                     <Pressable
                       key={cat}
-                      onPress={() => setCategory(cat)}
+                      onPress={() => {
+                        setCategory(cat);
+                        setCategoryTouched(true);
+                      }}
                       style={[styles.filterPill, isActive && styles.filterPillActive]}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

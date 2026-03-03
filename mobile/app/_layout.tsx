@@ -18,10 +18,22 @@ import { SettingsProvider } from "@/context/settings-context";
 import { initializeNotifications, weeklySummaryNotification } from "@/utils/notifications";
 import { useAuth } from "@/context/auth-context";
 import { ToastProvider } from "@/context/toast-context";
+import * as Notifications from "expo-notifications";
 
 function RootLayoutInner() {
   const router = useRouter();
   const { session, loading } = useAuth();
+
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data;
+      if (data?.type === "weekly_summary") {
+        // router.replace avoids pushing a duplicate screen onto the stack
+        router.replace("/(tabs)");
+      }
+    });
+    return () => sub.remove();
+  }, [router]);
 
   useEffect(() => {
     if (loading) return;

@@ -48,6 +48,7 @@ import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import { getAllDateAdded } from "@/utils/dateAddedStorage";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
+import { useToast } from "@/context/toast-context";
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -72,6 +73,8 @@ export default function InventoryScreen() {
 
   const activeMembership = memberships.find((m) => m.household_id === activeHouseholdId);
   const canEdit = activeMembership?.role === "owner" || activeMembership?.role === "member";
+
+  const { showToast } = useToast();
 
   useEffect(() => {
     if (params.add === "1") {
@@ -282,6 +285,11 @@ export default function InventoryScreen() {
         swipeRef?.close();
         deleteItem(item.id);
         await cancelItemNotifications(item.id);
+        if (typeof data.message === "string" && data.message.trim().length > 0) {
+          showToast(data.message.trim(), "success");
+        } else {
+          showToast("Item deleted.", "success");
+        }
       } else {
         swipeRef?.close();
         Alert.alert("Error", data.message ?? "Failed to delete item.");

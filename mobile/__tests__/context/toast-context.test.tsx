@@ -68,5 +68,5 @@ describe("ToastProvider haptics integration", () => {
       Haptics.NotificationFeedbackType.Warning,
     );
   });
-}
+});
 

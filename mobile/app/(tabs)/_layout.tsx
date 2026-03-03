@@ -7,6 +7,12 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme'; 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
+// Small helper so we can test the haptic mapping without needing React Native machinery
+export function fireAddButtonHaptic() {
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+}
+
 export default function TabLayout() {
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
@@ -56,8 +62,7 @@ export default function TabLayout() {
           tabBarButton: () => (
             <Pressable
               onPress={() => {
-                // Fire a noticeable haptic tap on supported devices.
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                fireAddButtonHaptic();
                 router.push({
                   pathname: "/(tabs)/inventory",
                   params: { add: "1" },

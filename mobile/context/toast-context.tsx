@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import * as Haptics from "expo-haptics";
 
 type ToastType = "success" | "error" | "info";
 
@@ -34,6 +35,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const id = Date.now();
     setToast({ id, message: message.trim(), type });
     setVisible(true);
+    // Fire a small haptic pulse to reinforce the confirmation.
+    const style =
+      type === "success"
+        ? Haptics.NotificationFeedbackType.Success
+        : type === "error"
+          ? Haptics.NotificationFeedbackType.Error
+          : Haptics.NotificationFeedbackType.Warning;
+    void Haptics.notificationAsync(style).catch(() => {});
   }, []);
 
   useEffect(() => {

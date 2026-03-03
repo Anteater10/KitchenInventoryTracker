@@ -1,0 +1,812 @@
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "expo-router";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import UniversalHeader from "@/components/UniversalHeader";
+import { useAuth } from "@/context/auth-context";
+import { API_BASE_URL } from "@/context/inventory-context";
+import { supabase } from "@/lib/supabase";
+
+type Household = { id: string; name: string; invite_code: string | null };
+type MemberRow = { user_id: string; display_name: string | null; role: string };
+
+export default function HouseholdTabScreen() {
+  const {
+    session,
+    memberships,
+    activeHouseholdId,
+    setActiveHouseholdId,
+    refreshProfile,
+  } = useAuth();
+
+  const [householdName, setHouseholdName] = useState("");
+  const [joinCode, setJoinCode] = useState("");
+  const [householdsById, setHouseholdsById] = useState<
+    Record<string, Household>
+  >({});
+  const [members, setMembers] = useState<MemberRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [generatingCodeFor, setGeneratingCodeFor] = useState<string | null>(
+    null,
+  );
+  const [deletingFor, setDeletingFor] = useState<string | null>(null);
+  const [leavingFor, setLeavingFor] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState(false);
+
+  const activeMembership = useMemo(
+    () => memberships.find((m) => m.household_id === activeHouseholdId) ?? null,
+    [memberships, activeHouseholdId],
+  );
+  const isActiveOwner = activeMembership?.role === "owner";
+
+  const activeHousehold = activeHouseholdId
+    ? (householdsById[activeHouseholdId] ?? null)
+    : null;
+  const otherMemberships = memberships.filter(
+    (m) => m.household_id !== activeHouseholdId,
+  );
+
+  useEffect(() => {
+    const loadHouseholds = async () => {
+      if (memberships.length === 0) {
+        setHouseholdsById({});
+        return;
+      }
+
+      const ids = memberships.map((m) => m.household_id);
+      const { data, error } = await supabase
+        .from("households")
+        .select("id, name, invite_code")
+        .in("id", ids);
+
+      if (error) {
+        console.error("Failed to fetch households:", error);
+        return;
+      }
+
+      const next = (data ?? []).reduce<Record<string, Household>>((acc, h) => {
+        acc[h.id] = {
+          id: h.id,
+          name: h.name,
+          invite_code: h.invite_code ?? null,
+        };
+        return acc;
+      }, {});
+      setHouseholdsById(next);
+    };
+
+    loadHouseholds();
+  }, [memberships]);
+
+  useEffect(() => {
+    const loadMembers = async () => {
+      if (!activeHouseholdId) {
+        setMembers([]);
+        return;
+      }
+
+      const { data: memData, error: memError } = await supabase
+        .from("household_memberships")
+        .select("user_id, role")
+        .eq("household_id", activeHouseholdId);
+      if (memError || !memData?.length) {
+        if (memError)
+          console.error("Failed to fetch household members:", memError);
+        setMembers([]);
+        return;
+      }
+
+      const userIds = memData.map((m) => m.user_id);
+      const { data: profiles, error: profileError } = await supabase
+        .from("profiles")
+        .select("user_id, display_name")
+        .in("user_id", userIds);
+      if (profileError) {
+        console.error("Failed to fetch member profiles:", profileError);
+      }
+
+      const byId = (profiles ?? []).reduce<Record<string, string | null>>(
+        (acc, p) => {
+          const trimmed = (p.display_name ?? "").trim();
+          acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
+          return acc;
+        },
+        {},
+      );
+
+      setMembers(
+        memData.map((m) => ({
+          user_id: m.user_id,
+          display_name: byId[m.user_id] ?? null,
+          role: m.role,
+        })),
+      );
+    };
+
+    loadMembers();
+  }, [activeHouseholdId]);
+
+  const authHeaders = (): Record<string, string> => {
+    const token = session?.access_token;
+    if (!token) return {};
+    return {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+  };
+
+  const handleCreate = async () => {
+    if (!session?.access_token) return;
+    if (!householdName.trim()) {
+      setError("Enter a household name.");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/households`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ name: householdName.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.ok || !data.household?.id) {
+        setError(data?.message ?? "Failed to create household.");
+        return;
+      }
+
+      await refreshProfile();
+      await setActiveHouseholdId(data.household.id);
+      router.replace("/(tabs)/household");
+      setHouseholdName("");
+    } catch {
+      setError("Failed to create household.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleJoin = async () => {
+    if (!session?.access_token) return;
+    const code = joinCode.trim().toUpperCase();
+
+    if (!code) {
+      setError("Enter an invite code (e.g. KIT-XJ9L).");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/households/join`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ invite_code: code }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.ok || !data.household?.id) {
+        setError(data?.message ?? "Failed to join household.");
+        return;
+      }
+
+      await refreshProfile();
+      await setActiveHouseholdId(data.household.id);
+      router.replace("/(tabs)/household");
+      setJoinCode("");
+    } catch {
+      setError("Failed to join household.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGenerateInviteCode = async (householdId: string) => {
+    if (!session?.access_token) return;
+
+    setGeneratingCodeFor(householdId);
+    setError(null);
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/households/${householdId}/invite-code`,
+        {
+          method: "PATCH",
+          headers: authHeaders(),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setError(data?.message ?? "Failed to generate invite code.");
+        return;
+      }
+
+      const code = data.invite_code ?? data.household?.invite_code;
+      if (code) {
+        setHouseholdsById((prev) => ({
+          ...prev,
+          [householdId]: { ...prev[householdId], invite_code: code },
+        }));
+      }
+    } catch {
+      setError("Failed to generate invite code.");
+    } finally {
+      setGeneratingCodeFor(null);
+    }
+  };
+
+  const handleCopyInviteCode = async (code: string) => {
+    await Clipboard.setStringAsync(code);
+    setCopyFeedback(true);
+    setTimeout(() => setCopyFeedback(false), 1500);
+  };
+
+  const handleShareInviteCode = async (code: string) => {
+    try {
+      await Share.share({
+        message: `Join my household on KIT! Use this code: ${code}`,
+        title: "Household invite",
+      });
+    } catch {
+      // Share cancelled or unavailable.
+    }
+  };
+
+  const router = useRouter();
+
+  const handleSwitch = async (householdId: string) => {
+    try {
+      await setActiveHouseholdId(householdId);
+      router.replace("/(tabs)/household");
+    } catch (e) {
+      console.error("Failed to switch household:", e);
+    }
+  };
+
+  const handleDeleteHousehold = (householdId: string, name: string) => {
+    setError(null);
+    Alert.alert(
+      "Delete household?",
+      `"${name}" and all its data will be permanently removed. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            if (!session?.access_token) return;
+            setDeletingFor(householdId);
+            try {
+              const res = await fetch(`${API_BASE_URL}/households/${householdId}`, {
+                method: "DELETE",
+                headers: authHeaders(),
+              });
+              const data = await res.json().catch(() => ({}));
+
+              if (res.status === 403 || res.status === 404) {
+                setError(
+                  data?.message ??
+                    (res.status === 403
+                      ? "Only the owner can delete this household."
+                      : "Household not found."),
+                );
+                return;
+              }
+              if (!res.ok) {
+                setError(data?.message ?? "Failed to delete household.");
+                return;
+              }
+
+              await refreshProfile();
+              router.replace("/(tabs)/household");
+            } catch {
+              setError("Failed to delete household.");
+            } finally {
+              setDeletingFor(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleLeaveHousehold = (householdId: string, name: string, role: string) => {
+    setError(null);
+    if (role === "owner") {
+      Alert.alert(
+        "Cannot leave",
+        "Transfer ownership to another member first.",
+        [{ text: "OK" }],
+      );
+      return;
+    }
+    Alert.alert(
+      "Leave household?",
+      `You will no longer have access to "${name}".`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Leave",
+          onPress: async () => {
+            if (!session?.access_token) return;
+            setLeavingFor(householdId);
+            try {
+              const res = await fetch(
+                `${API_BASE_URL}/households/${householdId}/leave`,
+                {
+                  method: "POST",
+                  headers: authHeaders(),
+                },
+              );
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                setError(data?.message ?? "Failed to leave household.");
+                return;
+              }
+              await refreshProfile();
+              router.replace("/(tabs)/household");
+            } catch {
+              setError("Failed to leave household.");
+            } finally {
+              setLeavingFor(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <ThemedView style={styles.container}>
+      <UniversalHeader
+        title="Household"
+        subtitle={
+          activeHousehold
+            ? `Member of ${activeHousehold.name}`
+            : "Manage your homes"
+        }
+        showProfileButton
+      />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <ThemedView style={styles.sectionCard}>
+          <ThemedText style={styles.sectionTitle}>Current household</ThemedText>
+          {activeHousehold ? (
+            <>
+              <View style={styles.currentTopRow}>
+                <ThemedText style={styles.currentName}>
+                  {activeHousehold.name}
+                </ThemedText>
+                <View style={styles.activeBadge}>
+                  <ThemedText style={styles.activeBadgeText}>Active</ThemedText>
+                </View>
+              </View>
+              <ThemedText style={styles.roleText}>
+                Role: {activeMembership?.role ?? "member"}
+              </ThemedText>
+
+              {isActiveOwner && (
+                <View style={styles.ownerActionsWrap}>
+                  <ThemedText style={styles.subtleLabel}>
+                    Invite code
+                  </ThemedText>
+
+                  {activeHousehold.invite_code ? (
+                    <>
+                      <ThemedText style={styles.inviteCode}>
+                        {activeHousehold.invite_code}
+                      </ThemedText>
+                      <View style={styles.inviteActionRow}>
+                        <Pressable
+                          style={styles.copyBtn}
+                          onPress={() =>
+                            handleCopyInviteCode(activeHousehold.invite_code!)
+                          }
+                        >
+                          <ThemedText style={styles.copyBtnText}>
+                            {copyFeedback ? "Copied!" : "Copy"}
+                          </ThemedText>
+                        </Pressable>
+                        <Pressable
+                          style={styles.shareBtn}
+                          onPress={() =>
+                            handleShareInviteCode(activeHousehold.invite_code!)
+                          }
+                        >
+                          <ThemedText style={styles.shareBtnText}>
+                            Share
+                          </ThemedText>
+                        </Pressable>
+                      </View>
+                    </>
+                  ) : (
+                    <Pressable
+                      style={styles.generateCodeBtn}
+                      onPress={() =>
+                        handleGenerateInviteCode(activeHousehold.id)
+                      }
+                      disabled={generatingCodeFor === activeHousehold.id}
+                    >
+                      <ThemedText style={styles.generateCodeText}>
+                        {generatingCodeFor === activeHousehold.id
+                          ? "Generating…"
+                          : "Generate invite code"}
+                      </ThemedText>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
+              {activeMembership && (
+                <View style={styles.memberActionsWrap}>
+                  <ThemedText style={styles.subtleLabel}>Membership</ThemedText>
+                  <Pressable
+                    style={[
+                      styles.leaveBtn,
+                      leavingFor === activeHousehold.id && styles.btnDisabled,
+                    ]}
+                    onPress={() =>
+                      handleLeaveHousehold(
+                        activeHousehold.id,
+                        activeHousehold.name,
+                        activeMembership.role,
+                      )
+                    }
+                    disabled={!!leavingFor || !!deletingFor}
+                  >
+                    <ThemedText style={styles.leaveBtnText}>
+                      {leavingFor === activeHousehold.id ? "Leaving…" : "Leave household"}
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              )}
+            </>
+          ) : (
+            <ThemedText style={styles.emptyText}>
+              No active household yet.
+            </ThemedText>
+          )}
+        </ThemedView>
+
+        <ThemedView style={styles.sectionCard}>
+          <ThemedText style={styles.sectionTitle}>Your households</ThemedText>
+          {memberships.length > 0 ? (
+            memberships.map((membership) => {
+              const household = householdsById[membership.household_id];
+              const isActive = membership.household_id === activeHouseholdId;
+              return (
+                <Pressable
+                  key={membership.household_id}
+                  style={[
+                    styles.householdListRow,
+                    isActive && styles.householdListRowActive,
+                  ]}
+                  onPress={() => void handleSwitch(membership.household_id)}
+                >
+                  <View style={styles.rowMain}>
+                    <ThemedText style={styles.rowName}>
+                      {household?.name ?? membership.household_id}
+                    </ThemedText>
+                    <ThemedText style={styles.rowRole}>
+                      {membership.role}
+                    </ThemedText>
+                  </View>
+                  {isActive ? (
+                    <ThemedText style={styles.activePill}>Active</ThemedText>
+                  ) : (
+                    <ThemedText style={styles.switchAction}>Switch</ThemedText>
+                  )}
+                </Pressable>
+              );
+            })
+          ) : (
+            <ThemedText style={styles.emptyText}>No households yet.</ThemedText>
+          )}
+        </ThemedView>
+
+        <ThemedView style={styles.sectionCard}>
+          <ThemedText style={styles.sectionTitle}>Members</ThemedText>
+          {activeHouseholdId ? (
+            members.length > 0 ? (
+              members.map((member) => (
+                <View key={member.user_id} style={styles.memberRow}>
+                  <ThemedText style={styles.memberName}>
+                    {member.display_name ?? "Member"}
+                  </ThemedText>
+                  <ThemedText style={styles.memberRole}>
+                    {member.role}
+                  </ThemedText>
+                </View>
+              ))
+            ) : (
+              <ThemedText style={styles.emptyText}>
+                No members found.
+              </ThemedText>
+            )
+          ) : (
+            <ThemedText style={styles.emptyText}>
+              Create or join a household to see members.
+            </ThemedText>
+          )}
+        </ThemedView>
+
+        <ThemedView style={styles.sectionCard}>
+          <ThemedText style={styles.sectionTitle}>Other households</ThemedText>
+          {otherMemberships.length > 0 ? (
+            otherMemberships.map((membership) => {
+              const household = householdsById[membership.household_id];
+              return (
+                <Pressable
+                  key={membership.household_id}
+                  style={styles.switchRow}
+                  onPress={() => void handleSwitch(membership.household_id)}
+                >
+                  <View>
+                    <ThemedText style={styles.switchName}>
+                      {household?.name ?? membership.household_id}
+                    </ThemedText>
+                    <ThemedText style={styles.switchRole}>
+                      {membership.role}
+                    </ThemedText>
+                  </View>
+                  <ThemedText style={styles.switchAction}>Switch</ThemedText>
+                </Pressable>
+              );
+            })
+          ) : (
+            <ThemedText style={styles.emptyText}>
+              No other households available.
+            </ThemedText>
+          )}
+        </ThemedView>
+
+        <ThemedView style={styles.sectionCard}>
+          <ThemedText style={styles.sectionTitle}>
+            Create a household
+          </ThemedText>
+          <TextInput
+            value={householdName}
+            onChangeText={setHouseholdName}
+            placeholder="e.g. Apartment 4B"
+            style={styles.input}
+          />
+          <Pressable
+            style={[styles.primaryBtn, submitting && styles.btnDisabled]}
+            onPress={handleCreate}
+            disabled={submitting}
+          >
+            <ThemedText style={styles.primaryText}>Create</ThemedText>
+          </Pressable>
+        </ThemedView>
+
+        <ThemedView style={styles.sectionCard}>
+          <ThemedText style={styles.sectionTitle}>Join a household</ThemedText>
+          <TextInput
+            value={joinCode}
+            onChangeText={setJoinCode}
+            placeholder="Invite code (e.g. KIT-XJ9L)"
+            style={styles.input}
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+          <Pressable
+            style={[styles.secondaryBtn, submitting && styles.btnDisabled]}
+            onPress={handleJoin}
+            disabled={submitting}
+          >
+            <ThemedText style={styles.secondaryText}>Join with code</ThemedText>
+          </Pressable>
+        </ThemedView>
+
+        {isActiveOwner && activeHousehold && (
+          <ThemedView style={styles.sectionCard}>
+            <ThemedText style={styles.sectionTitle}>Delete household</ThemedText>
+            <ThemedText style={styles.deleteHint}>
+              This permanently deletes the household and all its data.
+            </ThemedText>
+            <Pressable
+              style={[
+                styles.dangerBtn,
+                deletingFor === activeHousehold.id && styles.btnDisabled,
+              ]}
+              onPress={() =>
+                handleDeleteHousehold(activeHousehold.id, activeHousehold.name)
+              }
+              disabled={!!deletingFor || !!leavingFor}
+            >
+              <ThemedText style={styles.dangerBtnText}>
+                {deletingFor === activeHousehold.id ? "Deleting…" : "Delete household"}
+              </ThemedText>
+            </Pressable>
+          </ThemedView>
+        )}
+
+        {error ? <ThemedText style={styles.error}>{error}</ThemedText> : null}
+      </ScrollView>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: {
+    paddingTop: 24,
+    paddingHorizontal: 20,
+    paddingBottom: 100,
+    gap: 14,
+  },
+  title: { textAlign: "center", marginBottom: 4 },
+  sectionCard: {
+    borderRadius: 16,
+    padding: 14,
+    backgroundColor: "rgba(150,150,150,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(150,150,150,0.2)",
+  },
+  sectionTitle: { fontSize: 15, fontWeight: "700", marginBottom: 8 },
+  currentTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  currentName: { fontSize: 20, fontWeight: "800" },
+  activeBadge: {
+    borderRadius: 99,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: "rgba(34,197,94,0.18)",
+  },
+  activeBadgeText: { color: "#16a34a", fontWeight: "700", fontSize: 12 },
+  roleText: { opacity: 0.7, marginBottom: 8, textTransform: "capitalize" },
+  subtleLabel: { opacity: 0.7, fontSize: 12, marginBottom: 4 },
+  ownerActionsWrap: { marginTop: 4 },
+  memberActionsWrap: { marginTop: 14 },
+  inviteCode: {
+    fontSize: 20,
+    fontWeight: "700",
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
+  inviteActionRow: { flexDirection: "row", gap: 10 },
+  copyBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: "rgba(37,99,235,0.15)",
+  },
+  copyBtnText: { fontSize: 14, fontWeight: "600", color: "#2563EB" },
+  shareBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: "rgba(34,197,94,0.15)",
+  },
+  shareBtnText: { fontSize: 14, fontWeight: "600", color: "#16a34a" },
+  generateCodeBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "rgba(37,99,235,0.15)",
+    alignSelf: "flex-start",
+  },
+  generateCodeText: { color: "#2563EB", fontWeight: "600" },
+  memberRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(150,150,150,0.2)",
+  },
+  memberName: { fontWeight: "600" },
+  memberRole: { fontSize: 12, opacity: 0.75, textTransform: "capitalize" },
+  householdListRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "rgba(150,150,150,0.25)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
+  },
+  householdListRowActive: {
+    borderColor: "#2563EB",
+    backgroundColor: "rgba(37,99,235,0.08)",
+  },
+  rowMain: { flex: 1 },
+  rowName: { fontWeight: "600" },
+  rowRole: {
+    fontSize: 12,
+    opacity: 0.7,
+    marginTop: 2,
+    textTransform: "capitalize",
+  },
+  activePill: { color: "#2563EB", fontWeight: "700", fontSize: 12 },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "rgba(150,150,150,0.25)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
+  },
+  switchName: { fontWeight: "600" },
+  switchRole: {
+    fontSize: 12,
+    opacity: 0.7,
+    marginTop: 2,
+    textTransform: "capitalize",
+  },
+  switchAction: { color: "#2563EB", fontWeight: "700" },
+  input: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    backgroundColor: "rgba(255,255,255,0.9)",
+  },
+  primaryBtn: {
+    marginTop: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: "#111827",
+  },
+  primaryText: { color: "white", fontWeight: "700" },
+  secondaryBtn: {
+    marginTop: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(37,99,235,0.12)",
+  },
+  secondaryText: { color: "#2563EB", fontWeight: "700" },
+  btnDisabled: { opacity: 0.6 },
+  deleteHint: { opacity: 0.8, marginBottom: 10 },
+  dangerBtn: {
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(220,38,38,0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(220,38,38,0.25)",
+  },
+  dangerBtnText: { color: "#DC2626", fontWeight: "800" },
+  leaveBtn: {
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(107,114,128,0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(107,114,128,0.25)",
+  },
+  leaveBtnText: { color: "#374151", fontWeight: "700" },
+  emptyText: { opacity: 0.7 },
+  error: { color: "#DC2626", marginTop: 4, marginBottom: 6 },
+});

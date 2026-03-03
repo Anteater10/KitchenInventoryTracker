@@ -9,6 +9,7 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
+  ScrollView
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -17,18 +18,34 @@ import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import FileUploadButton from "./FileUploadButton";
+import CameraButton from "./ui/Camera/CameraButton";
+import { setDateAdded } from "@/utils/dateAddedStorage";
+
+// export default function AddItemForm({
+//   householdId,
+//   onItemAdded,
+// }: {
+//   householdId: string;
+//   onItemAdded?: (item: Item) => void;
+// }) {
+import { Ionicons } from "@expo/vector-icons";
+import { getGuessedCategory } from "@/utils/categorization";
+import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 
 export default function AddItemForm({
   householdId,
   onItemAdded,
+  onCancel,
 }: {
   householdId: string;
   onItemAdded?: (item: Item) => void;
+  onCancel?: () => void;
 }) {
   const { session } = useAuth();
-  const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
+  const [category, setCategory] = useState("Other");
   const [quantity, setQuantity] = useState<number>(1);
 
   const [unit, setUnit] = useState<Unit>("ea");
@@ -63,6 +80,15 @@ export default function AddItemForm({
     const exp = addDays(baseDate, days);
     setExpirationDate(exp);
     setDraftExpirationDate(exp);
+  };
+
+  const handleNameChange = (t: string) => {
+    setName(t);
+    // auto categorize
+    const guessed = getGuessedCategory(t);
+    setCategory(guessed);
+    // auto expire
+    applySmartExpiration(t, purchaseDate ?? new Date());
   };
 
   const openPurchasePicker = () => {
@@ -160,10 +186,10 @@ export default function AddItemForm({
     setActivePicker(null);
   };
 
-  const cancelHandler = () => {
-    setOpen(false);
-    resetForm();
-  };
+  // const cancelHandler = () => {
+  //   setOpen(false);
+  //   resetForm();
+  // };
 
   const submitHandler = async () => {
     if (!canSave || isSubmitting) return;
@@ -173,6 +199,7 @@ export default function AddItemForm({
     const payload = {
       household_id: householdId,
       name: name.trim(),
+      category: category,
       quantity,
       unit,
       purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
@@ -202,6 +229,7 @@ export default function AddItemForm({
       id: data.item.id,
       household_id: data.item.household_id,
       name: data.item.display_name,
+      category: data.item.category,
       quantity: data.item.quantity,
       purchase_date: data.item.purchase_date,
       expiration_date: data.item.expiration_date ?? null,
@@ -211,46 +239,74 @@ export default function AddItemForm({
     // schedule notifications for this item (if expiration exists)
     scheduleNotificationsForItem(newItem);
 
-    setOpen(false);
+    await setDateAdded(newItem.id, new Date().toISOString());
+
+    //setOpen(false);
+    
     resetForm();
     setIsSubmitting(false);
+    onCancel?.();
   };
 
   return (
-    <>
-      <Pressable
-        onPress={() => {
-          // sync draft unit each time you open
-          setDraftUnit(unit);
-          setOpen(true);
-        }}
-        style={({ pressed }) => [styles.trigger, pressed && styles.triggerPressed]}
-      >
-        <Text style={styles.triggerText}>Add Item</Text>
-      </Pressable>
-
-      <Modal visible={open} transparent animationType="fade" onRequestClose={cancelHandler}>
-        <Pressable style={styles.backdrop} onPress={cancelHandler} />
-
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.centerWrap}
         >
           <View style={styles.card}>
-            <Text style={styles.title}>Add Item</Text>
+            <View style={styles.headerRow}>
+              <Text style={styles.title}>Add Item</Text>
+              <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              
+              <FileUploadButton 
+                onSuccess={(data) => {
+                    // includes OCR text + parsed from backend
+                    console.log("scan result:", data)
+                  }}
+                  onError={(err) => console.log("scan error:", err)}
+              />
+              <CameraButton 
+                onSuccess={(data) => {
+                  // includes OCR text + parsed from backend
+                  console.log("scan result:", data)
+                }}
+                onError={(err) => console.log("scan error:", err)}
+              />
+              </View>
+            </View>
 
             <Text style={styles.label}>Name *</Text>
             <TextInput
               value={name}
               onFocus={() => setActivePicker(null)}
-              onChangeText={(t) => {
-                setName(t);
-                applySmartExpiration(t, purchaseDate ?? new Date());
-              }}
+              onChangeText={handleNameChange}
               placeholder="e.g. Rice"
               style={styles.input}
               returnKeyType="done"
             />
+
+            <Text style={styles.label}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+                {CATEGORIES.map((cat) => {
+                  const isActive = category === cat;
+                  const icon = getCategoryIcon(cat);
+                  
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => setCategory(cat)}
+                      style={[styles.filterPill, isActive && styles.filterPillActive]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
+                        <Text style={[styles.pillText, isActive && styles.activeText]}>
+                          {cat}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
             <Text style={styles.label}>Quantity *</Text>
             <View style={styles.quantityRow}>
@@ -418,8 +474,12 @@ export default function AddItemForm({
 
             <View style={styles.row}>
               <Pressable
-                onPress={cancelHandler}
-                style={({ pressed }) => [
+                //onPress={cancelHandler}
+                onPress={() => {
+                    resetForm();
+                    onCancel?.();
+                  }}
+               style={({ pressed }) => [
                   styles.btn,
                   styles.btnGhost,
                   pressed && styles.btnPressed,
@@ -444,21 +504,19 @@ export default function AddItemForm({
             </View>
           </View>
         </KeyboardAvoidingView>
-      </Modal>
-    </>
   );
 }
 
 const styles = StyleSheet.create({
-  trigger: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: "#111827",
-  },
-  triggerPressed: { opacity: 0.85 },
-  triggerText: { color: "white", fontWeight: "600" },
+  // trigger: {
+  //   alignSelf: "flex-start",
+  //   paddingHorizontal: 14,
+  //   paddingVertical: 10,
+  //   borderRadius: 10,
+  //   backgroundColor: "#111827",
+  // },
+  // triggerPressed: { opacity: 0.85 },
+  // triggerText: { color: "white", fontWeight: "600" },
 
   backdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -575,4 +633,36 @@ const styles = StyleSheet.create({
 
   btnText: { color: "white", fontWeight: "700" },
   btnGhostText: { color: "#111827" },
+
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  categoryScroll: {
+    paddingVertical: 4,
+    marginBottom: 6,
+  },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    marginRight: 6,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  filterPillActive: {
+    backgroundColor: "#111827",
+    borderColor: "#111827",
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: "#4B5563",
+  },
+  activeText: {
+    color: "white",
+    fontWeight: "600",
+  },
 });

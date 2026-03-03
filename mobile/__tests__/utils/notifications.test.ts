@@ -6,54 +6,79 @@ jest.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 jest.mock("expo-notifications", () => ({}));
 jest.mock("@react-native-async-storage/async-storage", () => ({}));
 
-import { getExpirationReminderCandidates } from "../../utils/notifications.native";
+import { getWarningReminderCandidate } from "../../utils/notifications.native";
 
-describe("getExpirationReminderCandidates", () => {
-  it("returns empty array for null expiration_date", () => {
+describe("getWarningReminderCandidate", () => {
+  it("returns null for null expiration_date", () => {
     expect(
-      getExpirationReminderCandidates({ name: "Milk", expiration_date: null })
-    ).toEqual([]);
+      getWarningReminderCandidate(
+        { name: "Milk", expiration_date: null },
+        7,
+        new Date(2025, 2, 1, 12, 0, 0),
+        "09:00",
+      ),
+    ).toBeNull();
   });
 
-  it("returns empty array for invalid expiration_date", () => {
+  it("returns null for invalid expiration_date", () => {
     expect(
-      getExpirationReminderCandidates({ name: "Milk", expiration_date: "invalid" })
-    ).toEqual([]);
+      getWarningReminderCandidate(
+        { name: "Milk", expiration_date: "invalid" },
+        7,
+        new Date(2025, 2, 1, 12, 0, 0),
+        "09:00",
+      ),
+    ).toBeNull();
   });
 
-  it("returns two candidates: 7 days and 3 days before expiration at 9 AM", () => {
-    const item = { name: "Yogurt", expiration_date: "2025-03-15" };
-    const result = getExpirationReminderCandidates(item);
-    expect(result).toHaveLength(2);
-
-    expect(result[0].title).toBe("Expiring soon");
-    expect(result[0].body).toBe("Yogurt expires in 7 days.");
-    expect(result[0].when).toEqual(
-      new Date(2025, 2, 8, 9, 0, 0) // March 8, 2025 9:00 (exp - 7)
+  it("schedules when item enters the warning window", () => {
+    const result = getWarningReminderCandidate(
+      { name: "Yogurt", expiration_date: "2025-03-15" },
+      7,
+      new Date(2025, 2, 1, 12, 0, 0),
+      "09:00",
     );
 
-    expect(result[1].title).toBe("Expiring very soon");
-    expect(result[1].body).toBe("Yogurt expires in 3 days.");
-    expect(result[1].when).toEqual(
-      new Date(2025, 2, 12, 9, 0, 0) // March 12, 2025 9:00 (exp - 3)
+    expect(result).not.toBeNull();
+    expect(result?.title).toBe("Expiring soon");
+    expect(result?.body).toBe("Yogurt is expiring in 7 days.");
+    expect(result?.when).toEqual(new Date(2025, 2, 8, 9, 0, 0));
+  });
+
+  it("schedules for today when already in warning window and notification time has not passed", () => {
+    const result = getWarningReminderCandidate(
+      { name: "Raw Chicken", expiration_date: "2025-03-15" },
+      3,
+      new Date(2025, 2, 13, 8, 0, 0),
+      "09:00",
     );
+
+    expect(result).not.toBeNull();
+    expect(result?.body).toBe("Raw Chicken is expiring in 2 days.");
+    expect(result?.when).toEqual(new Date(2025, 2, 13, 9, 0, 0));
   });
 
-  it("uses item name in body", () => {
-    const result = getExpirationReminderCandidates({
-      name: "Raw Chicken",
-      expiration_date: "2025-06-01",
-    });
-    expect(result[0].body).toBe("Raw Chicken expires in 7 days.");
-    expect(result[1].body).toBe("Raw Chicken expires in 3 days.");
+  it("schedules for tomorrow when already in warning window and notification time has passed", () => {
+    const result = getWarningReminderCandidate(
+      { name: "Cheese", expiration_date: "2025-03-15" },
+      3,
+      new Date(2025, 2, 13, 10, 0, 0),
+      "09:00",
+    );
+
+    expect(result).not.toBeNull();
+    expect(result?.body).toBe("Cheese is expiring in 1 day.");
+    expect(result?.when).toEqual(new Date(2025, 2, 14, 9, 0, 0));
   });
 
-  it("produces 9 AM on the correct calendar days (UTC-friendly)", () => {
-    const item = { name: "X", expiration_date: "2025-02-20" };
-    const result = getExpirationReminderCandidates(item);
-    expect(result[0].when.getHours()).toBe(9);
-    expect(result[0].when.getMinutes()).toBe(0);
-    expect(result[0].when.getDate()).toBe(13); // Feb 20 - 7 = Feb 13
-    expect(result[1].when.getDate()).toBe(17); // Feb 20 - 3 = Feb 17
+  it("returns null for same-day expiration", () => {
+    expect(
+      getWarningReminderCandidate(
+        { name: "Lettuce", expiration_date: "2025-03-15" },
+        7,
+        new Date(2025, 2, 15, 8, 0, 0),
+        "09:00",
+      ),
+    ).toBeNull();
   });
 });

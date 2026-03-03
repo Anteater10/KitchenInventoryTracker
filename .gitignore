@@ -1,2 +1,4 @@
 node_modules
-
+.venv/
+.expo/
+.DS_Store

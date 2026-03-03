@@ -1,61 +1,92 @@
 // mobile/components/inventoryitem.tsx
-import { StyleSheet, View, Pressable, Platform } from 'react-native';
+import React, { useState } from "react";
+import { StyleSheet, View, Pressable, Platform, Modal } from 'react-native';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 import { IconSymbol } from './ui/icon-symbol';
 import { Item } from '../types/item';
-import { calculateDaysToExpiration, getExpirationStatusFromDate } from "../utils/expiration";
+import { calculateDaysToExpiration, getExpirationStatusFromDate, isWithinWarningBuffer } from "../utils/expiration";
 import { Ionicons } from "@expo/vector-icons";
+import { STATUS_COLORS } from "../utils/style-helpers";
+import { useSettings } from "@/context/settings-context";
+import DateLabelTooltip from "./DateLabelTooltip";
+import { getCategoryIcon } from "../utils/categoryMapping";
 
 interface InventoryItemProps {
   item: Item;
   onPress?: () => void;
   onDeletePress?: () => void;
+  dateAdded?: string | null;
 }
 
-const STATUS_COLORS = {
-  GOOD_TO_GO: {
-    bg: "rgba(34,197,94,0.10)",       // green tint
-    border: "rgba(34,197,94,0.65)",
-    pill: "rgba(34,197,94,0.18)",
-  },
-  SOON: {
-    bg: "rgba(234,179,8,0.10)",       // yellow tint
-    border: "rgba(234,179,8,0.70)",
-    pill: "rgba(234,179,8,0.20)",
-  },
-  IMMEDIATE: {
-    bg: "rgba(249,115,22,0.10)",      // orange tint
-    border: "rgba(249,115,22,0.70)",
-    pill: "rgba(249,115,22,0.20)",
-  },
-  EXPIRED: {
-    bg: "rgba(239,68,68,0.10)",       // red tint
-    border: "rgba(239,68,68,0.70)",
-    pill: "rgba(239,68,68,0.20)",
-  },
-  UNKNOWN: {
-    bg: "rgba(150,150,150,0.06)",
-    border: "rgba(150,150,150,0.30)",
-    pill: "rgba(150,150,150,0.12)",
-  },
-} as const;
-
-export default function InventoryItem({ item, onPress, onDeletePress }: InventoryItemProps) {
+export default function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
+  const { warningBuffer } = useSettings();
   const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
+  const withinWarning = isWithinWarningBuffer(daysLeft, warningBuffer ?? 3);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
   const colors = STATUS_COLORS[status];
+  const iconName = getCategoryIcon(item.category);
+  const today = new Date();
+  const resolvedDateAdded = (() => {
+    if (item.expiration_date) return null;
+    const source = dateAdded ?? item.purchase_date ?? null;
+    if (!source) return null;
+    const parsed = new Date(source);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  })();
 
-  const subtitle =
-    daysLeft === null
-      ? `Qty: ${item.quantity} • Expiration: unknown`
-      : `Qty: ${item.quantity} • ${daysLeft}d left`;
+  const daysInFridge =
+    resolvedDateAdded != null
+      ? Math.max(
+          0,
+          Math.floor(
+            (new Date(
+              today.getFullYear(),
+              today.getMonth(),
+              today.getDate()
+            ).getTime() -
+              new Date(
+                resolvedDateAdded.getFullYear(),
+                resolvedDateAdded.getMonth(),
+                resolvedDateAdded.getDate()
+              ).getTime()) /
+              (1000 * 60 * 60 * 24),
+          ),
+        )
+      : null;
 
-  const expText =
-    item.expiration_date
-      ? `Exp: ${new Date(item.expiration_date).toLocaleDateString()}`
-      : "Exp: Unknown";
+  // UI-only: which fallback was used for fridge info (for modal "Source" line)
+  const fridgeInfoSourceLabel =
+    resolvedDateAdded == null
+      ? "none"
+      : dateAdded
+        ? "device date added"
+        : "purchase date";
+
+  const subtitle = (() => {
+    if (item.expiration_date == null) {
+      return `Qty: ${item.quantity} • No expiration date`;
+    }
+    if (daysLeft === null) {
+      return `Qty: ${item.quantity} • Expiration: unknown`;
+    }
+    if (withinWarning) {
+      const label = daysLeft === 1 ? "day" : "days";
+      return `Qty: ${item.quantity} • Expiring in ${daysLeft} ${label}`;
+    }
+    return `Qty: ${item.quantity} • ${daysLeft}d left`;
+  })();
+
+  const [fridgeModalVisible, setFridgeModalVisible] = useState(false);
+  const showFridgeButton = item.expiration_date == null;
+
+  const addedLabel =
+    resolvedDateAdded != null
+      ? resolvedDateAdded.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+      : null;
+  const daysInFridgeLabel =
+    daysInFridge != null ? String(daysInFridge) : null;
 
   return (
     <ThemedView
@@ -67,40 +98,117 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
         },
       ]}
     >
-      <Pressable style={styles.leftSection} onPress={onPress}>
-          {isApple ? (
-            <IconSymbol name="bag.fill" size={24} color="#888" />
-          ) : (
-            <Ionicons name="bag-handle" size={24} color="#888" />
-          )}
-          
+      <Modal
+        visible={fridgeModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFridgeModalVisible(false)}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setFridgeModalVisible(false)}
+        >
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View style={styles.modalHeader}>
+              <ThemedText
+                type="defaultSemiBold"
+                style={styles.modalTitle}
+                lightColor="#1a1a1a"
+                darkColor="#1a1a1a"
+              >
+                Fridge info
+              </ThemedText>
+              <Pressable
+                onPress={() => setFridgeModalVisible(false)}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={({ pressed }) => [pressed && { opacity: 0.6 }]}
+              >
+                <Ionicons name="close" size={24} color="#333" />
+              </Pressable>
+            </View>
+
+            <View style={styles.modalBody}>
+              <ThemedText style={styles.modalRow} lightColor="#333" darkColor="#333">
+                Added: {addedLabel ?? "Unknown"}
+              </ThemedText>
+              <ThemedText style={styles.modalRow} lightColor="#333" darkColor="#333">
+                Days in fridge: {daysInFridgeLabel ?? "Unknown"}
+              </ThemedText>
+              <ThemedText style={styles.modalSource} lightColor="#666" darkColor="#666">
+                Source: {fridgeInfoSourceLabel}
+              </ThemedText>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Pressable
+        style={styles.mainPressable}
+        onPress={onPress}
+        android_ripple={{ color: "rgba(0,0,0,0.05)" }}
+      >
+        <View style={styles.leftSection}>
+          <Ionicons name={iconName as any} size={24} color={colors.text} />
+
           <View style={styles.textDetails}>
-            <ThemedText type="defaultSemiBold" numberOfLines={1}>{item.name}</ThemedText>
+            <View style={styles.nameRow}>
+              <ThemedText type="defaultSemiBold" numberOfLines={1}>
+                {item.name}
+              </ThemedText>
+
+              {(withinWarning || (daysLeft ?? 0) < 0) && (
+                <Ionicons name="warning-outline" size={14} color={colors.text} />
+              )}
+
+              <DateLabelTooltip itemName={item.name} />
+
+              {showFridgeButton && (
+                <Pressable
+                  onPress={() => setFridgeModalVisible(true)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+                >
+                  <ThemedText type="link" style={styles.fridgeButtonLabel}>
+                    Check fridge days
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
+
             <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
           </View>
+        </View>
+         <View
+          style={[
+            styles.dateContainer,
+            {
+              backgroundColor: "rgba(255,255,255,0.4)",
+              borderColor: colors.border,
+              borderWidth: 1,
+            },
+          ]}
+        >
+          <ThemedText style={[styles.dateText, { color: colors.text }]}>
+            {daysLeft !== null ? `${daysLeft}d` : "—"}
+          </ThemedText>
+        </View>
       </Pressable>
 
-      <View style={styles.rightSection}>
-        <View style={[styles.dateContainer, { backgroundColor: colors.pill }]}>
-          <ThemedText style={styles.dateText}>{expText}</ThemedText>
-        </View>
-
-        {onDeletePress && (
-          <Pressable 
-            onPress={onDeletePress} 
-            style={({ pressed }) => [
-              styles.trashButton, 
-              pressed && { opacity: 0.6 }
-            ]}
-          >
-            {isApple ? (
-              <IconSymbol name="trash" size={18} color="#FF3B30" />
-            ) : (
-              <Ionicons name="trash-outline" size={18} color="#FF3B30" />
-            )}
-          </Pressable>
-        )}
-      </View>
+      {onDeletePress && (
+        <Pressable
+          onPress={onDeletePress}
+          style={({ pressed }) => [
+            styles.trashButton,
+            pressed && { opacity: 0.6 },
+          ]}
+        >
+          {isApple ? (
+            <IconSymbol name="trash" size={18} color="#FF3B30" />
+          ) : (
+            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+          )}
+        </Pressable>
+      )}
     </ThemedView>
   );
 }
@@ -108,25 +216,38 @@ export default function InventoryItem({ item, onPress, onDeletePress }: Inventor
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "stretch",
     justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 0,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(0,0,0,0.08)",
     borderLeftWidth: 5,
     borderRadius: 12,
     marginBottom: 10,
+    overflow: 'hidden',
+  },
+  mainPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 8,
   },
   leftSection: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    flexShrink: 1,
+    flex: 1,
   },
   textDetails: {
     flexDirection: "column",
     flexShrink: 1,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   subtext: {
     fontSize: 14,
@@ -135,21 +256,57 @@ const styles = StyleSheet.create({
   dateContainer: {
     borderRadius: 8,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 2,
+    marginRight: 8,
   },
   dateText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  rightSection: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginLeft: 10,
+    fontSize: 11,
+    fontWeight: "800",
   },
   trashButton: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "rgba(0,0,0,0.03)",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.02)",
+  },
+  fridgeButtonLabel: {
+    fontSize: 13,
+    textDecorationLine: "underline",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 18,
+    maxWidth: 340,
+    width: "100%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 18,
+  },
+  modalBody: {
+    gap: 8,
+  },
+  modalRow: {
+    fontSize: 15,
+    opacity: 0.9,
+  },
+  modalSource: {
+    fontSize: 13,
+    opacity: 0.6,
+    marginTop: 8,
   },
 });

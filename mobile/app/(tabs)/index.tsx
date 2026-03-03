@@ -1,210 +1,481 @@
 // mobile/app/(tabs)/index.tsx
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import * as Clipboard from "expo-clipboard";
-import { Share } from "react-native";
+import { useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
+import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator } from "react-native";
+import { useState, useEffect, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { useInventory } from "@/context/inventory-context";
-import { calculateDaysToExpiration, getExpirationStatusFromDate } from "@/utils/expiration";
-import { useRouter } from "expo-router";
+import UniversalHeader from "@/components/UniversalHeader";
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
+import type { WeeklyStats } from "@/types/stats";
+import {
+  calculateDaysToExpiration,
+  isWithinWarningBuffer,
+} from "@/utils/expiration";
 import { useAuth } from "@/context/auth-context";
-import { supabase } from "@/lib/supabase";
-
-type HouseholdInfo = { name: string; invite_code: string | null };
-type MemberRow = { user_id: string; display_name: string | null; role: string };
+import { useSettings } from "@/context/settings-context";
+import { Ionicons } from "@expo/vector-icons";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { items } = useInventory();
-  const { profile, memberships, activeHouseholdId, signOut } = useAuth();
-  const [household, setHousehold] = useState<HouseholdInfo | null>(null);
-  const [members, setMembers] = useState<MemberRow[]>([]);
-  const [copyFeedback, setCopyFeedback] = useState(false);
+  const {
+    items,
+    householdId,
+    statsInvalidationVersion,
+    cachedWeeklyStats,
+    cachedWeeklyStatsHouseholdId,
+    cachedWeeklyStatsInvalidationVersion,
+    setCachedWeeklyStats,
+  } = useInventory();
+  const { profile } = useAuth();
+  const { warningBuffer } = useSettings();
+  const colorScheme = useColorScheme() ?? "light";
+  const colors = Colors[colorScheme];
+  const [stats, setStats] = useState<WeeklyStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const { session } = useAuth();
+  const [insightsCollapsed, setInsightsCollapsed] = useState(false);
 
-  const activeMembership = memberships.find((m) => m.household_id === activeHouseholdId);
-  const isOwner = activeMembership?.role === "owner";
-
-  useEffect(() => {
-    if (!activeHouseholdId) {
-      setHousehold(null);
-      setMembers([]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const { data: hData } = await supabase
-        .from("households")
-        .select("name, invite_code")
-        .eq("id", activeHouseholdId)
-        .single();
-      if (cancelled) return;
-      setHousehold(hData ? { name: hData.name, invite_code: hData.invite_code ?? null } : null);
-
-      const { data: memData } = await supabase
-        .from("household_memberships")
-        .select("user_id, role")
-        .eq("household_id", activeHouseholdId);
-      if (cancelled || !memData?.length) {
-        if (!cancelled) setMembers([]);
-        return;
+  const summary = items.reduce(
+    (acc, it) => {
+      const daysLeft = calculateDaysToExpiration(it.expiration_date);
+      if (daysLeft === null) {
+        acc.unknown += 1;
+      } else if (daysLeft < 0) {
+        acc.expired += 1;
+      } else if (isWithinWarningBuffer(daysLeft, warningBuffer ?? 3)) {
+        acc.warning += 1;
+      } else {
+        acc.ok += 1;
       }
-      const userIds = memData.map((m) => m.user_id);
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("user_id, display_name")
-        .in("user_id", userIds);
-      const byId = (profiles ?? []).reduce<Record<string, string | null>>(
-        (acc, p) => {
-          const name = (p.display_name ?? "").trim() || null;
-          acc[p.user_id] = name;
-          return acc;
-        },
-        {}
-      );
-      setMembers(
-        memData.map((m) => ({
-          user_id: m.user_id,
-          display_name: byId[m.user_id] ?? null,
-          role: m.role,
-        }))
-      );
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeHouseholdId]);
-
-  const counts = {
-    EXPIRED: 0,
-    IMMEDIATE: 0,
-    SOON: 0,
-    GOOD_TO_GO: 0,
-    UNKNOWN: 0,
-  };
-
-  for (const it of items) {
-    const status = getExpirationStatusFromDate(it.expiration_date) ?? "UNKNOWN";
-    counts[status]++;
-  }
+      return acc;
+    },
+    { expired: 0, warning: 0, ok: 0, unknown: 0 },
+  );
 
   const urgent = items
-    .map((it) => ({
-      ...it,
-      daysLeft: calculateDaysToExpiration(it.expiration_date),
-      status: getExpirationStatusFromDate(it.expiration_date) ?? "UNKNOWN",
-    }))
-    .filter((it) => it.status !== "GOOD_TO_GO")
+    .map((it) => {
+      const daysLeft = calculateDaysToExpiration(it.expiration_date);
+      const withinWarning = isWithinWarningBuffer(
+        daysLeft,
+        warningBuffer ?? 3,
+      );
+      return {
+        ...it,
+        daysLeft,
+        withinWarning,
+      };
+    })
+    .filter(
+      (it) =>
+        it.daysLeft !== null &&
+        (it.daysLeft < 0 || it.withinWarning),
+    )
     .sort((a, b) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999))
     .slice(0, 5);
 
+  const totalRemoved =
+    stats != null
+      ? stats.by_status.consumed.total_quantity +
+        stats.by_status.discarded.total_quantity
+      : 0;
+  const savedRatio =
+    totalRemoved > 0 && stats != null
+      ? stats.by_status.consumed.total_quantity / totalRemoved
+      : 0.5;
+
+  const hasDiscarded =
+    (stats?.top_discarded_items?.length ?? 0) > 0 ||
+    stats?.most_wasted_category != null;
+  const hasQuicklyConsumed =
+    (stats?.quickly_consumed_items?.length ?? 0) > 0;
+  const showShopSmarter = hasDiscarded || hasQuicklyConsumed;
+
+  const renderShopSmarter = () => {
+    if (!stats || !showShopSmarter) return null;
+    const discardedList =
+      (stats.top_discarded_items?.length ?? 0) > 0
+        ? stats.top_discarded_items!
+        : stats.most_wasted_category
+          ? [
+              {
+                display_name: stats.most_wasted_category.display_name,
+                quantity: stats.most_wasted_category.quantity,
+                unit: stats.most_wasted_category.unit,
+              },
+            ]
+          : [];
+    return (
+      <ThemedView style={styles.shopSmarterCard}>
+        <View style={styles.shopSmarterTitleRow}>
+          <Ionicons
+            name="cart-outline"
+            size={20}
+            color="#007AFF"
+            style={styles.shopSmarterIcon}
+          />
+          <ThemedText style={styles.shopSmarterTitle}>Shop Smarter</ThemedText>
+        </View>
+        <ThemedText style={styles.shopSmarterSubtitle}>
+          Recommendations from your recent usage
+        </ThemedText>
+        {discardedList.length > 0 && (
+          <View style={styles.shopSmarterBlock}>
+            <ThemedText style={styles.shopSmarterLabel}>
+              Avoid overbuying
+            </ThemedText>
+            {discardedList.map((entry, idx) => (
+              <View key={idx} style={styles.shopSmarterBulletRow}>
+                <ThemedText style={styles.shopSmarterBullet}>•</ThemedText>
+                <ThemedText
+                  style={styles.shopSmarterBulletText}
+                  numberOfLines={2}
+                >
+                  {entry.unit === "ea"
+                    ? `You discarded ${entry.quantity} ${entry.display_name}.`
+                    : `You discarded ${entry.quantity} ${entry.unit} of ${entry.display_name}.`}
+                </ThemedText>
+              </View>
+            ))}
+          </View>
+        )}
+        {(stats.quickly_consumed_items?.length ?? 0) > 0 && (
+          <View style={styles.shopSmarterBlock}>
+            <ThemedText style={styles.shopSmarterLabel}>
+              Consider buying more
+            </ThemedText>
+            {stats.quickly_consumed_items!.map((entry, idx) => (
+              <View key={idx} style={styles.shopSmarterBulletRow}>
+                <ThemedText style={styles.shopSmarterBullet}>•</ThemedText>
+                <ThemedText
+                  style={styles.shopSmarterBulletText}
+                  numberOfLines={2}
+                >
+                  {entry.unit === "ea"
+                    ? `You used ${entry.quantity} ${entry.display_name} quickly.`
+                    : `You used ${entry.quantity} ${entry.unit} of ${entry.display_name} quickly.`}
+                </ThemedText>
+              </View>
+            ))}
+          </View>
+        )}
+      </ThemedView>
+    );
+  };
+
+  const renderInsightsHeader = () => (
+    <View style={styles.headerWrapper}>
+      <View
+        style={[
+          styles.insightsSection,
+          styles.insightsSectionBlock,
+          insightsCollapsed && styles.insightsSectionBlockCollapsed,
+        ]}
+      >
+        <Pressable
+          onPress={() => setInsightsCollapsed((prev) => !prev)}
+          style={[
+            styles.insightsHeaderRow,
+            insightsCollapsed && styles.insightsHeaderRowCollapsed,
+          ]}
+        >
+          <View style={styles.insightsTitleRow}>
+            <Ionicons
+              name="stats-chart"
+              size={22}
+              color="#007AFF"
+              style={styles.insightsTitleIcon}
+            />
+            <ThemedText style={styles.insightsTitle}>Weekly insights</ThemedText>
+          </View>
+          <Ionicons
+            name={insightsCollapsed ? "chevron-down" : "chevron-up"}
+            size={18}
+            color={colors.icon}
+          />
+        </Pressable>
+
+        {!insightsCollapsed && (
+          <>
+            {statsLoading ? (
+              <View style={styles.insightCard}>
+                <View style={styles.insightCardTitleRow}>
+                  <Ionicons
+                    name="hourglass-outline"
+                    size={20}
+                    color={colors.icon}
+                  />
+                  <ThemedText style={styles.insightPlaceholder}>
+                    Loading insights...
+                  </ThemedText>
+                </View>
+                <ActivityIndicator
+                  size="small"
+                  color="#007AFF"
+                  style={styles.insightLoader}
+                />
+              </View>
+            ) : statsError ? (
+              <View style={styles.insightCard}>
+                <View style={styles.insightCardTitleRow}>
+                  <Ionicons name="warning-outline" size={20} color="#f59e0b" />
+                  <ThemedText style={styles.insightPlaceholder}>
+                    {statsError}
+                  </ThemedText>
+                </View>
+              </View>
+            ) : stats ? (
+              <>
+                <View style={styles.insightCard}>
+                  <View style={styles.insightCardTitleRow}>
+                    <Ionicons
+                      name="pie-chart-outline"
+                      size={20}
+                      color="#22c55e"
+                    />
+                    <ThemedText style={styles.insightCardTitle}>
+                      Waste vs saved
+                    </ThemedText>
+                  </View>
+                  <View
+                    style={[
+                      styles.progressBarOuter,
+                      { backgroundColor: colors.icon + "20" },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.progressBarSaved,
+                        { flex: savedRatio, backgroundColor: "#22c55e" },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.progressBarWaste,
+                        { flex: 1 - savedRatio, backgroundColor: "#ef4444" },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.progressLegend}>
+                    <ThemedText style={styles.progressLegendText}>
+                      Saved {stats.by_status.consumed.total_quantity}{" "}
+                      {stats.by_status.consumed.unit_summary}
+                    </ThemedText>
+                    <ThemedText style={styles.progressLegendText}>
+                      Wasted {stats.by_status.discarded.total_quantity}{" "}
+                      {stats.by_status.discarded.unit_summary}
+                    </ThemedText>
+                  </View>
+                </View>
+
+                <View style={styles.insightCard}>
+                  <View style={styles.insightCardTitleRow}>
+                    <Ionicons name="leaf-outline" size={20} color="#22c55e" />
+                    <ThemedText style={styles.insightCardTitle}>
+                      Top 3 saved from expiring
+                    </ThemedText>
+                  </View>
+                  {(stats.top_consumed_items?.length ?? 0) > 0 ? (
+                    stats.top_consumed_items!.map((entry, idx) => (
+                      <View key={idx} style={styles.topSavedRow}>
+                        <ThemedText style={styles.topSavedRank}>
+                          {idx + 1}.
+                        </ThemedText>
+                        <ThemedText
+                          style={styles.topSavedText}
+                          numberOfLines={1}
+                        >
+                          {entry.display_name} — {entry.quantity} {entry.unit}
+                        </ThemedText>
+                      </View>
+                    ))
+                  ) : (
+                    <ThemedText style={styles.insightPlaceholder}>
+                      {'Mark items as "Consumed" to see them here.'}
+                    </ThemedText>
+                  )}
+                </View>
+
+                <View style={styles.insightCard}>
+                  <View style={styles.insightCardTitleRow}>
+                    <Ionicons name="wallet-outline" size={20} color="#007AFF" />
+                    <ThemedText style={styles.insightCardTitle}>
+                      Money saved
+                    </ThemedText>
+                  </View>
+                  {stats.money_saved_estimate != null &&
+                  stats.money_saved_estimate > 0 ? (
+                    <ThemedText style={styles.moneySavedText}>
+                      ${stats.money_saved_estimate.toFixed(2)}
+                    </ThemedText>
+                  ) : (
+                    <ThemedText style={styles.insightPlaceholder}>
+                      {
+                        'Mark items as "Consumed" to see your savings estimate.'
+                      }
+                    </ThemedText>
+                  )}
+                </View>
+              </>
+            ) : (
+              <View style={styles.insightCard}>
+                <View style={styles.insightCardTitleRow}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={20}
+                    color={colors.icon}
+                  />
+                  <ThemedText style={styles.insightPlaceholder}>
+                    Select a household to see weekly insights.
+                  </ThemedText>
+                </View>
+              </View>
+            )}
+          </>
+        )}
+      </View>
+    </View>
+  );
+
+  const fetchStats = useCallback(async () => {
+      if (!householdId || !session?.access_token) {
+        setStats(null);
+        return;
+      }
+      setStatsLoading(true);
+      setStatsError(null);
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/households/${encodeURIComponent(householdId)}/stats/last-7-days`,
+          {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          },
+        );
+        const text = await res.text();
+        let data: unknown;
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch {
+          throw new Error(
+            res.ok
+              ? "Invalid response from server"
+              : text || `Request failed (${res.status})`,
+          );
+        }
+        if (
+          !res.ok ||
+          (data &&
+            typeof data === "object" &&
+            "ok" in data &&
+            !(data as { ok?: boolean }).ok)
+        ) {
+          const msg =
+            data && typeof data === "object" && "message" in data
+              ? String((data as { message?: string }).message)
+              : data && typeof data === "object" && "error" in data
+                ? String((data as { error?: string }).error)
+                : text || "Failed to load stats";
+          throw new Error(msg);
+        }
+        const weeklyData = data as WeeklyStats;
+        setStats(weeklyData);
+        setCachedWeeklyStats(weeklyData, householdId, statsInvalidationVersion);
+      } catch (err: any) {
+        setStatsError(err?.message ?? "Couldn't load insights");
+        setStats(null);
+      } finally {
+        setStatsLoading(false);
+      }
+    }, [householdId, session?.access_token, statsInvalidationVersion, setCachedWeeklyStats]);
+
+  // When we have valid context cache (same household, version matches), restore it so we don't refetch
+  const hasValidCache =
+    cachedWeeklyStats != null &&
+    cachedWeeklyStatsHouseholdId === householdId &&
+    cachedWeeklyStatsInvalidationVersion === statsInvalidationVersion;
+
+  // On mount: only restore from context cache (no fetch here to avoid duplicate with focus)
+  useEffect(() => {
+    if (!householdId || !session?.access_token) return;
+    if (hasValidCache) {
+      setStats(cachedWeeklyStats);
+      setStatsError(null);
+    }
+  }, [householdId, session?.access_token, hasValidCache, cachedWeeklyStats]);
+
+  // Single source of fetch: on focus only (covers initial load and returning to tab)
+  useFocusEffect(
+    useCallback(() => {
+      if (!householdId || !session?.access_token) return;
+      if (hasValidCache) {
+        setStats(cachedWeeklyStats);
+        setStatsError(null);
+        return;
+      }
+      fetchStats();
+    }, [
+      fetchStats,
+      householdId,
+      session?.access_token,
+      hasValidCache,
+      cachedWeeklyStats,
+    ]),
+  );
+
   return (
     <ThemedView style={styles.container}>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      <View style={styles.headerRow}>
-        <ThemedText type="title" style={styles.headerTitle}>Dashboard</ThemedText>
-        <Pressable
-          onPress={() => router.push("/(auth)/household")}
-          style={styles.householdsBtn}
-        >
-          <Ionicons name="people-outline" size={18} color="#111827" />
-          <ThemedText style={styles.householdsText}>Households</ThemedText>
-        </Pressable>
-        <Pressable onPress={signOut} style={styles.signOut}>
-          <ThemedText style={styles.signOutText}>Sign out</ThemedText>
-        </Pressable>
-      </View>
-      {profile?.display_name ? (
-        <ThemedText style={styles.subtitle}>Welcome back, {profile.display_name}</ThemedText>
-      ) : null}
+      <UniversalHeader
+        title="Dashboard"
+        subtitle={
+          profile?.display_name ? `Hi, ${profile.display_name}` : "Welcome back"
+        }
+        showProfileButton={true}
+      />
 
-      {household && (
-        <ThemedView style={styles.householdCard}>
-          <ThemedText style={styles.householdCardTitle}>{household.name}</ThemedText>
-          {isOwner && household.invite_code && (
-            <View style={styles.inviteRow}>
-              <ThemedText style={styles.inviteLabel}>Invite code</ThemedText>
-              <ThemedText style={styles.inviteCode}>{household.invite_code}</ThemedText>
-              <View style={styles.inviteActions}>
-                <Pressable
-                  style={styles.copyBtn}
-                  onPress={async () => {
-                    await Clipboard.setStringAsync(household.invite_code!);
-                    setCopyFeedback(true);
-                    setTimeout(() => setCopyFeedback(false), 1500);
-                  }}
-                >
-                  <ThemedText style={styles.copyBtnText}>
-                    {copyFeedback ? "Copied!" : "Copy"}
-                  </ThemedText>
-                </Pressable>
-                <Pressable
-                  style={styles.shareBtn}
-                  onPress={() =>
-                    Share.share({
-                      message: `Join my household on KIT! Use this code: ${household.invite_code}`,
-                      title: "Household invite",
-                    })
-                  }
-                >
-                  <ThemedText style={styles.shareBtnText}>Share</ThemedText>
-                </Pressable>
-              </View>
-            </View>
-          )}
-          {!household.invite_code && isOwner && (
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {renderInsightsHeader()}
+        {renderShopSmarter()}
+
+        <View style={styles.row}>
+          <StatCard title="Expired" value={summary.expired} />
+          <StatCard title="Expiring soon" value={summary.warning} />
+          <StatCard title="Other items" value={summary.ok + summary.unknown} />
+        </View>
+
+        {urgent.length === 0 ? (
+          <ThemedText style={styles.placeholder}>
+            Nothing urgent right now!
+          </ThemedText>
+        ) : (
+          <ThemedView style={styles.card}>
+            <ThemedText style={styles.cardTitle}>Top priorities</ThemedText>
+
+            {urgent.map((it) => (
+              <ThemedText key={it.id} style={styles.itemLine}>
+                • {it.name}
+                {it.daysLeft === null
+                  ? " (unknown)"
+                  : it.daysLeft < 0
+                    ? " (expired)"
+                    : ` (${it.daysLeft}d left)`}
+              </ThemedText>
+            ))}
+
             <Pressable
-              style={styles.generateLink}
-              onPress={() => router.push("/(auth)/household")}
+              style={styles.cta}
+              onPress={() => router.push("/(tabs)/inventory")}
             >
-              <ThemedText style={styles.generateLinkText}>Generate invite code</ThemedText>
+              <ThemedText style={styles.ctaText}>Go to Inventory</ThemedText>
             </Pressable>
-          )}
-          <ThemedText style={styles.membersTitle}>Members ({members.length})</ThemedText>
-          {members.length === 0 ? (
-            <ThemedText style={styles.membersEmpty}>Loading…</ThemedText>
-          ) : (
-            members.map((m) => (
-              <View key={m.user_id} style={styles.memberRow}>
-                <ThemedText style={styles.memberName}>
-                  {m.display_name || "Member"}
-                </ThemedText>
-                <ThemedText style={styles.memberRole}>{m.role}</ThemedText>
-              </View>
-            ))
-          )}
-        </ThemedView>
-      )}
-
-      <View style={styles.row}>
-        <StatCard title="Expired" value={counts.EXPIRED} />
-        <StatCard title="Urgent (≤3d)" value={counts.IMMEDIATE} />
-        <StatCard title="Soon (≤7d)" value={counts.SOON} />
-      </View>
-
-      {urgent.length === 0 ? (
-        <ThemedText style={styles.placeholder}>Nothing urgent right now!</ThemedText>
-      ) : (
-        <ThemedView style={styles.card}>
-          <ThemedText style={styles.cardTitle}>Top priorities</ThemedText>
-
-          {urgent.map((it) => (
-            <ThemedText key={it.id} style={styles.itemLine}>
-              • {it.name}
-              {it.daysLeft === null
-                ? " (unknown)"
-                : it.daysLeft < 0
-                ? " (expired)"
-                : ` (${it.daysLeft}d left)`}
-            </ThemedText>
-          ))}
-
-          <Pressable style={styles.cta} onPress={() => router.push("/(tabs)/inventory")}>
-            <ThemedText style={styles.ctaText}>Go to Inventory</ThemedText>
-          </Pressable>
-        </ThemedView>
-      )}
+          </ThemedView>
+        )}
       </ScrollView>
     </ThemedView>
   );
@@ -220,9 +491,13 @@ function StatCard({ title, value }: { title: string; value: number }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: 70, paddingHorizontal: 20 },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 24 },
+  container: { flex: 1 },
+  scroll: { flex: 1, minHeight: 0 },
+  scrollContent: {
+    paddingTop: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 90,
+  },
   headerTitle: {
     textAlign: "center",
     marginBottom: 8,
@@ -230,72 +505,10 @@ const styles = StyleSheet.create({
   headerRow: {
     alignItems: "center",
   },
-  signOut: {
-    position: "absolute",
-    right: 0,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: "rgba(150,150,150,0.12)",
-  },
-  signOutText: { fontWeight: "600" },
-  householdsBtn: {
-    position: "absolute",
-    left: 0,
-    flexDirection: "row",
-    gap: 6,
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: "rgba(150,150,150,0.12)",
-  },
-  householdsText: { fontWeight: "600" },
   subtitle: { textAlign: "center", opacity: 0.7, marginBottom: 6 },
-  placeholder: { textAlign: 'center', marginTop: 12, opacity: 0.7 },
+  placeholder: { textAlign: "center", marginTop: 12, opacity: 0.7 },
 
-  householdCard: {
-    marginTop: 12,
-    borderRadius: 18,
-    padding: 16,
-    backgroundColor: "rgba(150,150,150,0.08)",
-  },
-  householdCardTitle: { fontSize: 18, fontWeight: "800", marginBottom: 10 },
-  inviteRow: { marginBottom: 12 },
-  inviteLabel: { fontSize: 12, opacity: 0.8, marginBottom: 4 },
-  inviteCode: { fontSize: 20, fontWeight: "700", letterSpacing: 2, marginBottom: 8 },
-  inviteActions: { flexDirection: "row", gap: 10 },
-  copyBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: "rgba(37,99,235,0.15)",
-  },
-  copyBtnText: { fontSize: 14, fontWeight: "600", color: "#2563EB" },
-  shareBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: "rgba(34,197,94,0.15)",
-  },
-  shareBtnText: { fontSize: 14, fontWeight: "600", color: "#16a34a" },
-  generateLink: { marginBottom: 12 },
-  generateLinkText: { fontSize: 14, color: "#2563EB", fontWeight: "600" },
-  membersTitle: { fontSize: 14, fontWeight: "700", marginTop: 4, marginBottom: 6 },
-  membersEmpty: { fontSize: 14, opacity: 0.7 },
-  memberRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 6,
-    paddingHorizontal: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(150,150,150,0.2)",
-  },
-  memberName: { fontWeight: "500" },
-  memberRole: { fontSize: 12, opacity: 0.7, textTransform: "capitalize" },
-
-  row: { flexDirection: "row", gap: 10, marginTop: 16 },
+  row: { flexDirection: "row", gap: 10, marginTop: 0 },
 
   stat: {
     flex: 1,
@@ -326,4 +539,163 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(10,126,164,0.20)",
   },
   ctaText: { fontWeight: "700" },
+
+  insightsSection: {
+    marginBottom: 4,
+  },
+  insightsSectionBlock: {
+    backgroundColor: "rgba(37,99,235,0.08)",
+    borderRadius: 16,
+    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    borderWidth: 1,
+    borderColor: "#2563EB",
+  },
+  insightsSectionBlockCollapsed: {
+    paddingVertical: 14,
+    paddingTop: 14,
+    paddingBottom: 14,
+  },
+  insightsHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 14,
+  },
+  insightsHeaderRowCollapsed: {
+    marginBottom: 0,
+  },
+  insightsTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  insightsTitleIcon: {
+    marginRight: 8,
+  },
+  insightsTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  insightCard: {
+    backgroundColor: "rgba(150,150,150,0.06)",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: "rgba(150,150,150,0.12)",
+  },
+  insightCardTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 8,
+  },
+  insightCardTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  insightLoader: {
+    marginTop: 4,
+  },
+  insightPlaceholder: {
+    fontSize: 14,
+    opacity: 0.8,
+  },
+  progressBarOuter: {
+    flexDirection: "row",
+    height: 10,
+    borderRadius: 5,
+    overflow: "hidden",
+    marginBottom: 8,
+  },
+  progressBarSaved: {
+    minWidth: 4,
+  },
+  progressBarWaste: {
+    minWidth: 4,
+  },
+  progressLegend: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  progressLegendText: {
+    fontSize: 12,
+    opacity: 0.8,
+  },
+  topSavedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 4,
+    gap: 6,
+  },
+  topSavedRank: {
+    fontSize: 14,
+    fontWeight: "600",
+    opacity: 0.8,
+    minWidth: 18,
+  },
+  topSavedText: {
+    fontSize: 14,
+    flex: 1,
+    opacity: 0.9,
+  },
+  moneySavedText: {
+    fontSize: 16,
+    fontWeight: "600",
+    opacity: 0.9,
+  },
+  headerWrapper: {
+    paddingBottom: 16,
+  },
+  shopSmarterCard: {
+    backgroundColor: "rgba(150,150,150,0.06)",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "rgba(150,150,150,0.12)",
+  },
+  shopSmarterTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 4,
+  },
+  shopSmarterIcon: {
+    marginRight: 0,
+  },
+  shopSmarterTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  shopSmarterSubtitle: {
+    fontSize: 12,
+    opacity: 0.75,
+    marginBottom: 12,
+  },
+  shopSmarterBlock: {
+    marginTop: 8,
+  },
+  shopSmarterLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    opacity: 0.9,
+    marginBottom: 4,
+  },
+  shopSmarterBulletRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+    marginBottom: 4,
+  },
+  shopSmarterBullet: {
+    fontSize: 14,
+    opacity: 0.9,
+  },
+  shopSmarterBulletText: {
+    fontSize: 14,
+    flex: 1,
+    opacity: 0.9,
+  },
 });

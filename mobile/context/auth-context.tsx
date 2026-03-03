@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
@@ -94,10 +94,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (mounted) hydrateUser(data.session);
-      setLoading(false);
-    });
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (mounted) await hydrateUser(data.session);
+      } catch (err: any) {
+        // Stale or invalid refresh token (e.g. signed out elsewhere, server reset).
+        // Clear local session so user can sign in again.
+        const isRefreshTokenError =
+          err?.message?.includes("Refresh Token") || err?.message?.includes("refresh_token");
+        if (isRefreshTokenError) {
+          void supabase.auth.signOut();
+          if (mounted) await hydrateUser(null);
+        } else {
+          console.error("Auth getSession error:", err);
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       hydrateUser(nextSession);

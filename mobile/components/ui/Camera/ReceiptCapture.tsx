@@ -7,9 +7,10 @@ import { useAuth } from "@/context/auth-context";
 type Props = {
   onSuccess: (data: any) => void;
   onError: (msg: string) => void;
+  onCancel: () => void;
 };
 
-export default function ReceiptCapture({ onSuccess, onError }: Props) {
+export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) {
   const { session } = useAuth();
   const cameraRef = useRef<CameraView>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -60,12 +61,23 @@ export default function ReceiptCapture({ onSuccess, onError }: Props) {
     <View style={{ flex: 1 }}>
       <CameraView ref={cameraRef} style={{ flex: 1 }} />
 
-      <Pressable
-        onPress={takePhoto}
-        style={{ position: "absolute", bottom: 80, alignSelf: "center" }}
+      <View
+        style={{
+          position: "absolute",
+          bottom: 40,
+          width: "100%",
+          flexDirection: "row",
+          justifyContent: "space-around",
+        }}
       >
-        <Text style={{ color: "white" }}>Capture</Text>
-      </Pressable>
+        <Pressable onPress={onCancel}>
+          <Text style={{ color: "white", fontSize: 16 }}>Cancel</Text>
+        </Pressable>
+
+        <Pressable onPress={takePhoto}>
+          <Text style={{ color: "white", fontSize: 16 }}>Capture</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }

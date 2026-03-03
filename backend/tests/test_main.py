@@ -285,11 +285,11 @@ class TestRecipesByIngredientsScored:
 
 
 class TestDeleteHousehold:
-    def test_401_when_no_auth(self, client: TestClient):
+    def test_401_when_no_auth(self, client):
         r = client.delete("/households/hh-1")
         assert r.status_code == 401
 
-    def test_403_when_not_owner(self, client: TestClient):
+    def test_403_when_not_owner(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
@@ -298,7 +298,7 @@ class TestDeleteHousehold:
         assert r.status_code == 403
         assert "owner" in r.json()["message"].lower()
 
-    def test_403_when_viewer(self, client: TestClient):
+    def test_403_when_viewer(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="viewer"),
@@ -306,7 +306,7 @@ class TestDeleteHousehold:
             r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 403
 
-    def test_403_when_not_a_member(self, client: TestClient):
+    def test_403_when_not_a_member(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value=None),
@@ -314,7 +314,7 @@ class TestDeleteHousehold:
             r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 403
 
-    def test_404_when_household_not_found(self, client: TestClient):
+    def test_404_when_household_not_found(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="owner"),
@@ -325,7 +325,7 @@ class TestDeleteHousehold:
             r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 404
 
-    def test_200_when_owner_deletes(self, client: TestClient):
+    def test_200_when_owner_deletes(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="owner"),
@@ -342,11 +342,11 @@ class TestDeleteHousehold:
 
 
 class TestLeaveHousehold:
-    def test_401_when_no_auth(self, client: TestClient):
+    def test_401_when_no_auth(self, client):
         r = client.post("/households/hh-1/leave")
         assert r.status_code == 401
 
-    def test_404_when_not_a_member(self, client: TestClient):
+    def test_404_when_not_a_member(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value=None),
@@ -354,7 +354,7 @@ class TestLeaveHousehold:
             r = client.post("/households/hh-1/leave", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 404
 
-    def test_403_when_owner_tries_to_leave(self, client: TestClient):
+    def test_403_when_owner_tries_to_leave(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="owner"),
@@ -365,7 +365,7 @@ class TestLeaveHousehold:
             "transfer" in r.json()["message"].lower() or "ownership" in r.json()["message"].lower()
         )
 
-    def test_200_when_member_leaves(self, client: TestClient):
+    def test_200_when_member_leaves(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
@@ -376,7 +376,7 @@ class TestLeaveHousehold:
         assert r.status_code == 200
         assert r.json()["ok"] is True
 
-    def test_200_when_viewer_leaves(self, client: TestClient):
+    def test_200_when_viewer_leaves(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="viewer"),
@@ -391,7 +391,7 @@ class TestLeaveHousehold:
 class TestRoleEnforcementOnItems:
     """Viewers (and non-members) get 403 on item create/update/delete."""
 
-    def test_create_item_403_for_viewer(self, client: TestClient):
+    def test_create_item_403_for_viewer(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.get_user_id", return_value="user-123"),
@@ -406,7 +406,7 @@ class TestRoleEnforcementOnItems:
         assert r.status_code == 403
         assert "viewer" in r.json()["message"].lower()
 
-    def test_create_item_403_for_non_member(self, client: TestClient):
+    def test_create_item_403_for_non_member(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.get_user_id", return_value="user-123"),
@@ -420,7 +420,7 @@ class TestRoleEnforcementOnItems:
             )
         assert r.status_code == 403
 
-    def test_update_item_403_for_viewer(self, client: TestClient):
+    def test_update_item_403_for_viewer(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.get_user_id", return_value="user-123"),
@@ -438,7 +438,7 @@ class TestRoleEnforcementOnItems:
         assert r.status_code == 403
         assert "viewer" in r.json()["message"].lower()
 
-    def test_delete_item_403_for_viewer(self, client: TestClient):
+    def test_delete_item_403_for_viewer(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.get_user_id", return_value="user-123"),
@@ -452,7 +452,7 @@ class TestRoleEnforcementOnItems:
         assert r.status_code == 403
         assert "viewer" in r.json()["message"].lower()
 
-    def test_delete_item_200_for_owner(self, client: TestClient):
+    def test_delete_item_200_for_owner(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.get_user_id", return_value="user-123"),

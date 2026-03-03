@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View, ActivityIndicator } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { signInWithGoogleToBackend } from "@/lib/googleAuth";
 import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -13,6 +15,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -24,6 +27,16 @@ export default function LoginScreen() {
     const err = await signIn(email.trim(), password);
     if (err) setError(err);
     setSubmitting(false);
+  };
+
+  const handleGoogleLogin = async () => {
+    setError(null);
+    setGoogleSubmitting(true);
+    const err = await signInWithGoogleToBackend();
+    if (err) {
+      setError(err);
+    }
+    setGoogleSubmitting(false);
   };
 
   return (
@@ -65,6 +78,32 @@ export default function LoginScreen() {
         <ThemedText style={styles.primaryText}>Sign in</ThemedText>
       </Pressable>
 
+      <View style={styles.dividerRow}>
+        <View style={styles.dividerLine} />
+        <ThemedText style={styles.dividerText}>or</ThemedText>
+        <View style={styles.dividerLine} />
+      </View>
+
+      <Pressable
+        style={[styles.googleBtn, (submitting || googleSubmitting) && styles.btnDisabled]}
+        onPress={handleGoogleLogin}
+        disabled={submitting || googleSubmitting}
+      >
+        {googleSubmitting ? (
+          <ActivityIndicator color="#111827" />
+        ) : (
+          <>
+            <Ionicons
+              name="logo-google"
+              size={18}
+              color="#111827"
+              style={{ marginRight: 8 }}
+            />
+            <ThemedText style={styles.googleText}>Continue with Google</ThemedText>
+          </>
+        )}
+      </Pressable>
+
       <Pressable style={styles.linkBtn} onPress={() => router.push("/(auth)/signup")}>
         <ThemedText style={styles.linkText}>Create an account</ThemedText>
       </Pressable>
@@ -97,4 +136,35 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.6 },
   linkBtn: { marginTop: 16, alignItems: "center" },
   linkText: { color: "#2563EB", fontWeight: "600" },
+    dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 24,
+    marginBottom: 16,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "#E5E7EB",
+  },
+  dividerText: {
+    marginHorizontal: 8,
+    fontSize: 12,
+    color: "#6B7280",
+  },
+  googleBtn: {
+    marginTop: 4,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#F9FAFB",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  googleText: {
+    fontWeight: "600",
+    color: "#111827",
+  },
 });

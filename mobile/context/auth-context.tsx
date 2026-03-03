@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { clearBackendSession } from "@/lib/googleAuth";
 
 type Profile = {
   user_id: string;
@@ -99,8 +100,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { data } = await supabase.auth.getSession();
         if (mounted) await hydrateUser(data.session);
       } catch (err: any) {
-        // Stale or invalid refresh token (e.g. signed out elsewhere, server reset).
-        // Clear local session so user can sign in again.
         const isRefreshTokenError =
           err?.message?.includes("Refresh Token") || err?.message?.includes("refresh_token");
         if (isRefreshTokenError) {
@@ -139,7 +138,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await Promise.allSettled([
+      supabase.auth.signOut(),
+      clearBackendSession(),
+    ]);
   };
 
   const setActiveHouseholdId = async (householdId: string) => {

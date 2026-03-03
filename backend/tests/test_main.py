@@ -147,7 +147,9 @@ class TestGenerateInviteCode:
 
             mget.side_effect = side_effect
 
-            r = client.patch(
+            # SimpleASGITestClient does not expose .patch(), so use request()
+            r = client.request(
+                "PATCH",
                 "/households/hh-1/invite-code",
                 headers={"Authorization": "Bearer fake-jwt"},
             )
@@ -450,7 +452,8 @@ class TestLeaveHousehold:
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert "message" in r.json()
-        assert "leave" in r.json()["message"].lower()
+        # should include a past-tense confirmation
+        assert "left" in r.json()["message"].lower()
 
     def test_200_when_viewer_leaves(self, client):
         with (

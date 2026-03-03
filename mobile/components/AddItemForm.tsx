@@ -32,6 +32,7 @@ import { setDateAdded } from "@/utils/dateAddedStorage";
 import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
+import { useToast } from "@/context/toast-context";
 
 export default function AddItemForm({
   householdId,
@@ -65,6 +66,7 @@ export default function AddItemForm({
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const { showToast } = useToast();
 
   const canSave =
     name.trim().length > 0 &&
@@ -221,6 +223,12 @@ export default function AddItemForm({
 
     if (!res.ok || data.ok === false) {
       console.log("Create failed:", res.status, data);
+      showToast(
+        typeof data?.message === "string" && data.message.trim().length > 0
+          ? data.message.trim()
+          : "Failed to add item.",
+        "error",
+      );
       setIsSubmitting(false);
       return;
     }
@@ -242,10 +250,15 @@ export default function AddItemForm({
     await setDateAdded(newItem.id, new Date().toISOString());
 
     //setOpen(false);
-    
+
     resetForm();
     setIsSubmitting(false);
     onCancel?.();
+    if (typeof data.message === "string" && data.message.trim().length > 0) {
+      showToast(data.message.trim(), "success");
+    } else {
+      showToast("Item added to inventory.", "success");
+    }
   };
 
   return (

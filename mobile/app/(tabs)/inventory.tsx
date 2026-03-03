@@ -22,7 +22,7 @@ import { Animated } from "react-native";
 import type { Swipeable as SwipeableType } from "react-native-gesture-handler";
 
 // for themed colors
-import { useColorScheme } from "react-native";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 
 import { ThemedText } from "@/components/themed-text";
@@ -32,7 +32,7 @@ import AddItemForm from "@/components/AddItemForm";
 import EditItemForm from "@/components/EditItemForm";
 import CameraButton, {
   type CameraButtonHandle,
-} from "@/components/CameraButton";
+} from "@/components/ui/Camera/CameraButton";
 import UploadReceiptButton, {
   type UploadReceiptButtonHandle,
 } from "@/components/FileUploadButton";
@@ -58,13 +58,6 @@ export default function InventoryScreen() {
   const params = useLocalSearchParams<{ add?: string }>();
   const router = useRouter()
 
-  useEffect(() => {
-    if (params.add === "1") {
-      router.replace("/(tabs)/inventory");
-      setIsAddMenuVisible(true);
-    }
-  }, [params.add]);
-
   const {
     householdId,
     items: inventoryItems,
@@ -75,7 +68,24 @@ export default function InventoryScreen() {
     refreshInventory,
     invalidateStats,
   } = useInventory();
-  const { session } = useAuth();
+  const { session, memberships, activeHouseholdId } = useAuth();
+
+  const activeMembership = memberships.find((m) => m.household_id === activeHouseholdId);
+  const canEdit = activeMembership?.role === "owner" || activeMembership?.role === "member";
+
+  useEffect(() => {
+    if (params.add === "1") {
+      router.replace("/(tabs)/inventory");
+      if (!canEdit) {
+        Alert.alert(
+          "View only",
+          "You don't have permission to add or edit items in this household.",
+        );
+        return;
+      }
+      setIsAddMenuVisible(true);
+    }
+  }, [params.add, canEdit, router]);
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
@@ -165,6 +175,11 @@ export default function InventoryScreen() {
         },
       );
 
+      if (response.status === 403) {
+        Alert.alert("Permission denied", "You don't have permission to edit items in this household.");
+        return;
+      }
+
       const data = await response.json();
       if (data.ok) {
         const updatedItem: Item = {
@@ -215,6 +230,16 @@ export default function InventoryScreen() {
           status,
         }),
       });
+
+      if (response.status === 403) {
+        swipeRef?.close();
+        Alert.alert(
+          "Permission denied",
+          "You don't have permission to edit items in this household.",
+        );
+        return;
+      }
+
       const data = await response.json();
       if (data.ok) {
         swipeRef?.close();
@@ -242,6 +267,16 @@ export default function InventoryScreen() {
           ? { Authorization: `Bearer ${session.access_token}` }
           : undefined,
       });
+
+      if (response.status === 403) {
+        swipeRef?.close();
+        Alert.alert(
+          "Permission denied",
+          "You don't have permission to delete items in this household.",
+        );
+        return;
+      }
+
       const data = await response.json();
       if (data.ok) {
         swipeRef?.close();
@@ -346,10 +381,9 @@ export default function InventoryScreen() {
     <ThemedView style={styles.container}>
       <UniversalHeader
         title="Kitchen"
-        subtitle={`${inventoryItems.length} items tracked`}
+        subtitle={`${inventoryItems.length} items tracked${canEdit ? "" : " • View only"}`}
         showProfileButton
       />
-
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar}>
           {CATEGORIES.map(cat => {
@@ -397,6 +431,17 @@ export default function InventoryScreen() {
           keyExtractor={(item) => item.id}
           stickyHeaderIndices={[0]}
           renderItem={({ item }) => {
+            if (!canEdit) {
+              return (
+                <InventoryItem
+                  item={item}
+                  dateAdded={dateAddedMap.get(item.id) ?? null}
+                  onPress={undefined}
+                  onDeletePress={undefined}
+                />
+              );
+            }
+
             let swipeRef: SwipeableType | null = null;
 
             return (
@@ -639,9 +684,10 @@ export default function InventoryScreen() {
       />
       <CameraButton
         ref={cameraRef}
-        hideButton
-        onSuccess={(data) => {
-          Alert.alert("Scan complete", "Receipt scanned successfully.");
+        onSuccess={({data, mode}) => {
+          if(mode === "receipt"){
+            Alert.alert("Scan complete", "Receipt scanned successfully.");
+          }
         }}
         onError={(msg) => Alert.alert("Camera Error", msg)}
       />

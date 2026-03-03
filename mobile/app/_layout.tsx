@@ -20,7 +20,7 @@ import { useAuth } from "@/context/auth-context";
 
 function RootLayoutInner() {
   const router = useRouter();
-  const { session, loading, activeHouseholdId } = useAuth();
+  const { session, loading } = useAuth();
 
   useEffect(() => {
     if (loading) return;
@@ -31,15 +31,9 @@ function RootLayoutInner() {
       return;
     }
 
-    // logged in with no household, so you go to household screen
-    if (!activeHouseholdId) {
-      router.replace("/(tabs)/household");
-      return;
-    }
-
-    // logged in with household, so home page
-    router.replace("/");
-  }, [session, loading, activeHouseholdId]);
+    // logged in: go to home (tabs); user can open Household tab if needed
+    router.replace("/(tabs)");
+  }, [session, loading]);
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }

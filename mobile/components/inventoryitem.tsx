@@ -178,7 +178,6 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
             <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
           </View>
         </View>
-
          <View
           style={[
             styles.dateContainer,
@@ -195,19 +194,21 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
         </View>
       </Pressable>
 
-      <Pressable 
-        onPress={onDeletePress} 
-        style={({ pressed }) => [
-          styles.trashButton, 
-          pressed && { opacity: 0.6 }
-        ]}
-      >
-        {isApple ? (
-          <IconSymbol name="trash" size={18} color="#FF3B30" />
-        ) : (
-          <Ionicons name="trash-outline" size={18} color="#FF3B30" />
-        )}
-      </Pressable>
+      {onDeletePress && (
+        <Pressable
+          onPress={onDeletePress}
+          style={({ pressed }) => [
+            styles.trashButton,
+            pressed && { opacity: 0.6 },
+          ]}
+        >
+          {isApple ? (
+            <IconSymbol name="trash" size={18} color="#FF3B30" />
+          ) : (
+            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+          )}
+        </Pressable>
+      )}
     </ThemedView>
   );
 }

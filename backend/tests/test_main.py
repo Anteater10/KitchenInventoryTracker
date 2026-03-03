@@ -4,14 +4,6 @@ from datetime import date
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
-
-
-@pytest.fixture
-def client():
-    from app.main import app
-
-    return TestClient(app)
 
 
 class TestReadRoot:
@@ -52,7 +44,7 @@ class TestCreateHousehold:
             or "invalid" in r.json().get("message", "").lower()
         )
 
-    def test_201_when_auth_and_supabase_success(self, client: TestClient):
+    def test_201_when_auth_and_supabase_success(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.ensure_unique_invite_code", return_value="KIT-ABCD"),
@@ -79,7 +71,7 @@ class TestJoinHousehold:
         r = client.post("/households/join", json={"invite_code": "KIT-XXXX"})
         assert r.status_code == 401
 
-    def test_404_when_invite_code_not_found(self, client: TestClient):
+    def test_404_when_invite_code_not_found(self, client):
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.requests.get") as mget,
@@ -109,7 +101,7 @@ class TestGetHouseholdInventory:
             or "missing" in r.json().get("message", "").lower()
         )
 
-    def test_returns_items_when_supabase_returns_list(self, client: TestClient):
+    def test_returns_items_when_supabase_returns_list(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.requests.get") as mget,
@@ -129,7 +121,7 @@ class TestGetHouseholdInventory:
 
 
 class TestCreateItem:
-    def test_returns_error_when_no_auth(self, client: TestClient):
+    def test_returns_error_when_no_auth(self, client):
         r = client.post(
             "/items",
             json={
@@ -141,9 +133,11 @@ class TestCreateItem:
         )
         assert r.json().get("ok") is False
 
-    def test_201_with_inferred_expiration(self, client: TestClient):
+    def test_201_with_inferred_expiration(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
             patch("app.main.requests.post") as mpost,
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
@@ -175,12 +169,17 @@ class TestUpdateItem:
         r = client.put("/items/item-1", json={"quantity": 2})
         assert r.json().get("ok") is False
 
-    def test_200_on_success(self, client: TestClient):
+    def test_200_on_success(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.requests.get") as mget,
             patch("app.main.requests.patch") as mpatch,
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [{"id": "item-1", "household_id": "hh-1"}]
             mpatch.return_value.status_code = 200
             mpatch.return_value.json.return_value = [{"id": "item-1", "quantity": 2}]
             r = client.put(
@@ -198,7 +197,7 @@ class TestDeleteItem:
         r = client.delete("/items/item-1")
         assert r.json().get("ok") is False
 
-    def test_404_when_item_not_found(self, client: TestClient):
+    def test_404_when_item_not_found(self, client):
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.requests.get") as mget,
@@ -207,7 +206,7 @@ class TestDeleteItem:
             mget.return_value.status_code = 200
             mget.return_value.json.return_value = []
             r = client.delete("/items/item-1", headers={"Authorization": "Bearer fake-jwt"})
-        assert r.status_code == 200
+        assert r.status_code == 404
         assert r.json()["ok"] is False
         assert "not found" in r.json().get("message", "").lower()
 
@@ -219,7 +218,7 @@ class TestRecipesSearch:
         assert r.json().get("ok") is False
         assert "SPOONACULAR" in r.json().get("message", "")
 
-    def test_returns_results_when_key_set_and_spoonacular_ok(self, client: TestClient):
+    def test_returns_results_when_key_set_and_spoonacular_ok(self, client):
         with (
             patch("app.main.SPOONACULAR_API_KEY", "test-key"),
             patch("app.main.requests.get") as mget,
@@ -245,7 +244,7 @@ class TestRecipesByIngredientsScored:
             )
         assert r.json().get("ok") is False
 
-    def test_returns_scored_results_when_ok(self, client: TestClient):
+    def test_returns_scored_results_when_ok(self, client):
         with (
             patch("app.main.SPOONACULAR_API_KEY", "test-key"),
             patch("app.main.requests.get") as mget,
@@ -283,6 +282,191 @@ class TestRecipesByIngredientsScored:
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert "results" in r.json()
+
+
+class TestDeleteHousehold:
+    def test_401_when_no_auth(self, client: TestClient):
+        r = client.delete("/households/hh-1")
+        assert r.status_code == 401
+
+    def test_403_when_not_owner(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+        ):
+            r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 403
+        assert "owner" in r.json()["message"].lower()
+
+    def test_403_when_viewer(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="viewer"),
+        ):
+            r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 403
+
+    def test_403_when_not_a_member(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value=None),
+        ):
+            r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 403
+
+    def test_404_when_household_not_found(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get") as mget,
+        ):
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = []
+            r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 404
+
+    def test_200_when_owner_deletes(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get") as mget,
+            patch("app.main.requests.delete") as mdel,
+        ):
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [{"id": "hh-1"}]
+            mdel.return_value.status_code = 204
+            r = client.delete("/households/hh-1", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+        assert mdel.call_count == 2  # memberships + household
+
+
+class TestLeaveHousehold:
+    def test_401_when_no_auth(self, client: TestClient):
+        r = client.post("/households/hh-1/leave")
+        assert r.status_code == 401
+
+    def test_404_when_not_a_member(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value=None),
+        ):
+            r = client.post("/households/hh-1/leave", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 404
+
+    def test_403_when_owner_tries_to_leave(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+        ):
+            r = client.post("/households/hh-1/leave", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 403
+        assert (
+            "transfer" in r.json()["message"].lower() or "ownership" in r.json()["message"].lower()
+        )
+
+    def test_200_when_member_leaves(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.requests.delete") as mdel,
+        ):
+            mdel.return_value.status_code = 204
+            r = client.post("/households/hh-1/leave", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+
+    def test_200_when_viewer_leaves(self, client: TestClient):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="viewer"),
+            patch("app.main.requests.delete") as mdel,
+        ):
+            mdel.return_value.status_code = 204
+            r = client.post("/households/hh-1/leave", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+
+
+class TestRoleEnforcementOnItems:
+    """Viewers (and non-members) get 403 on item create/update/delete."""
+
+    def test_create_item_403_for_viewer(self, client: TestClient):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="viewer"),
+        ):
+            mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            r = client.post(
+                "/items",
+                json={"household_id": "hh-1", "name": "Milk", "quantity": 1, "unit": "l"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+        assert "viewer" in r.json()["message"].lower()
+
+    def test_create_item_403_for_non_member(self, client: TestClient):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value=None),
+        ):
+            mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            r = client.post(
+                "/items",
+                json={"household_id": "hh-1", "name": "Milk", "quantity": 1, "unit": "l"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+
+    def test_update_item_403_for_viewer(self, client: TestClient):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="viewer"),
+            patch("app.main.requests.get") as mget,
+        ):
+            mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [{"id": "item-1", "household_id": "hh-1"}]
+            r = client.put(
+                "/items/item-1",
+                json={"quantity": 5},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+        assert "viewer" in r.json()["message"].lower()
+
+    def test_delete_item_403_for_viewer(self, client: TestClient):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="viewer"),
+            patch("app.main.requests.get") as mget,
+        ):
+            mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [{"id": "item-1", "household_id": "hh-1"}]
+            r = client.delete("/items/item-1", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 403
+        assert "viewer" in r.json()["message"].lower()
+
+    def test_delete_item_200_for_owner(self, client: TestClient):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get") as mget,
+            patch("app.main.requests.delete") as mdel,
+        ):
+            mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [{"id": "item-1", "household_id": "hh-1"}]
+            mdel.return_value.status_code = 204
+            r = client.delete("/items/item-1", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
 
 
 class TestValidation:

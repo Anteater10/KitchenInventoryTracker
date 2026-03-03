@@ -94,26 +94,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (mounted) hydrateUser(data.session);
-      })
-      .catch((err) => {
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (mounted) await hydrateUser(data.session);
+      } catch (err: any) {
         // Stale or invalid refresh token (e.g. signed out elsewhere, server reset).
         // Clear local session so user can sign in again.
         const isRefreshTokenError =
           err?.message?.includes("Refresh Token") || err?.message?.includes("refresh_token");
         if (isRefreshTokenError) {
           void supabase.auth.signOut();
-          if (mounted) hydrateUser(null);
+          if (mounted) await hydrateUser(null);
         } else {
           console.error("Auth getSession error:", err);
         }
-      })
-      .finally(() => {
+      } finally {
         if (mounted) setLoading(false);
-      });
+      }
+    })();
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       hydrateUser(nextSession);
@@ -161,11 +160,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const nextMemberships = await fetchMemberships(user.id);
     setProfile(nextProfile);
     setMemberships(nextMemberships);
-    if (nextProfile?.default_household_id) {
-      setActiveHouseholdIdState(nextProfile.default_household_id);
-    } else if (nextMemberships[0]?.household_id) {
-      setActiveHouseholdIdState(nextMemberships[0].household_id);
-    }
+    // Only set active to a household that is still in memberships (avoids broken state after leave/delete)
+    const preferred =
+      nextProfile?.default_household_id ?? nextMemberships[0]?.household_id ?? null;
+    const stillMember =
+      preferred && nextMemberships.some((m) => m.household_id === preferred);
+    setActiveHouseholdIdState(stillMember ? preferred : (nextMemberships[0]?.household_id ?? null));
   };
 
   const value = useMemo<AuthCtx>(

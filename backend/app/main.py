@@ -1,5 +1,5 @@
 # backend/app/main.py
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -9,21 +9,24 @@ import random
 import requests
 import uvicorn
 from pydantic import BaseModel, Field
-from typing import Optional
-from datetime import date, datetime, timedelta
+from typing import Optional, Dict
+from datetime import date, datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 import logging
-from services.inventory_match import score_and_sort_findbyingredients
-from services.notifications import check_and_notify_expiring_items
-from utils.expiration import list_expiring_items
-from services.inventory_match import (
+from app.services.inventory_match import score_and_sort_findbyingredients
+from app.services.notifications import check_and_notify_expiring_items
+from app.utils.expiration import list_expiring_items
+from app.services.inventory_match import (
     build_inventory_totals,
     recipe_has_sufficient_inventory,
     find_inventory_key,
 )
-from services.pricing import get_estimated_price, prefetch_prices_for_items
+from app.services.pricing import get_estimated_price, prefetch_prices_for_items
+from google.oauth2 import id_token as google_id_token
+from google.auth.transport import requests as google_requests
+import jwt
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -33,6 +36,65 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
 SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
+
+GOOGLE_OAUTH_WEB_CLIENT_ID = os.getenv("GOOGLE_OAUTH_WEB_CLIENT_ID")
+APP_JWT_SECRET = os.getenv("APP_JWT_SECRET")
+APP_JWT_ALG = "HS256"
+APP_JWT_EXP_MINUTES = int(os.getenv("APP_JWT_EXP_MINUTES", "60"))
+
+APP_USERS: Dict[str, dict] = {}
+
+
+def verify_google_id_token(id_token: str) -> dict:
+    """
+    Verify a Google ID token using Google's public keys.
+    Validates signature, aud, iss, and exp.
+    """
+    if not GOOGLE_OAUTH_WEB_CLIENT_ID:
+        raise HTTPException(
+            status_code=500,
+            detail="Server misconfigured: GOOGLE_OAUTH_WEB_CLIENT_ID is not set",
+        )
+
+    try:
+        payload = google_id_token.verify_oauth2_token(
+            id_token,
+            google_requests.Request(),
+            GOOGLE_OAUTH_WEB_CLIENT_ID,
+        )
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid Google ID token")
+
+    iss = payload.get("iss")
+    if iss not in {"accounts.google.com", "https://accounts.google.com"}:
+        raise HTTPException(status_code=401, detail="Invalid token issuer")
+
+    return payload
+
+
+def create_app_jwt(user_id: str) -> str:
+    """
+    Issue an application JWT/session token for the given user_id.
+    """
+    if not APP_JWT_SECRET:
+        raise HTTPException(
+            status_code=500,
+            detail="Server misconfigured: APP_JWT_SECRET is not set",
+        )
+
+    now = datetime.now(tz=timezone.utc)
+    exp = now + timedelta(minutes=APP_JWT_EXP_MINUTES)
+
+    claims = {
+        "sub": user_id,
+        "iat": int(now.timestamp()),
+        "exp": int(exp.timestamp()),
+        "iss": "kit-backend",
+        "aud": "kit-mobile",
+    }
+
+    return jwt.encode(claims, APP_JWT_SECRET, algorithm=APP_JWT_ALG)
+
 
 # Configure logging
 logging.basicConfig(
@@ -135,6 +197,21 @@ def get_user_id(request: Request) -> Optional[str]:
     return (data.get("id") or data.get("sub")) if isinstance(data, dict) else None
 
 
+def get_user_role_in_household(user_id: str, household_id: str) -> Optional[str]:
+    """Return the user's role ('owner'|'member'|'viewer') in the household, or None if not a member."""
+    if not SUPABASE_KEY or not SUPABASE_URL:
+        return None
+    r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{user_id}&select=role",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+        timeout=5,
+    )
+    if r.status_code != 200:
+        return None
+    rows = r.json()
+    return rows[0]["role"] if rows else None
+
+
 # Human-readable invite code: KIT-XXXX (uppercase letters + digits 2-9, exclude ambiguous 0/O, 1/I/L)
 INVITE_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
@@ -210,6 +287,63 @@ def db_health():
         "ok": r.status_code == 200,
         "status": r.status_code,
         "rows": len(r.json()) if r.status_code == 200 else None,
+    }
+
+
+class GoogleAuthRequest(BaseModel):
+    id_token: str = Field(..., min_length=10)
+
+
+@app.post("/auth/google")
+def auth_with_google(payload: GoogleAuthRequest, request: Request):
+    """
+    Exchange a Google ID token for an application JWT.
+    - Verifies Google ID token (signature, aud, iss, exp)
+    - Creates or retrieves a user using the sub claim
+    - Returns an app JWT/session token
+    """
+
+    if os.getenv("KIT_REQUIRE_HTTPS", "1") == "1":
+        scheme = request.url.scheme
+        forwarded_proto = request.headers.get("x-forwarded-proto")
+        if scheme != "https" and forwarded_proto != "https":
+            raise HTTPException(status_code=403, detail="HTTPS is required")
+
+    # verify Google ID token
+    token_payload = verify_google_id_token(payload.id_token)
+
+    sub = token_payload.get("sub")
+    if not sub:
+        raise HTTPException(status_code=401, detail="Missing sub claim in ID token")
+
+    email = token_payload.get("email")
+    name = token_payload.get("name") or email or "Google User"
+    picture = token_payload.get("picture")
+
+    # create/retreive user by sub
+    user = APP_USERS.get(sub)
+    is_new = False
+    if user is None:
+        is_new = True
+        user = {
+            "id": sub,
+            "email": email,
+            "name": name,
+            "picture": picture,
+            "created_at": datetime.now(tz=timezone.utc).isoformat(),
+        }
+        APP_USERS[sub] = user
+
+    # issue application JWT/session token
+    app_jwt = create_app_jwt(user_id=sub)
+
+    return {
+        "ok": True,
+        "is_new_user": is_new,
+        "user": user,
+        "token": app_jwt,
+        "token_type": "bearer",
+        "expires_in_minutes": APP_JWT_EXP_MINUTES,
     }
 
 
@@ -433,6 +567,105 @@ def generate_household_invite_code(household_id: str, request: Request):
     return {"ok": True, "household": out, "invite_code": invite_code}
 
 
+@app.delete("/households/{household_id}")
+def delete_household(household_id: str, request: Request):
+    """Delete a household. Only the owner may do this."""
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401, content={"ok": False, "message": "Missing or invalid authorization"}
+        )
+    if not SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+
+    role = get_user_role_in_household(user_id, household_id)
+    if role != "owner":
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Only the owner can delete this household."},
+        )
+
+    h_r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/households?id=eq.{household_id}&select=id",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+        timeout=5,
+    )
+    if h_r.status_code != 200 or not h_r.json():
+        return JSONResponse(
+            status_code=404, content={"ok": False, "message": "Household not found."}
+        )
+
+    # Delete memberships first, then the household row
+    requests.delete(
+        f"{SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
+        timeout=8,
+    )
+    del_r = requests.delete(
+        f"{SUPABASE_URL}/rest/v1/households?id=eq.{household_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
+        timeout=8,
+    )
+    if del_r.status_code not in (200, 204):
+        return JSONResponse(
+            status_code=500, content={"ok": False, "message": "Failed to delete household."}
+        )
+    return {"ok": True}
+
+
+@app.post("/households/{household_id}/leave")
+def leave_household(household_id: str, request: Request):
+    """Leave a household. Owners must transfer ownership first."""
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401, content={"ok": False, "message": "Missing or invalid authorization"}
+        )
+    if not SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+
+    role = get_user_role_in_household(user_id, household_id)
+    if role is None:
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": "You are not a member of this household."},
+        )
+    if role == "owner":
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Transfer ownership to another member first."},
+        )
+
+    del_r = requests.delete(
+        f"{SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{user_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
+        timeout=8,
+    )
+    if del_r.status_code not in (200, 204):
+        return JSONResponse(
+            status_code=500, content={"ok": False, "message": "Failed to leave household."}
+        )
+    return {"ok": True}
+
+
 @app.get("/households/{household_id}/inventory")
 def get_household_inventory(household_id: str, request: Request):
     headers, error = get_user_headers(request)
@@ -468,7 +701,7 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             f"?household_id=eq.{household_id}"
             f"&status=in.(consumed,discarded)"
             f"&updated_at=gte.{seven_days_ago}"
-            f"&select=id,status,quantity,unit,canonical_name,display_name",
+            f"&select=id,status,quantity,unit,canonical_name,display_name,created_at,updated_at",
             headers=headers,
             timeout=5,
         )
@@ -568,6 +801,69 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
             display = (items[0].get("display_name") or cat).strip() or cat.title()
             top_consumed.append({"display_name": display, "quantity": qty, "unit": unit})
 
+    # Top 3 discarded by quantity per category (for "avoid overbuying" tips)
+    top_discarded: list[dict] = []
+    if discarded:
+        discarded_by_cat: dict[str, list] = {}
+        for x in discarded:
+            cat = (x.get("canonical_name") or "").strip() or "unknown"
+            discarded_by_cat.setdefault(cat, []).append(x)
+        sorted_discarded_cats = sorted(
+            discarded_by_cat.keys(),
+            key=lambda c: sum(float(x.get("quantity") or 0) for x in discarded_by_cat[c]),
+            reverse=True,
+        )
+        for cat in sorted_discarded_cats[:3]:
+            cat_items = discarded_by_cat[cat]
+            qty = sum(float(x.get("quantity") or 0) for x in cat_items)
+            unit = most_common_unit(cat_items)
+            display = (cat_items[0].get("display_name") or cat).strip() or cat.title()
+            top_discarded.append({"display_name": display, "quantity": qty, "unit": unit})
+
+    # Quickly consumed: items consumed within 2 days of being added (for "consider buying more")
+    quickly_consumed: list[dict] = []
+    if consumed:
+        try:
+            quick_threshold_days = 2
+            quick_items: list[dict] = []
+            for x in consumed:
+                created_s = x.get("created_at")
+                updated_s = x.get("updated_at")
+                if not created_s or not updated_s:
+                    continue
+                try:
+                    created = datetime.fromisoformat(created_s.replace("Z", "+00:00"))
+                    updated = datetime.fromisoformat(updated_s.replace("Z", "+00:00"))
+                    if created.tzinfo:
+                        created = created.replace(tzinfo=None)
+                    if updated.tzinfo:
+                        updated = updated.replace(tzinfo=None)
+                    days_in_inventory = (updated - created).days
+                    if days_in_inventory <= quick_threshold_days:
+                        quick_items.append(x)
+                except (ValueError, TypeError):
+                    continue
+            if quick_items:
+                quick_by_cat: dict[str, list] = {}
+                for x in quick_items:
+                    cat = (x.get("canonical_name") or "").strip() or "unknown"
+                    quick_by_cat.setdefault(cat, []).append(x)
+                sorted_quick_cats = sorted(
+                    quick_by_cat.keys(),
+                    key=lambda c: sum(float(x.get("quantity") or 0) for x in quick_by_cat[c]),
+                    reverse=True,
+                )
+                for cat in sorted_quick_cats[:3]:
+                    cat_items = quick_by_cat[cat]
+                    qty = sum(float(x.get("quantity") or 0) for x in cat_items)
+                    unit = most_common_unit(cat_items)
+                    display = (cat_items[0].get("display_name") or cat).strip() or cat.title()
+                    quickly_consumed.append(
+                        {"display_name": display, "quantity": qty, "unit": unit}
+                    )
+        except Exception as e:
+            logger.warning("Failed to compute quickly_consumed: %s", e)
+
     # Money saved estimate: use pricing service on consumed items (no ZIP path).
     consumed_tuples = [
         (
@@ -624,6 +920,8 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
         "waste_ratio": round(waste_ratio, 4),
         "most_wasted_category": most_wasted,
         "top_consumed_items": top_consumed,
+        "top_discarded_items": top_discarded,
+        "quickly_consumed_items": quickly_consumed,
         "money_saved_estimate": money_saved_estimate,
     }
 
@@ -887,6 +1185,14 @@ def create_item(payload: NewItemBody, request: Request):
     headers, error = get_user_headers(request)
     if error:
         return error
+
+    user_id = get_user_id(request)
+    role = get_user_role_in_household(user_id, payload.household_id) if user_id else None
+    if role not in ("owner", "member"):
+        return JSONResponse(
+            status_code=403, content={"ok": False, "message": "Viewers cannot add or edit items."}
+        )
+
     purchase_date = payload.purchase_date or date.today()
 
     # if expiration is missing, infer a default based on item name
@@ -934,9 +1240,11 @@ def delete_item(item_id: str, request: Request):
     headers, error = get_user_headers(request)
     if error:
         return error
+
+    # Resolve item's household and enforce role
     check = requests.get(
-        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id",
-        headers=headers,
+        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id,household_id",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
         timeout=5,
     )
     if check.status_code != 200:
@@ -947,7 +1255,22 @@ def delete_item(item_id: str, request: Request):
             "supabase_error": check.text,
         }
     if len(check.json()) == 0:
-        return {"ok": False, "message": f"Item with id {item_id} was not found"}
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": f"Item with id {item_id} was not found"},
+        )
+
+    item_household_id = check.json()[0].get("household_id")
+    user_id = get_user_id(request)
+    role = (
+        get_user_role_in_household(user_id, item_household_id)
+        if user_id and item_household_id
+        else None
+    )
+    if role not in ("owner", "member"):
+        return JSONResponse(
+            status_code=403, content={"ok": False, "message": "Viewers cannot delete items."}
+        )
 
     r = requests.delete(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
@@ -987,18 +1310,39 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
     if error:
         return error
 
+    # Resolve item's household and enforce role
+    check = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id,household_id",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+        timeout=5,
+    )
+    if check.status_code != 200 or not check.json():
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": f"Item with id {item_id} was not found"},
+        )
+
+    item_household_id = check.json()[0].get("household_id")
+    user_id = get_user_id(request)
+    role = (
+        get_user_role_in_household(user_id, item_household_id)
+        if user_id and item_household_id
+        else None
+    )
+    if role not in ("owner", "member"):
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Viewers cannot edit items."},
+        )
+
     # exclude unset fields
-    update_data = payload.dict(exclude_unset=True)
+    update_data = payload.model_dump(exclude_unset=True)
 
     # ensure date fields are JSON-serializable (ISO strings)
     for key in ("purchase_date", "expiration_date"):
         val = update_data.get(key)
         if isinstance(val, date):
             update_data[key] = val.isoformat()
-
-    # display_name to the DB column name if they differ
-    if "display_name" in update_data:
-        update_data["display_name"] = update_data.pop("display_name")
 
     r = requests.patch(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
@@ -1118,139 +1462,6 @@ def get_product(barcode: str):
             "fat": product.get("nutriments", {}).get("fat_100g"),
             "carbs": product.get("nutriments", {}).get("carbohydrates_100g"),
         },
-    }
-
-
-@app.get("/households/{household_id}/recipes/expiring")
-def recipes_using_expiring_inventory(
-    household_id: str,
-    request: Request,
-    window_days: int = 7,
-    number: int = 10,
-    ranking: int = 1,
-    max_seed_ingredients: int = 8,
-):
-    """
-    Return recipes that:
-      1) use household items expiring within `window_days` (prioritized)
-      2) have sufficient household quantities for ALL usedIngredients
-
-    Returns [] if no expiring items or no satisfiable recipes.
-    Requires Authorization header (Supabase JWT).
-    """
-    missing = require_spoonacular_key()
-    if missing:
-        return missing
-
-    headers, error = get_user_headers(request)
-    if error:
-        return JSONResponse(status_code=401, content=error)
-
-    inv = requests.get(
-        f"{SUPABASE_URL}/rest/v1/inventory_items"
-        f"?household_id=eq.{household_id}"
-        f"&status=eq.active"
-        f"&select=id,canonical_name,display_name,expiration_date,quantity,unit",
-        headers=headers,
-        timeout=8,
-    )
-    if inv.status_code != 200:
-        return JSONResponse(
-            status_code=502,
-            content={
-                "ok": False,
-                "message": "Failed to fetch inventory",
-                "status": inv.status_code,
-            },
-        )
-
-    inventory_items = inv.json() if isinstance(inv.json(), list) else []
-
-    # Use the existing Issue #37 logic
-    expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
-    if not expiring_items:
-        return {"ok": True, "household_id": household_id, "window_days": window_days, "results": []}
-
-    expiring_items.sort(key=lambda it: it.get("days_left", 10**9))  # soonest first
-
-    seed_names: list[str] = []
-    for it in expiring_items:
-        nm = (it.get("canonical_name") or it.get("display_name") or "").strip()
-        if nm:
-            seed_names.append(nm)
-        if len(seed_names) >= max_seed_ingredients:
-            break
-
-    spoon = requests.get(
-        "https://api.spoonacular.com/recipes/findByIngredients",
-        params={
-            "apiKey": SPOONACULAR_API_KEY,
-            "ingredients": ",".join(seed_names),
-            "number": number,
-            "ranking": ranking,
-            "ignorePantry": True,
-        },
-        timeout=10,
-    )
-    if spoon.status_code != 200:
-        return JSONResponse(
-            status_code=502,
-            content={
-                "ok": False,
-                "message": "Failed to fetch recipes",
-                "spoonacular_status": spoon.status_code,
-            },
-        )
-
-    candidates = spoon.json() if isinstance(spoon.json(), list) else []
-
-    inv_totals = build_inventory_totals(inventory_items)
-    all_keys = list(inv_totals.keys())
-
-    expiring_keys = {
-        ((it.get("canonical_name") or it.get("display_name") or "").strip().lower())
-        for it in expiring_items
-        if (it.get("canonical_name") or it.get("display_name"))
-    }
-
-    results = []
-    for recipe in candidates:
-        used = recipe.get("usedIngredients") or []
-        used_names = [(u.get("name") or u.get("original") or "").strip().lower() for u in used]
-
-        uses_expiring = []
-        for uname in used_names:
-            inv_key = find_inventory_key(uname, all_keys)
-            if inv_key and inv_key in expiring_keys:
-                uses_expiring.append(uname)
-
-        # must use at least one expiring ingredient
-        if not uses_expiring:
-            continue
-
-        ok_qty, _problems = recipe_has_sufficient_inventory(recipe, inv_totals)
-        if not ok_qty:
-            continue
-
-        out = dict(recipe)
-        out["kit_expiring"] = {
-            "uses_expiring": uses_expiring,
-            "seed_ingredients": seed_names,
-            "window_days": window_days,
-        }
-        results.append(out)
-
-    # prioritize recipes that use more expiring items
-    results.sort(
-        key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])), reverse=True
-    )
-
-    return {
-        "ok": True,
-        "household_id": household_id,
-        "window_days": window_days,
-        "seed_ingredients": seed_names,
-        "results": results,
     }
 
 

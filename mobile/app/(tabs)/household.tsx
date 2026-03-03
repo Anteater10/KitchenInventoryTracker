@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import {
+  Alert,
   Pressable,
   ScrollView,
   Share,
@@ -39,6 +40,8 @@ export default function HouseholdTabScreen() {
   const [generatingCodeFor, setGeneratingCodeFor] = useState<string | null>(
     null,
   );
+  const [deletingFor, setDeletingFor] = useState<string | null>(null);
+  const [leavingFor, setLeavingFor] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
 
   const activeMembership = useMemo(
@@ -276,6 +279,99 @@ export default function HouseholdTabScreen() {
     }
   };
 
+  const handleDeleteHousehold = (householdId: string, name: string) => {
+    setError(null);
+    Alert.alert(
+      "Delete household?",
+      `"${name}" and all its data will be permanently removed. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            if (!session?.access_token) return;
+            setDeletingFor(householdId);
+            try {
+              const res = await fetch(`${API_BASE_URL}/households/${householdId}`, {
+                method: "DELETE",
+                headers: authHeaders(),
+              });
+              const data = await res.json().catch(() => ({}));
+
+              if (res.status === 403 || res.status === 404) {
+                setError(
+                  data?.message ??
+                    (res.status === 403
+                      ? "Only the owner can delete this household."
+                      : "Household not found."),
+                );
+                return;
+              }
+              if (!res.ok) {
+                setError(data?.message ?? "Failed to delete household.");
+                return;
+              }
+
+              await refreshProfile();
+              router.replace("/(tabs)/household");
+            } catch {
+              setError("Failed to delete household.");
+            } finally {
+              setDeletingFor(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleLeaveHousehold = (householdId: string, name: string, role: string) => {
+    setError(null);
+    if (role === "owner") {
+      Alert.alert(
+        "Cannot leave",
+        "Transfer ownership to another member first.",
+        [{ text: "OK" }],
+      );
+      return;
+    }
+    Alert.alert(
+      "Leave household?",
+      `You will no longer have access to "${name}".`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Leave",
+          onPress: async () => {
+            if (!session?.access_token) return;
+            setLeavingFor(householdId);
+            try {
+              const res = await fetch(
+                `${API_BASE_URL}/households/${householdId}/leave`,
+                {
+                  method: "POST",
+                  headers: authHeaders(),
+                },
+              );
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                setError(data?.message ?? "Failed to leave household.");
+                return;
+              }
+              await refreshProfile();
+              router.replace("/(tabs)/household");
+            } catch {
+              setError("Failed to leave household.");
+            } finally {
+              setLeavingFor(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <ThemedView style={styles.container}>
       <UniversalHeader
@@ -356,6 +452,30 @@ export default function HouseholdTabScreen() {
                       </ThemedText>
                     </Pressable>
                   )}
+                </View>
+              )}
+
+              {activeMembership && (
+                <View style={styles.memberActionsWrap}>
+                  <ThemedText style={styles.subtleLabel}>Membership</ThemedText>
+                  <Pressable
+                    style={[
+                      styles.leaveBtn,
+                      leavingFor === activeHousehold.id && styles.btnDisabled,
+                    ]}
+                    onPress={() =>
+                      handleLeaveHousehold(
+                        activeHousehold.id,
+                        activeHousehold.name,
+                        activeMembership.role,
+                      )
+                    }
+                    disabled={!!leavingFor || !!deletingFor}
+                  >
+                    <ThemedText style={styles.leaveBtnText}>
+                      {leavingFor === activeHousehold.id ? "Leaving…" : "Leave household"}
+                    </ThemedText>
+                  </Pressable>
                 </View>
               )}
             </>
@@ -496,15 +616,26 @@ export default function HouseholdTabScreen() {
           </Pressable>
         </ThemedView>
 
-        {isActiveOwner && (
+        {isActiveOwner && activeHousehold && (
           <ThemedView style={styles.sectionCard}>
-            <ThemedText style={styles.sectionTitle}>
-              Delete household
+            <ThemedText style={styles.sectionTitle}>Delete household</ThemedText>
+            <ThemedText style={styles.deleteHint}>
+              This permanently deletes the household and all its data.
             </ThemedText>
-            <ThemedText style={styles.deleteComingSoon}>
-              Coming soon: owners will be able to delete households from this
-              screen.
-            </ThemedText>
+            <Pressable
+              style={[
+                styles.dangerBtn,
+                deletingFor === activeHousehold.id && styles.btnDisabled,
+              ]}
+              onPress={() =>
+                handleDeleteHousehold(activeHousehold.id, activeHousehold.name)
+              }
+              disabled={!!deletingFor || !!leavingFor}
+            >
+              <ThemedText style={styles.dangerBtnText}>
+                {deletingFor === activeHousehold.id ? "Deleting…" : "Delete household"}
+              </ThemedText>
+            </Pressable>
           </ThemedView>
         )}
 
@@ -548,6 +679,7 @@ const styles = StyleSheet.create({
   roleText: { opacity: 0.7, marginBottom: 8, textTransform: "capitalize" },
   subtleLabel: { opacity: 0.7, fontSize: 12, marginBottom: 4 },
   ownerActionsWrap: { marginTop: 4 },
+  memberActionsWrap: { marginTop: 14 },
   inviteCode: {
     fontSize: 20,
     fontWeight: "700",
@@ -656,7 +788,25 @@ const styles = StyleSheet.create({
   },
   secondaryText: { color: "#2563EB", fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },
-  deleteComingSoon: { opacity: 0.8 },
+  deleteHint: { opacity: 0.8, marginBottom: 10 },
+  dangerBtn: {
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(220,38,38,0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(220,38,38,0.25)",
+  },
+  dangerBtnText: { color: "#DC2626", fontWeight: "800" },
+  leaveBtn: {
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(107,114,128,0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(107,114,128,0.25)",
+  },
+  leaveBtnText: { color: "#374151", fontWeight: "700" },
   emptyText: { opacity: 0.7 },
   error: { color: "#DC2626", marginTop: 4, marginBottom: 6 },
 });

@@ -453,13 +453,21 @@ def delete_household(household_id: str, request: Request):
     """Delete a household. Only the owner may do this."""
     user_id = get_user_id(request)
     if not user_id:
-        return JSONResponse(status_code=401, content={"ok": False, "message": "Missing or invalid authorization"})
+        return JSONResponse(
+            status_code=401, content={"ok": False, "message": "Missing or invalid authorization"}
+        )
     if not SUPABASE_KEY:
-        return JSONResponse(status_code=500, content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"})
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
 
     role = get_user_role_in_household(user_id, household_id)
     if role != "owner":
-        return JSONResponse(status_code=403, content={"ok": False, "message": "Only the owner can delete this household."})
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Only the owner can delete this household."},
+        )
 
     h_r = requests.get(
         f"{SUPABASE_URL}/rest/v1/households?id=eq.{household_id}&select=id",
@@ -467,21 +475,33 @@ def delete_household(household_id: str, request: Request):
         timeout=5,
     )
     if h_r.status_code != 200 or not h_r.json():
-        return JSONResponse(status_code=404, content={"ok": False, "message": "Household not found."})
+        return JSONResponse(
+            status_code=404, content={"ok": False, "message": "Household not found."}
+        )
 
     # Delete memberships first, then the household row
     requests.delete(
         f"{SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}",
-        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}", "Prefer": "return=minimal"},
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
         timeout=8,
     )
     del_r = requests.delete(
         f"{SUPABASE_URL}/rest/v1/households?id=eq.{household_id}",
-        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}", "Prefer": "return=minimal"},
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
         timeout=8,
     )
     if del_r.status_code not in (200, 204):
-        return JSONResponse(status_code=500, content={"ok": False, "message": "Failed to delete household."})
+        return JSONResponse(
+            status_code=500, content={"ok": False, "message": "Failed to delete household."}
+        )
     return {"ok": True}
 
 
@@ -490,23 +510,40 @@ def leave_household(household_id: str, request: Request):
     """Leave a household. Owners must transfer ownership first."""
     user_id = get_user_id(request)
     if not user_id:
-        return JSONResponse(status_code=401, content={"ok": False, "message": "Missing or invalid authorization"})
+        return JSONResponse(
+            status_code=401, content={"ok": False, "message": "Missing or invalid authorization"}
+        )
     if not SUPABASE_KEY:
-        return JSONResponse(status_code=500, content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"})
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
 
     role = get_user_role_in_household(user_id, household_id)
     if role is None:
-        return JSONResponse(status_code=404, content={"ok": False, "message": "You are not a member of this household."})
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": "You are not a member of this household."},
+        )
     if role == "owner":
-        return JSONResponse(status_code=403, content={"ok": False, "message": "Transfer ownership to another member first."})
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Transfer ownership to another member first."},
+        )
 
     del_r = requests.delete(
         f"{SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{user_id}",
-        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}", "Prefer": "return=minimal"},
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
         timeout=8,
     )
     if del_r.status_code not in (200, 204):
-        return JSONResponse(status_code=500, content={"ok": False, "message": "Failed to leave household."})
+        return JSONResponse(
+            status_code=500, content={"ok": False, "message": "Failed to leave household."}
+        )
     return {"ok": True}
 
 
@@ -1033,7 +1070,9 @@ def create_item(payload: NewItemBody, request: Request):
     user_id = get_user_id(request)
     role = get_user_role_in_household(user_id, payload.household_id) if user_id else None
     if role not in ("owner", "member"):
-        return JSONResponse(status_code=403, content={"ok": False, "message": "Viewers cannot add or edit items."})
+        return JSONResponse(
+            status_code=403, content={"ok": False, "message": "Viewers cannot add or edit items."}
+        )
 
     purchase_date = payload.purchase_date or date.today()
 
@@ -1097,13 +1136,22 @@ def delete_item(item_id: str, request: Request):
             "supabase_error": check.text,
         }
     if len(check.json()) == 0:
-        return JSONResponse(status_code=404, content={"ok": False, "message": f"Item with id {item_id} was not found"})
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": f"Item with id {item_id} was not found"},
+        )
 
     item_household_id = check.json()[0].get("household_id")
     user_id = get_user_id(request)
-    role = get_user_role_in_household(user_id, item_household_id) if user_id and item_household_id else None
+    role = (
+        get_user_role_in_household(user_id, item_household_id)
+        if user_id and item_household_id
+        else None
+    )
     if role not in ("owner", "member"):
-        return JSONResponse(status_code=403, content={"ok": False, "message": "Viewers cannot delete items."})
+        return JSONResponse(
+            status_code=403, content={"ok": False, "message": "Viewers cannot delete items."}
+        )
 
     r = requests.delete(
         f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",

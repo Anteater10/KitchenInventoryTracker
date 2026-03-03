@@ -7,6 +7,7 @@ Covers:
   - PATCH /households/{id}/invite-code
   - POST /notifications/check
   - GET /notifications/status
+  - POST /auth/google + helpers (verify_google_id_token, create_app_jwt)
   - Structural: duplicate route registration guard
 """
 
@@ -15,6 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi import HTTPException
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -639,6 +641,83 @@ class TestMainHelpers:
         assert infer_default_expiration_days("whole milk") == 7
         assert infer_default_expiration_days("unknown ingredient") is None
 
+    def test_verify_google_id_token_raises_when_client_id_missing(self):
+        from app.main import verify_google_id_token
+
+        with patch("app.main.GOOGLE_OAUTH_WEB_CLIENT_ID", None):
+            with pytest.raises(HTTPException) as exc:
+                verify_google_id_token("dummy-token")
+        assert exc.value.status_code == 500
+        assert "GOOGLE_OAUTH_WEB_CLIENT_ID" in exc.value.detail
+
+    def test_verify_google_id_token_raises_on_invalid_token(self):
+        from app.main import verify_google_id_token
+
+        with (
+            patch("app.main.GOOGLE_OAUTH_WEB_CLIENT_ID", "test-client-id"),
+            patch("app.main.google_id_token.verify_oauth2_token", side_effect=ValueError),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                verify_google_id_token("invalid-token")
+        assert exc.value.status_code == 401
+        assert "Invalid Google ID token" in exc.value.detail
+
+    def test_verify_google_id_token_rejects_bad_issuer(self):
+        from app.main import verify_google_id_token
+
+        bad_payload = {"iss": "https://malicious.example.com"}
+        with (
+            patch("app.main.GOOGLE_OAUTH_WEB_CLIENT_ID", "test-client-id"),
+            patch("app.main.google_id_token.verify_oauth2_token", return_value=bad_payload),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                verify_google_id_token("token-with-bad-iss")
+        assert exc.value.status_code == 401
+        assert "issuer" in exc.value.detail.lower()
+
+    def test_verify_google_id_token_accepts_valid_issuer_and_returns_payload(self):
+        from app.main import verify_google_id_token
+
+        good_payload = {"iss": "accounts.google.com", "sub": "user-123"}
+        with (
+            patch("app.main.GOOGLE_OAUTH_WEB_CLIENT_ID", "test-client-id"),
+            patch("app.main.google_id_token.verify_oauth2_token", return_value=good_payload),
+        ):
+            result = verify_google_id_token("valid-token")
+        assert result is good_payload
+
+    def test_create_app_jwt_raises_when_secret_missing(self):
+        from app.main import create_app_jwt
+
+        with patch("app.main.APP_JWT_SECRET", None):
+            with pytest.raises(HTTPException) as exc:
+                create_app_jwt("user-123")
+        assert exc.value.status_code == 500
+        assert "APP_JWT_SECRET" in exc.value.detail
+
+    def test_create_app_jwt_emits_valid_token_with_expected_claims(self):
+        from app.main import create_app_jwt, jwt as app_jwt
+
+        user_id = "user-xyz"
+        secret = "test-secret"
+        with (
+            patch("app.main.APP_JWT_SECRET", secret),
+            patch("app.main.APP_JWT_EXP_MINUTES", 60),
+        ):
+            token = create_app_jwt(user_id)
+
+        decoded = app_jwt.decode(
+            token,
+            secret,
+            algorithms=["HS256"],
+            audience="kit-mobile",
+            issuer="kit-backend",
+        )
+        assert decoded["sub"] == user_id
+        assert decoded["iss"] == "kit-backend"
+        assert decoded["aud"] == "kit-mobile"
+        assert decoded["exp"] > decoded["iat"]
+
     def test_lifespan_skips_scheduler_when_disabled(self):
         import app.main as main_mod
 
@@ -723,3 +802,106 @@ class TestAdditionalEndpoints:
             r = client.get("/pricing/estimate", params={"name": "milk", "qty": 1, "unit": "gallon"})
         assert r.status_code == 200
         assert r.json() == {"price": 0.0, "currency": "USD"}
+
+
+class TestGoogleAuthEndpoint:
+    def _disable_https_env(self):
+        def fake_getenv(key, default=None):
+            if key == "KIT_REQUIRE_HTTPS":
+                return "0"
+            return default
+
+        return fake_getenv
+
+    def test_auth_google_requires_https_by_default(self, client):
+        # When KIT_REQUIRE_HTTPS is enabled, non-HTTPS calls are rejected.
+        with patch("app.main.os.getenv", return_value="1"):
+            r = client.post("/auth/google", json={"id_token": "x" * 20})
+        assert r.status_code == 403
+        body = r.json()
+        assert body["detail"] == "HTTPS is required"
+
+    def test_auth_google_401_when_sub_missing(self, client):
+        # HTTPS requirement disabled so we exercise the ID token path.
+        def fake_getenv(key, default=None):
+            if key == "KIT_REQUIRE_HTTPS":
+                return "0"
+            return default
+
+        with (
+            patch("app.main.os.getenv", side_effect=fake_getenv),
+            patch("app.main.verify_google_id_token", return_value={"email": "user@example.com"}),
+        ):
+            r = client.post("/auth/google", json={"id_token": "x" * 20})
+        assert r.status_code == 401
+        assert "sub" in r.json().get("detail", "").lower()
+
+    def test_auth_google_creates_new_user_and_returns_token(self, client):
+        import app.main as main_mod
+
+        payload = {
+            "sub": "google-123",
+            "email": "new@example.com",
+            "name": "New User",
+            "picture": "https://example.com/avatar.png",
+        }
+
+        def fake_getenv(key, default=None):
+            if key == "KIT_REQUIRE_HTTPS":
+                return "0"
+            return default
+
+        with (
+            patch("app.main.os.getenv", side_effect=fake_getenv),
+            patch("app.main.verify_google_id_token", return_value=payload),
+            patch("app.main.create_app_jwt", return_value="token-123"),
+            patch.object(main_mod, "APP_USERS", {}),
+        ):
+            r = client.post("/auth/google", json={"id_token": "x" * 20})
+
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True
+        assert body["is_new_user"] is True
+        assert body["user"]["id"] == "google-123"
+        assert body["user"]["email"] == "new@example.com"
+        assert body["token"] == "token-123"
+        assert body["token_type"] == "bearer"
+
+    def test_auth_google_reuses_existing_user(self, client):
+        import app.main as main_mod
+
+        existing_user = {
+            "id": "google-123",
+            "email": "existing@example.com",
+            "name": "Existing User",
+            "picture": None,
+            "created_at": "2025-01-01T00:00:00Z",
+        }
+        payload = {
+            "sub": "google-123",
+            "email": "new@example.com",
+            "name": "New Name",
+            "picture": "https://example.com/avatar.png",
+        }
+
+        def fake_getenv(key, default=None):
+            if key == "KIT_REQUIRE_HTTPS":
+                return "0"
+            return default
+
+        with (
+            patch("app.main.os.getenv", side_effect=fake_getenv),
+            patch("app.main.verify_google_id_token", return_value=payload),
+            patch("app.main.create_app_jwt", return_value="token-456"),
+            patch.object(main_mod, "APP_USERS", {"google-123": existing_user}),
+        ):
+            r = client.post("/auth/google", json={"id_token": "x" * 20})
+
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True
+        assert body["is_new_user"] is False
+        # Existing user record is reused rather than overwritten.
+        assert body["user"]["email"] == "existing@example.com"
+        assert body["token"] == "token-456"

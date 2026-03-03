@@ -1282,7 +1282,7 @@ def delete_item(item_id: str, request: Request):
     if len(check.json()) == 0:
         return JSONResponse(
             status_code=404,
-            content={"ok": False, "message": f"Item with id {item_id} was not found"},
+            content={"ok": False, "message": "Item was not found"},
         )
 
     item_row = check.json()[0]
@@ -1318,7 +1318,7 @@ def delete_item(item_id: str, request: Request):
     if display_name:
         msg = f'Item "{display_name}" has been deleted.'
     else:
-        msg = f"Item with id {item_id} has been deleted."
+        msg = "Item has been deleted."
     return {
         "ok": True,
         "message": msg,
@@ -1351,7 +1351,7 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
     if check.status_code != 200 or not check.json():
         return JSONResponse(
             status_code=404,
-            content={"ok": False, "message": f"Item with id {item_id} was not found"},
+            content={"ok": False, "message": "Item was not found"},
         )
 
     item_household_id = check.json()[0].get("household_id")
@@ -1394,10 +1394,17 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
             "supabase_error": r.text,
         }
 
+    updated_row = r.json()[0]
+    display_name = (updated_row.get("display_name") or "").strip()
+    if display_name:
+        msg = f'Item "{display_name}" has been updated.'
+    else:
+        msg = "Item has been updated."
+
     return {
         "ok": True,
-        "message": f"Item with id {item_id} has been updated.",
-        "item": r.json()[0],
+        "message": msg,
+        "item": updated_row,
     }
 
 

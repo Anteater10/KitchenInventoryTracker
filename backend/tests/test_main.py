@@ -253,9 +253,13 @@ class TestUpdateItem:
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
             mget.return_value.status_code = 200
-            mget.return_value.json.return_value = [{"id": "item-1", "household_id": "hh-1"}]
+            mget.return_value.json.return_value = [
+                {"id": "item-1", "household_id": "hh-1", "display_name": "Milk"}
+            ]
             mpatch.return_value.status_code = 200
-            mpatch.return_value.json.return_value = [{"id": "item-1", "quantity": 2}]
+            mpatch.return_value.json.return_value = [
+                {"id": "item-1", "quantity": 2, "display_name": "Milk"}
+            ]
             r = client.put(
                 "/items/item-1",
                 json={"quantity": 2},
@@ -264,6 +268,9 @@ class TestUpdateItem:
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert r.json()["item"]["quantity"] == 2
+        # confirmation message should reference the item name, not only the id
+        assert "message" in r.json()
+        assert "milk" in r.json()["message"].lower()
 
 
 class TestDeleteItem:
@@ -542,11 +549,15 @@ class TestRoleEnforcementOnItems:
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
             mget.return_value.status_code = 200
-            mget.return_value.json.return_value = [{"id": "item-1", "household_id": "hh-1"}]
+            mget.return_value.json.return_value = [
+                {"id": "item-1", "household_id": "hh-1", "display_name": "Milk"}
+            ]
             mdel.return_value.status_code = 204
             r = client.delete("/items/item-1", headers={"Authorization": "Bearer fake-jwt"})
         assert r.status_code == 200
         assert r.json()["ok"] is True
+        assert "message" in r.json()
+        assert "milk" in r.json()["message"].lower()
 
 
 class TestValidation:

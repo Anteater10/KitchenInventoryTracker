@@ -1268,7 +1268,7 @@ def delete_item(item_id: str, request: Request):
 
     # Resolve item's household and enforce role
     check = requests.get(
-        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id,household_id",
+        f"{SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id,household_id,display_name",
         headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
         timeout=5,
     )
@@ -1285,7 +1285,8 @@ def delete_item(item_id: str, request: Request):
             content={"ok": False, "message": f"Item with id {item_id} was not found"},
         )
 
-    item_household_id = check.json()[0].get("household_id")
+    item_row = check.json()[0]
+    item_household_id = item_row.get("household_id")
     user_id = get_user_id(request)
     role = (
         get_user_role_in_household(user_id, item_household_id)
@@ -1312,9 +1313,15 @@ def delete_item(item_id: str, request: Request):
             "supabase_status": r.status_code,
             "supabase_error": r.text,
         }
+
+    display_name = (item_row.get("display_name") or "").strip()
+    if display_name:
+        msg = f'Item "{display_name}" has been deleted.'
+    else:
+        msg = f"Item with id {item_id} has been deleted."
     return {
         "ok": True,
-        "message": f"Item with id {item_id} has been deleted.",
+        "message": msg,
         "deleted_id": item_id,
     }
 

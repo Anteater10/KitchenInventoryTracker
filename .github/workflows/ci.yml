@@ -51,6 +51,7 @@ jobs:
           --cov=app
           --cov-report=term-missing
           --cov-report=xml:backend/coverage.xml
+          --cov-fail-under=75
           backend/tests
 
       - name: Backend compile smoke check
@@ -97,6 +98,9 @@ jobs:
 
       - name: Run mobile tests with coverage
         run: npm run test:ci
+
+      - name: Run mobile rendered component tests
+        run: npm run test:render
 
       - name: Build mobile web export
         run: npm run build:web

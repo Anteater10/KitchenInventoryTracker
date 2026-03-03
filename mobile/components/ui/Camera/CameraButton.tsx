@@ -30,7 +30,7 @@ export type CameraButtonHandle = {
 };
 
 type Props = {
-  onSuccess: (data: any) => void;
+  onSuccess: (result: { data: any; mode: "barcode" | "receipt" }) => void;
   onError: (errorMessage: string) => void;
 };
 
@@ -102,27 +102,28 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
           {mode === "barcode" ? (
             <BarcodeScanner
               onSuccess={(data) => {
-                setCameraOpen(false);
-                onSuccess(data);
+                onSuccess({data, mode: "barcode"}); 
               }}
               onError={onError}
+              onDone={() => {
+                setCameraOpen(false);
+              }}
+              onCancel={() => {
+                setCameraOpen(false);
+              }}
             />
           ) : (
-            <ReceiptCapture
+             <ReceiptCapture
               onSuccess={(data) => {
                 setCameraOpen(false);
-                onSuccess(data);
+                onSuccess({data, mode: "receipt"});
               }}
               onError={onError}
+              onCancel={() => {
+                setCameraOpen(false);
+              }}
             />
           )}
-
-          <Pressable
-            onPress={() => setCameraOpen(false)}
-            style={{ position: "absolute", bottom: 40, alignSelf: "center" }}
-          >
-            <Text style={{ color: "white" }}>Cancel</Text>
-          </Pressable>
 
         </View>
       </Modal>

@@ -1,5 +1,6 @@
 """API tests for app.main. External calls (Supabase, Spoonacular) are mocked."""
 
+from datetime import date
 from unittest.mock import patch
 
 import pytest

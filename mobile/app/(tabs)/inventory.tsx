@@ -249,6 +249,10 @@ export default function InventoryScreen() {
         deleteItem(item.id);
         await cancelItemNotifications(item.id);
         invalidateStats();
+        const base = status === "consumed" ? "Marked as consumed." : "Marked as discarded.";
+        const name = (item.name || "").trim();
+        const message = name ? `Item "${name}" ${base.replace("Marked ", "").toLowerCase()}` : base;
+        showToast(message, "success");
       } else {
         swipeRef?.close();
         Alert.alert("Error", data.message ?? "Failed to update item.");

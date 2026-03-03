@@ -7,6 +7,8 @@ import React, {
 } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
 
 type ToastType = "success" | "error" | "info";
 
@@ -29,6 +31,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [visible, setVisible] = useState(false);
   const opacity = useState(new Animated.Value(0))[0];
   const translateY = useState(new Animated.Value(20))[0];
+
+  const colorScheme = useColorScheme();
+  const theme = Colors[colorScheme];
+  const isDark = colorScheme === "dark";
 
   const showToast = useCallback((message: string, type: ToastType = "success") => {
     if (!message.trim()) return;
@@ -105,12 +111,32 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <View
             style={[
               styles.toast,
-              toast.type === "success" && styles.toastSuccess,
-              toast.type === "error" && styles.toastError,
-              toast.type === "info" && styles.toastInfo,
+              (() => {
+                const bg =
+                  toast.type === "success"
+                    ? "rgba(34,197,94,0.97)" // green
+                    : toast.type === "error"
+                      ? "rgba(239,68,68,0.97)" // red
+                      : isDark
+                        ? "rgba(37,99,235,0.98)"
+                        : theme.tint;
+                const border =
+                  toast.type === "success"
+                    ? "#16a34a"
+                    : toast.type === "error"
+                      ? "#dc2626"
+                      : theme.tint;
+                return {
+                  backgroundColor: bg,
+                  borderColor: border,
+                  shadowColor: isDark ? "#000" : "#000",
+                };
+              })(),
             ]}
           >
-            <Text style={styles.toastText}>{toast.message}</Text>
+            <Text style={styles.toastText}>
+              {toast.message}
+            </Text>
           </View>
         </Animated.View>
       )}
@@ -131,7 +157,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 40,
+    bottom: 110, // clear tab bar + center FAB comfortably
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
@@ -139,18 +165,14 @@ const styles = StyleSheet.create({
   toast: {
     maxWidth: 480,
     borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: "rgba(17,24,39,0.92)",
-  },
-  toastSuccess: {
-    backgroundColor: "rgba(22,163,74,0.95)",
-  },
-  toastError: {
-    backgroundColor: "rgba(220,38,38,0.95)",
-  },
-  toastInfo: {
-    backgroundColor: "rgba(37,99,235,0.95)",
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderWidth: 1,
+    // backgroundColor, borderColor, shadowColor are set dynamically
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
   },
   toastText: {
     color: "white",

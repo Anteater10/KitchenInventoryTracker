@@ -22,7 +22,7 @@ import { Animated } from "react-native";
 import type { Swipeable as SwipeableType } from "react-native-gesture-handler";
 
 // for themed colors
-import { useColorScheme } from "react-native";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 
 import { ThemedText } from "@/components/themed-text";

@@ -1,11 +1,11 @@
 // mobile/components/UniversalHeader.tsx
 import { useState } from "react";
 import { View, Pressable, StyleSheet, Modal, TouchableWithoutFeedback, Alert } from "react-native";
-import {useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { ThemedText } from "./themed-text";
-import { useColorScheme } from "react-native";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAuth } from "@/context/auth-context";
 
 interface Props {

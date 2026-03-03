@@ -1,0 +1,152 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+
+type ToastType = "success" | "error" | "info";
+
+type ToastState = {
+  id: number;
+  message: string;
+  type: ToastType;
+} | null;
+
+type ToastContextValue = {
+  showToast: (message: string, type?: ToastType) => void;
+};
+
+const ToastContext = createContext<ToastContextValue | undefined>(undefined);
+
+const TOAST_DURATION_MS = 2500;
+
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [toast, setToast] = useState<ToastState>(null);
+  const [visible, setVisible] = useState(false);
+  const opacity = useState(new Animated.Value(0))[0];
+  const translateY = useState(new Animated.Value(20))[0];
+
+  const showToast = useCallback((message: string, type: ToastType = "success") => {
+    if (!message.trim()) return;
+    const id = Date.now();
+    setToast({ id, message: message.trim(), type });
+    setVisible(true);
+  }, []);
+
+  useEffect(() => {
+    if (!visible || !toast) return;
+
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 160,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 160,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    const timeout = setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(opacity, {
+          toValue: 0,
+          duration: 160,
+          easing: Easing.in(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(translateY, {
+          toValue: 20,
+          duration: 160,
+          easing: Easing.in(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setVisible(false);
+        setToast(null);
+      });
+    }, TOAST_DURATION_MS);
+
+    return () => clearTimeout(timeout);
+  }, [visible, toast, opacity, translateY]);
+
+  const value: ToastContextValue = { showToast };
+
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      {toast && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.container,
+            {
+              opacity,
+              transform: [{ translateY }],
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.toast,
+              toast.type === "success" && styles.toastSuccess,
+              toast.type === "error" && styles.toastError,
+              toast.type === "info" && styles.toastInfo,
+            ]}
+          >
+            <Text style={styles.toastText}>{toast.message}</Text>
+          </View>
+        </Animated.View>
+      )}
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) {
+    throw new Error("useToast must be used within a ToastProvider");
+  }
+  return ctx;
+}
+
+const styles = StyleSheet.create({
+  container: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  toast: {
+    maxWidth: 480,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: "rgba(17,24,39,0.92)",
+  },
+  toastSuccess: {
+    backgroundColor: "rgba(22,163,74,0.95)",
+  },
+  toastError: {
+    backgroundColor: "rgba(220,38,38,0.95)",
+  },
+  toastInfo: {
+    backgroundColor: "rgba(37,99,235,0.95)",
+  },
+  toastText: {
+    color: "white",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+});
+

@@ -417,7 +417,11 @@ def create_household(payload: CreateHouseholdBody, request: Request):
             "household_id": household_id,
             "supabase_status": member_r.status_code,
         }
-    return {"ok": True, "household": household}
+    return {
+        "ok": True,
+        "message": f'Household "{household.get("name") or name}" created successfully.',
+        "household": household,
+    }
 
 
 class JoinHouseholdBody(BaseModel):
@@ -476,7 +480,11 @@ def join_household(payload: JoinHouseholdBody, request: Request):
         timeout=8,
     )
     if member_r.status_code in (200, 201, 204):
-        return {"ok": True, "household": household}
+        return {
+            "ok": True,
+            "message": f'You joined household "{household.get("name", "").strip() or "this household"}".',
+            "household": household,
+        }
     if member_r.status_code == 409:
         return JSONResponse(
             status_code=409,
@@ -538,8 +546,14 @@ def generate_household_invite_code(household_id: str, request: Request):
             status_code=404, content={"ok": False, "message": "Household not found"}
         )
     household = h_r.json()[0]
-    if household.get("invite_code"):
-        return {"ok": True, "household": household}
+    existing_invite = household.get("invite_code")
+    if existing_invite:
+        return {
+            "ok": True,
+            "message": "Invite code already exists for this household.",
+            "household": household,
+            "invite_code": existing_invite,
+        }
     try:
         invite_code = ensure_unique_invite_code()
     except RuntimeError as e:
@@ -564,7 +578,12 @@ def generate_household_invite_code(household_id: str, request: Request):
         }
     updated = patch_r.json()
     out = updated[0] if isinstance(updated, list) and updated else updated
-    return {"ok": True, "household": out, "invite_code": invite_code}
+    return {
+        "ok": True,
+        "message": "Invite code created successfully.",
+        "household": out,
+        "invite_code": invite_code,
+    }
 
 
 @app.delete("/households/{household_id}")
@@ -621,7 +640,7 @@ def delete_household(household_id: str, request: Request):
         return JSONResponse(
             status_code=500, content={"ok": False, "message": "Failed to delete household."}
         )
-    return {"ok": True}
+    return {"ok": True, "message": "Household deleted successfully."}
 
 
 @app.post("/households/{household_id}/leave")
@@ -663,7 +682,7 @@ def leave_household(household_id: str, request: Request):
         return JSONResponse(
             status_code=500, content={"ok": False, "message": "Failed to leave household."}
         )
-    return {"ok": True}
+    return {"ok": True, "message": "You have left the household."}
 
 
 @app.get("/households/{household_id}/inventory")
@@ -1232,7 +1251,13 @@ def create_item(payload: NewItemBody, request: Request):
             "supabase_error": r.text,
         }
 
-    return {"ok": True, "item": r.json()[0]}
+    created_item = r.json()[0]
+    display_name = (created_item.get("display_name") or payload.name).strip()
+    return {
+        "ok": True,
+        "message": f'Item "{display_name}" created successfully.',
+        "item": created_item,
+    }
 
 
 @app.delete("/items/{item_id}")

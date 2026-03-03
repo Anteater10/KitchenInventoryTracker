@@ -40,7 +40,10 @@ export default function InventoryScreen() {
     loading,
     refreshInventory,
   } = useInventory();
-  const { session } = useAuth();
+  const { session, memberships, activeHouseholdId } = useAuth();
+
+  const activeMembership = memberships.find((m) => m.household_id === activeHouseholdId);
+  const canEdit = activeMembership?.role === "owner" || activeMembership?.role === "member";
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
@@ -79,6 +82,11 @@ export default function InventoryScreen() {
         body: JSON.stringify(updatedItemPayload),
       });
 
+      if (response.status === 403) {
+        Alert.alert("Permission denied", "You don't have permission to edit items in this household.");
+        return;
+      }
+
       const data = await response.json();
 
       if (data.ok) {
@@ -91,7 +99,6 @@ export default function InventoryScreen() {
           expiration_date: data.item.expiration_date,
         };
 
-        // update global context
         updateItem(updatedItem);
 
         if (updatedItem.expiration_date) {
@@ -117,9 +124,12 @@ export default function InventoryScreen() {
             ? { Authorization: `Bearer ${session.access_token}` }
             : undefined,
         });
+        if (response.status === 403) {
+          Alert.alert("Permission denied", "You don't have permission to delete items in this household.");
+          return;
+        }
         const data = await response.json();
         if (data.ok) {
-          // update global context
           deleteItem(item.id);
           await cancelItemNotifications(item.id);
         }
@@ -144,11 +154,12 @@ export default function InventoryScreen() {
         <View style={styles.titleRow}>
 
           <View style={styles.leftAction}>
-            <AddItemForm householdId={householdId} onItemAdded={(item) => addItem(item)} />
+            {canEdit && <AddItemForm householdId={householdId} onItemAdded={(item) => addItem(item)} />}
           </View>
           <View style={styles.centeredTextGroup}>
             <ThemedText type="title">Kitchen</ThemedText>
             {!loading && <ThemedText style={styles.subtitle}>{inventoryItems.length} items tracked</ThemedText>}
+            {!canEdit && <ThemedText style={styles.viewOnlyBadge}>View only</ThemedText>}
           </View>
           <View style={styles.rightActions}>
             <Pressable
@@ -182,8 +193,8 @@ export default function InventoryScreen() {
           renderItem={({ item }) => (
             <InventoryItem
               item={item}
-              onPress={() => setEditingItem(item)}
-              onDeletePress={() => handleDelete(item)}
+              onPress={canEdit ? () => setEditingItem(item) : undefined}
+              onDeletePress={canEdit ? () => handleDelete(item) : undefined}
             />
           )}
           onRefresh={refreshInventory}
@@ -316,6 +327,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     opacity: 0.6,
     marginTop: 2,
+  },
+  viewOnlyBadge: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#9CA3AF",
+    marginTop: 4,
   },
   list: {
     paddingHorizontal: 16,

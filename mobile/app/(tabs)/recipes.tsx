@@ -14,13 +14,15 @@ import UniversalHeader from "@/components/UniversalHeader";
 import { Recipe } from "@/types/recipe";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import { Colors } from "@/constants/theme";
 
 export default function RecipesScreen() {
   const router = useRouter();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const { items, householdId } = useInventory();
+  const { items, householdId, refreshInventory } = useInventory();
   const { session } = useAuth();
 
   const fetchByIngredients = useCallback(
@@ -110,7 +112,7 @@ export default function RecipesScreen() {
 
       {loading && recipes.length === 0 ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={Colors.light.tint} />
           <ThemedText style={styles.loadingText}>Finding recipes...</ThemedText>
         </View>
       ) : (
@@ -123,10 +125,16 @@ export default function RecipesScreen() {
               onPress={() => router.push(`/recipes/${item.id}`)}
             />
           )}
-          onRefresh={() => {
-            fetchByIngredients(items.map((it) => it.name));
+          onRefresh={async () => {
+            setRefreshing(true);
+            try {
+              await refreshInventory();
+              await fetchByIngredients(items.map((it) => it.name));
+            } finally {
+              setRefreshing(false);
+            }
           }}
-          refreshing={loading}
+          refreshing={refreshing}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <ThemedText style={styles.emptyTitle}>No recipes yet</ThemedText>

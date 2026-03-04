@@ -29,7 +29,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 import { useToast } from "@/context/toast-context";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
+
+const inputBorderLight = "#E5E7EB";
+const inputBorderDark = "#374151";
+const labelColorLight = "#374151";
+const labelColorDark = "#9BA1A6";
+const placeholderLight = "#9CA3AF";
+const placeholderDark = "#6B7280";
 
 export default function AddItemForm({
   householdId,
@@ -49,6 +57,9 @@ export default function AddItemForm({
   const insets = useSafeAreaInsets();
   const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
   const [showScannedList, setShowScannedList] = useState(false);
+  const colorScheme = useColorScheme() ?? "light";
+  const isDark = colorScheme === "dark";
+  const theme = isDark ? Colors.dark : Colors.light;
 
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Other");
@@ -294,18 +305,82 @@ export default function AddItemForm({
     }
   };
 
+  const centerWrapStyle = [styles.centerWrap, { backgroundColor: theme.background }];
+  const cardStyle = [styles.card, { backgroundColor: theme.background }];
+  const titleStyle = [styles.title, { color: theme.text }];
+  const labelStyle = [styles.label, { color: isDark ? labelColorDark : labelColorLight }];
+  const inputStyle = [
+    styles.input,
+    {
+      borderColor: isDark ? inputBorderDark : inputBorderLight,
+      backgroundColor: theme.background,
+      color: theme.text,
+    },
+  ];
+  const dateButtonStyle = (pressed: boolean) => [
+    styles.dateButton,
+    { flex: 1 },
+    { borderColor: isDark ? inputBorderDark : inputBorderLight, backgroundColor: theme.background },
+    pressed && styles.dateButtonPressed,
+  ];
+  const dateButtonTextStyle = [styles.dateButtonText, { color: theme.text }];
+  const clearBtnStyle = [
+    styles.btn,
+    styles.btnGhost,
+    { minWidth: 70, height: 44 },
+    { borderColor: isDark ? inputBorderDark : inputBorderLight, backgroundColor: theme.background },
+  ];
+  const clearBtnTextStyle = [styles.btnText, styles.btnGhostText, { color: theme.text }];
+  const unitButtonStyle = [
+    styles.unitButton,
+    { borderColor: isDark ? inputBorderDark : inputBorderLight, backgroundColor: theme.background },
+  ];
+  const unitButtonTextStyle = [styles.unitButtonText, { color: theme.text }];
+  const unitSheetStyle = [styles.unitSheet, { backgroundColor: theme.background }];
+  const unitSheetHeaderStyle = [
+    styles.unitSheetHeader,
+    { borderBottomColor: isDark ? inputBorderDark : inputBorderLight },
+  ];
+  const sheetBtnTextStyle = [styles.sheetBtnText, { color: theme.text }];
+  const pickerTextColor = theme.text;
+  const filterPillStyle = (active: boolean) => [
+    styles.filterPill,
+    !active && isDark && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: inputBorderDark },
+    active && (isDark ? { backgroundColor: theme.tint, borderColor: theme.tint } : styles.filterPillActive),
+  ];
+  const pillTextStyle = (active: boolean) => [
+    styles.pillText,
+    active && styles.activeText,
+    active && isDark && { color: "#151718" },
+    !active && isDark && { color: labelColorDark },
+  ];
+  const pillIconColor = (active: boolean) =>
+    active ? (isDark ? "#151718" : "white") : (isDark ? labelColorDark : "#4B5563");
+  const cancelBtnStyle = [styles.btn, styles.btnGhost, { borderColor: isDark ? inputBorderDark : inputBorderLight }];
+  const cancelBtnTextStyle = [styles.btnText, styles.btnGhostText, { color: theme.text }];
+  const saveBtnStyle = [styles.btn, { backgroundColor: Colors.light.tint }];
+
   return (
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={styles.centerWrap}
+          style={centerWrapStyle}
         >
-          <View style={styles.card}>
+          <View style={cardStyle}>
             <View style={styles.headerRow}>
-              <Text style={styles.title}>Add Item</Text>
-              <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-              <ScanHelpTooltip /> 
-              <FileUploadButton 
-                onSuccess={(data) => {
+              <Text style={titleStyle}>Add Item</Text>
+              <View
+                style={{ flexDirection: "row", gap: 8, alignItems: "center" }}
+              >
+                <ScanHelpTooltip />
+                <FileUploadButton
+                  onSuccess={(data) => {
+                    // includes OCR text + parsed from backend
+                    console.log("scan result:", data);
+                  }}
+                  onError={(err) => console.log("scan error:", err)}
+                />
+                <CameraButton
+                  onSuccess={(data) => {
                     // includes OCR text + parsed from backend
                     console.log("scan result:", data)
                   }}
@@ -338,22 +413,23 @@ export default function AddItemForm({
               </View>
             </View>
 
-        <Text style={styles.label}>Name *</Text>
-        <TextInput
-          value={name}
-          onFocus={() => setActivePicker(null)}
-          onChangeText={handleNameChange}
-          placeholder="e.g. Rice"
-          style={styles.input}
-          returnKeyType="done"
-        />
+            <Text style={labelStyle}>Name *</Text>
+            <TextInput
+              value={name}
+              onFocus={() => setActivePicker(null)}
+              onChangeText={handleNameChange}
+              placeholder="e.g. Rice"
+              placeholderTextColor={isDark ? placeholderDark : placeholderLight}
+              style={inputStyle}
+              returnKeyType="done"
+            />
 
-            <Text style={styles.label}>Category</Text>
+            <Text style={labelStyle}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
                 {CATEGORIES.map((cat) => {
                   const isActive = category === cat;
                   const icon = getCategoryIcon(cat);
-                  
+
                   return (
                     <Pressable
                       key={cat}
@@ -361,11 +437,11 @@ export default function AddItemForm({
                         setCategory(cat);
                         setCategoryTouched(true);
                       }}
-                      style={[styles.filterPill, isActive && styles.filterPillActive]}
+                      style={filterPillStyle(isActive)}
                     >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
-                        <Text style={[styles.pillText, isActive && styles.activeText]}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Ionicons name={icon as any} size={14} color={pillIconColor(isActive)} />
+                        <Text style={pillTextStyle(isActive)}>
                           {cat}
                         </Text>
                       </View>
@@ -374,47 +450,62 @@ export default function AddItemForm({
                 })}
               </ScrollView>
 
-            <Text style={styles.label}>Quantity *</Text>
+            <Text style={labelStyle}>Quantity *</Text>
             <View style={styles.quantityRow}>
               <TextInput
-                style={[styles.input, styles.quantityInput]}
+                style={[inputStyle, styles.quantityInput]}
                 onFocus={() => setActivePicker(null)}
                 onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
                 value={String(quantity)}
                 keyboardType="numeric"
               />
 
-          {Platform.OS === "ios" ? (
-            <>
-              <Pressable
-                onPress={() => {
-                  setDraftUnit(unit);
-                  setUnitOpen(true);
-                  setActivePicker(null);
-                }}
-                style={styles.unitButton}
-              >
-                <Text style={styles.unitButtonText}>{unit}</Text>
-              </Pressable>
+              {Platform.OS === "ios" ? (
+                <>
+                  <Pressable
+                    onPress={() => {
+                      setDraftUnit(unit);
+                      setUnitOpen(true);
+                      setActivePicker(null);
+                    }}
+                    style={unitButtonStyle}
+                  >
+                    <Text style={unitButtonTextStyle}>{unit}</Text>
+                  </Pressable>
 
-              <Modal visible={unitOpen} transparent animationType="fade">
-                <Pressable style={styles.backdrop} onPress={() => setUnitOpen(false)} />
-                <View style={styles.unitSheet}>
-                  <View style={styles.unitSheetHeader}>
-                    <Pressable onPress={() => setUnitOpen(false)} style={styles.sheetBtn}>
-                      <Text style={styles.sheetBtnText}>Cancel</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        setUnit(draftUnit);
-                        setUnitOpen(false);
-                      }}
-                      style={styles.sheetBtn}
-                    >
-                      <Text style={[styles.sheetBtnText, { fontWeight: "700" }]}>Done</Text>
-                    </Pressable>
-                  </View>
+                  <Modal visible={unitOpen} transparent animationType="fade">
+                    <Pressable style={styles.backdrop} onPress={() => setUnitOpen(false)} />
+                    <View style={unitSheetStyle}>
+                      <View style={unitSheetHeaderStyle}>
+                        <Pressable onPress={() => setUnitOpen(false)} style={styles.sheetBtn}>
+                          <Text style={sheetBtnTextStyle}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setUnit(draftUnit);
+                            setUnitOpen(false);
+                          }}
+                          style={styles.sheetBtn}
+                        >
+                          <Text style={[sheetBtnTextStyle, { fontWeight: "700" }]}>Done</Text>
+                        </Pressable>
+                      </View>
 
+                      <Picker
+                        selectedValue={draftUnit}
+                        onValueChange={(val) => setDraftUnit(val as Unit)}
+                        style={{ height: 216, backgroundColor: theme.background }}
+                        itemStyle={{ color: theme.text }}
+                      >
+                        {UNIT_OPTIONS.map((u) => (
+                          <Picker.Item key={u} label={u} value={u} color={theme.text} />
+                        ))}
+                      </Picker>
+                    </View>
+                  </Modal>
+                </>
+              ) : (
+                <View style={styles.unitPickerWrap}>
                   <Picker
                     selectedValue={draftUnit}
                     onValueChange={(val) => setDraftUnit(val as Unit)}
@@ -426,117 +517,94 @@ export default function AddItemForm({
                     ))}
                   </Picker>
                 </View>
-              </Modal>
-            </>
-          ) : (
-            <View style={styles.unitPickerWrap}>
-              <Picker
-                selectedValue={unit}
-                onValueChange={(val) => setUnit(val as Unit)}
-                style={styles.unitPickerAndroid}
-              >
-                {UNIT_OPTIONS.map((u) => (
-                  <Picker.Item key={u} label={u} value={u} />
-                ))}
-              </Picker>
+              )}
             </View>
-          )}
-        </View>
 
-        <Text style={styles.label}>Purchase date (optional)</Text>
-        <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-          <Pressable
-            onPress={openPurchasePicker}
-            style={({ pressed }) => [
-              styles.dateButton,
-              { flex: 1 },
-              pressed && styles.dateButtonPressed,
-            ]}
-          >
-            <Text style={styles.dateButtonText}>
-              {purchaseDate ? purchaseDate.toLocaleDateString() : "Not set"}
-            </Text>
-          </Pressable>
+            <Text style={labelStyle}>Purchase date (optional)</Text>
+            <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+              <Pressable
+                onPress={openPurchasePicker}
+                style={({ pressed }) => dateButtonStyle(pressed)}
+              >
+                <Text style={dateButtonTextStyle}>
+                  {purchaseDate ? purchaseDate.toLocaleDateString() : "Not set"}
+                </Text>
+              </Pressable>
 
-          {purchaseDate !== null && (
-            <Pressable
-              onPress={() => {
-                setPurchaseDate(null);
-                setDraftPurchaseDate(new Date());
-                setActivePicker(null);
-                // if we're still using smart defaults, recompute using "today" base
-                if (!expirationTouched) applySmartExpiration(name, new Date());
-              }}
-              style={[styles.btn, styles.btnGhost, { minWidth: 70, height: 44 }]}
-            >
-              <Text style={[styles.btnText, styles.btnGhostText]}>Clear</Text>
-            </Pressable>
-          )}
-        </View>
+              {purchaseDate !== null && (
+                <Pressable
+                  onPress={() => {
+                    setPurchaseDate(null);
+                    setDraftPurchaseDate(new Date());
+                    setActivePicker(null);
+                    if (!expirationTouched) applySmartExpiration(name, new Date());
+                  }}
+                  style={clearBtnStyle}
+                >
+                  <Text style={clearBtnTextStyle}>Clear</Text>
+                </Pressable>
+              )}
+            </View>
 
-        {Platform.OS === "ios" && activePicker === "purchase" && (
-          <View>
-            <DateTimePicker
-              value={draftPurchaseDate}
-              mode="date"
-              display="spinner"
-              textColor="#111827"
-              onChange={(_, selected) => {
-                if (selected) setDraftPurchaseDate(selected);
-              }}
-            />
-            <Pressable style={{ alignSelf: "flex-end", padding: 8 }} onPress={commitPicker}>
-              <Text style={{ fontWeight: "600", color: "#111827" }}>Done</Text>
-            </Pressable>
-          </View>
-        )}
+            {Platform.OS === "ios" && activePicker === "purchase" && (
+              <View>
+                <DateTimePicker
+                  value={draftPurchaseDate}
+                  mode="date"
+                  display="spinner"
+                  textColor={pickerTextColor}
+                  onChange={(_, selected) => {
+                    if (selected) setDraftPurchaseDate(selected);
+                  }}
+                />
+                <Pressable style={{ alignSelf: "flex-end", padding: 8 }} onPress={commitPicker}>
+                  <Text style={[sheetBtnTextStyle, { fontWeight: "600" }]}>Done</Text>
+                </Pressable>
+              </View>
+            )}
 
-        <Text style={styles.label}>Expiration date (optional)</Text>
-        <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-          <Pressable
-            onPress={openExpirationPicker}
-            style={({ pressed }) => [
-              styles.dateButton,
-              { flex: 1 },
-              pressed && styles.dateButtonPressed,
-            ]}
-          >
-            <Text style={styles.dateButtonText}>
-              {expirationDate ? expirationDate.toLocaleDateString() : "Not set"}
-            </Text>
-          </Pressable>
+            <Text style={labelStyle}>Expiration date (optional)</Text>
+            <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+              <Pressable
+                onPress={openExpirationPicker}
+                style={({ pressed }) => dateButtonStyle(pressed)}
+              >
+                <Text style={dateButtonTextStyle}>
+                  {expirationDate ? expirationDate.toLocaleDateString() : "Not set"}
+                </Text>
+              </Pressable>
 
-          {expirationDate !== null && (
-            <Pressable
-              onPress={() => {
-                setExpirationTouched(true);
-                setExpirationDate(null);
-                setActivePicker(null);
-              }}
-              style={[styles.btn, styles.btnGhost, { minWidth: 70, height: 44 }]}
-            >
-              <Text style={[styles.btnText, styles.btnGhostText]}>Clear</Text>
-            </Pressable>
-          )}
-        </View>
+              {expirationDate !== null && (
+                <Pressable
+                  onPress={() => {
+                    setExpirationTouched(true);
+                    setExpirationDate(null);
+                    setActivePicker(null);
+                  }}
+                  style={clearBtnStyle}
+                >
+                  <Text style={clearBtnTextStyle}>Clear</Text>
+                </Pressable>
+              )}
+            </View>
 
-        {Platform.OS === "ios" && activePicker === "expiration" && (
-          <View>
-            <DateTimePicker
-              value={draftExpirationDate}
-              mode="date"
-              display="spinner"
-              textColor="#111827"
-              minimumDate={purchaseDate ?? undefined}
-              onChange={(_, selected) => {
-                if (selected) setDraftExpirationDate(selected);
-              }}
-            />
-            <Pressable style={{ alignSelf: "flex-end", padding: 8 }} onPress={commitPicker}>
-              <Text style={{ fontWeight: "600", color: "#111827" }}>Done</Text>
-            </Pressable>
-          </View>
-        )}
+            {Platform.OS === "ios" && activePicker === "expiration" && (
+              <View>
+                <DateTimePicker
+                  value={draftExpirationDate}
+                  mode="date"
+                  display="spinner"
+                  textColor={pickerTextColor}
+                  minimumDate={purchaseDate ?? undefined}
+                  onChange={(_, selected) => {
+                    if (selected) setDraftExpirationDate(selected);
+                  }}
+                />
+                <Pressable style={{ alignSelf: "flex-end", padding: 8 }} onPress={commitPicker}>
+                  <Text style={[sheetBtnTextStyle, { fontWeight: "600" }]}>Done</Text>
+                </Pressable>
+              </View>
+            )}
 
             <View style={styles.row}>
               <Pressable
@@ -545,30 +613,29 @@ export default function AddItemForm({
                   onCancel?.();
                 }}
                 style={({ pressed }) => [
-                  styles.btn,
-                  styles.btnGhost,
+                  cancelBtnStyle,
                   pressed && styles.btnPressed,
                 ]}
               >
-                <Text style={[styles.btnText, styles.btnGhostText]}>Cancel</Text>
+                <Text style={cancelBtnTextStyle}>Cancel</Text>
               </Pressable>
 
-          <Pressable
-            onPress={submitHandler}
-            disabled={!canSave || isSubmitting}
-            style={({ pressed }) => [
-              styles.btn,
-              (!canSave || isSubmitting) && styles.btnDisabled,
-              pressed && canSave && styles.btnPressed,
-            ]}
-          >
-            <Text style={styles.btnText}>
-              {isSubmitting ? "Saving..." : "Save"}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+              <Pressable
+                onPress={submitHandler}
+                disabled={!canSave || isSubmitting}
+                style={({ pressed }) => [
+                  saveBtnStyle,
+                  (!canSave || isSubmitting) && styles.btnDisabled,
+                  pressed && canSave && styles.btnPressed,
+                ]}
+              >
+                <Text style={styles.btnText}>
+                  {isSubmitting ? "Saving..." : "Save"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
   );
 }
 

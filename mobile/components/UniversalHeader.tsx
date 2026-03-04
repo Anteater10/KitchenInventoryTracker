@@ -58,7 +58,7 @@ export default function UniversalHeader({
       <View style={styles.titleRow}>
         {showBackButton ? (
           <Pressable style={styles.iconButton} onPress={() => router.back()}>
-            <Ionicons name="chevron-back" size={24} color="#007AFF" />
+            <Ionicons name="chevron-back" size={24} color="#2563EB" />
           </Pressable>
         ) : (
           <View style={styles.spacer} />
@@ -76,7 +76,7 @@ export default function UniversalHeader({
               style={[styles.iconButton, styles.profileButton]}
               onPress={handleProfilePress}
             >
-              <Ionicons name="person-circle-outline" size={26} color="#007AFF" />
+              <Ionicons name="person-circle-outline" size={26} color="#2563EB" />
             </Pressable>
 
             {/* Profile Dropdown Modal */}

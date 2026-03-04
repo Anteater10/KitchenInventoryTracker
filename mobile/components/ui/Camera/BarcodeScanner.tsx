@@ -3,13 +3,14 @@ import { CameraView } from "expo-camera";
 import { useRef, useState } from "react";
 import { fetchProductByBarcode } from "@/utils/barcodeProduct";
 import { useAuth } from "@/context/auth-context";
+import { ScannedProduct } from "./ScannedItemsList";
 
 
 
 type Props = {
   onSuccess: (data: any) => void;
   onError: (msg: string) => void;
-  onDone: () => void;
+  onDone: (scannedItems: ScannedProduct[]) => void;
   onCancel: () => void;
 };
 
@@ -23,6 +24,7 @@ export default function BarcodeScanner({
   const scanLockedRef = useRef(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [popupMessage, setPopupMessage] = useState<string | null>(null);
+  const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
 
   const SCAN_DELAY = 5000;
 
@@ -35,6 +37,16 @@ export default function BarcodeScanner({
         data,
         session?.access_token
       );
+      const today = new Date().toISOString().split("T")[0];
+      const scannedProduct: ScannedProduct = {
+        scanId: `${data}-${Date.now()}`,
+        name: product.name ?? "Unknown Product",
+        quantity: 1,
+        purchase_date: today,
+        expiration_date: null,
+        raw: product,
+      }
+      setScannedItems((prev) => [...prev, scannedProduct]);
       onSuccess(product);
       setPopupMessage(`${product.name} successfully scanned!`);
     } catch (e: any) {
@@ -103,7 +115,7 @@ export default function BarcodeScanner({
           <Text style={{ color: "white", fontSize: 16 }}>Cancel</Text>
         </Pressable>
 
-        <Pressable onPress={onDone}>
+        <Pressable onPress={() => onDone(scannedItems)}>
           <Text style={{ color: "white", fontSize: 16 }}>Done</Text>
         </Pressable>
       </View>

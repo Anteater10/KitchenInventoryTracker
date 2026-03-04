@@ -296,6 +296,7 @@ export async function weeklySummaryNotification() {
     content: {
       title: "KIT Weekly Check-in",
       body: "It’s Sunday! Check your weekly KIT report.",
+      data: {type: "weekly_summary"},
     },
     trigger: weeklyTrigger(),
   });

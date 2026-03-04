@@ -38,3 +38,27 @@ export type WeeklyStats = {
   quickly_consumed_items?: TopConsumedItem[];
   money_saved_estimate?: number;
 };
+
+export type NextToExpireItem = {
+  id: string;
+  display_name: string;
+  expiration_date: string;
+  days_left: number;
+  quantity: number;
+  unit: string;
+};
+
+export type RecipeSuggestion = {
+  id: number;
+  title: string;
+  image?: string;
+  usedIngredientCount: number;
+  missedIngredientCount: number;
+  usedIngredients: { name: string }[];
+  missedIngredients: { name: string }[];
+  kit_expiring: {
+    uses_expiring: string[];
+    seed_ingredients: string[];
+    window_days: number;
+  };
+};

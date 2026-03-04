@@ -78,7 +78,7 @@ export default function UniversalHeader({
       <View style={styles.titleRow}>
         {showBackButton ? (
           <Pressable style={styles.iconButton} onPress={() => router.back()}>
-            <Ionicons name="chevron-back" size={24} color="#007AFF" />
+            <Ionicons name="chevron-back" size={24} color="#2563EB" />
           </Pressable>
         ) : (
           <View style={styles.spacer} />

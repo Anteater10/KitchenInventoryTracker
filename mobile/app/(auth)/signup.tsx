@@ -4,10 +4,14 @@ import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/context/auth-context";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
 
 export default function SignupScreen() {
   const router = useRouter();
   const { signUp } = useAuth();
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -50,7 +54,8 @@ export default function SignupScreen() {
         <TextInput
           value={displayName}
           onChangeText={setDisplayName}
-          style={styles.input}
+          style={[styles.input, isDark && styles.inputDark]}
+          placeholderTextColor={isDark ? Colors.dark.icon : Colors.light.icon}
           placeholder="Jane"
         />
       </View>
@@ -62,7 +67,8 @@ export default function SignupScreen() {
           onChangeText={setEmail}
           autoCapitalize="none"
           keyboardType="email-address"
-          style={styles.input}
+          style={[styles.input, isDark && styles.inputDark]}
+          placeholderTextColor={isDark ? Colors.dark.icon : Colors.light.icon}
           placeholder="you@domain.com"
         />
       </View>
@@ -73,7 +79,8 @@ export default function SignupScreen() {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
-          style={styles.input}
+          style={[styles.input, isDark && styles.inputDark]}
+          placeholderTextColor={isDark ? Colors.dark.icon : Colors.light.icon}
           placeholder="••••••••"
         />
       </View>
@@ -81,7 +88,10 @@ export default function SignupScreen() {
       {error ? <ThemedText style={styles.error}>{error}</ThemedText> : null}
 
       <Pressable
-        style={[styles.primaryBtn, submitting && styles.btnDisabled]}
+        style={[
+          styles.primaryBtn,
+          submitting && styles.btnDisabled,
+        ]}
         onPress={handleSignup}
         disabled={submitting}
       >
@@ -107,6 +117,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
+    backgroundColor: Colors.light.background,
+    color: Colors.light.text,
+  },
+  inputDark: {
+    borderColor: Colors.dark.icon,
+    backgroundColor: Colors.dark.background,
+    color: Colors.dark.text,
   },
   error: { color: "#DC2626", marginTop: 8 },
   primaryBtn: {
@@ -114,10 +131,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
-    backgroundColor: "#111827",
+    backgroundColor: Colors.light.tint,
   },
   primaryText: { color: "white", fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },
   linkBtn: { marginTop: 16, alignItems: "center" },
-  linkText: { color: "#2563EB", fontWeight: "600" },
+  linkText: { color: Colors.light.tint, fontWeight: "600" },
 });

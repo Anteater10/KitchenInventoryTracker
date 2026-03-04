@@ -408,6 +408,8 @@ export default function InventoryScreen() {
           {CATEGORIES.map(cat => {
             const isActive = selectedCategory === cat;
             const icon = getCategoryIcon(cat);
+            const activePillForeground =
+              colorScheme === "light" ? "#111827" : "white";
 
             return (
               <Pressable
@@ -416,17 +418,23 @@ export default function InventoryScreen() {
                 style={[
                   styles.filterPill,
                   isActive && styles.filterPillActive,
-                  colorScheme === "dark" &&
-                    isActive && { backgroundColor: "rgba(37,99,235,0.22)" },
+                  colorScheme === "light" &&
+                    isActive && { backgroundColor: "rgba(0, 122, 255, 0.12)" },
                 ]}
               >
                 <View style={styles.pillContent}>
                   <Ionicons 
                     name={icon as any} 
                     size={14} 
-                    color={isActive ? "white" : theme.icon} 
+                    color={isActive ? activePillForeground : theme.icon} 
                   />
-                  <ThemedText style={[styles.pillText, isActive && styles.pillTextActive]}>
+                  <ThemedText
+                    style={[
+                      styles.pillText,
+                      isActive && styles.pillTextActive,
+                      isActive && colorScheme === "light" && { color: "#111827" },
+                    ]}
+                  >
                     {cat}
                   </ThemedText>
                   
@@ -434,7 +442,7 @@ export default function InventoryScreen() {
                     <Ionicons 
                       name="close-circle" 
                       size={14} 
-                      color="white" 
+                      color={activePillForeground} 
                       style={styles.closeIcon} 
                     />
                   )}
@@ -960,7 +968,7 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   filterPillActive: {
-    backgroundColor: "#111827",
+    backgroundColor: "rgba(37,99,235,0.22)",
     paddingRight: 6,
   },
   pillContent: {

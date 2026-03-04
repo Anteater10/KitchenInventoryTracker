@@ -20,6 +20,7 @@ import { ThemedView } from "@/components/themed-view";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { ProfilesProvider, useProfiles } from "@/context/profiles-context";
+import { Alert } from "react-native";
 
 function ProfilesInner() {
   const colorScheme = useColorScheme() ?? "light";
@@ -56,31 +57,37 @@ function ProfilesInner() {
     email,
     avatarRenderUrl,
     setAvatarUrl,
-
     newPassword,
     setNewPassword,
     confirmPassword,
     setConfirmPassword,
-
     accountError,
     accountStatus,
     passwordError,
     passwordStatus,
-
     isSavingAccount,
     isSavingPassword,
     isUploadingAvatar,
     isLinkingGoogle,
-
     accountDirty,
     canSavePassword,
-
     pickProfileImage,
     handleLinkGoogle,
     handleSaveAccount,
     handleSavePassword,
-
     clearAccountMessages,
+    isDeletingAccount,
+    deleteAccountError,
+    deleteAccountStatus,
+    deleteAccount,
+    clearDeleteAccountMessages,
+    isGoogleLinked,
+    canUnlinkGoogle,
+    isUnlinkingGoogle,
+    unlinkGoogleError,
+    unlinkGoogleStatus,
+    handleUnlinkGoogle,
+    clearGoogleMessages,
   } = useProfiles();
 
   const displayNameRef = useRef<TextInput | null>(null);
@@ -93,6 +100,18 @@ function ProfilesInner() {
     confirmPasswordRef.current?.blur();
     Keyboard.dismiss();
   }, []);
+
+  const onPressDeleteAccount = useCallback(() => {
+    clearDeleteAccountMessages();
+    Alert.alert(
+      "Delete account",
+      "To delete your account, you must NOT currently be a household owner.\n\nThis will permanently delete your account and associated data. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: () => deleteAccount() },
+      ],
+    );
+  }, [clearDeleteAccountMessages, deleteAccount]);
 
   useFocusEffect(useCallback(() => () => dismiss(), [dismiss]));
 
@@ -267,21 +286,45 @@ function ProfilesInner() {
                 style={[
                   styles.secondaryButton,
                   { backgroundColor: ui.surface2, borderColor: ui.border },
-                  isLinkingGoogle && styles.buttonDisabled,
+                  (isLinkingGoogle || isUnlinkingGoogle || (isGoogleLinked && !canUnlinkGoogle)) && styles.buttonDisabled,
                 ]}
-                onPress={isLinkingGoogle ? undefined : handleLinkGoogle}
-                disabled={isLinkingGoogle}
+                onPress={() => {
+                  clearGoogleMessages();
+
+                  if (isGoogleLinked) {
+                    if (canUnlinkGoogle) handleUnlinkGoogle();
+                  } else {
+                    handleLinkGoogle();
+                  }
+                }}
+                disabled={
+                  isLinkingGoogle ||
+                  isUnlinkingGoogle ||
+                  (isGoogleLinked && !canUnlinkGoogle)
+                }
               >
-                {isLinkingGoogle ? (
+                {isLinkingGoogle || isUnlinkingGoogle ? (
                   <ActivityIndicator size="small" color={theme.tint} />
                 ) : (
                   <Text
-                    style={[styles.secondaryButtonText, { color: theme.tint }]}
+                    style={[
+                      styles.secondaryButtonText,
+                      { color: isGoogleLinked ? "#e22626" : theme.tint },
+                    ]}
                   >
-                    Link Google account
+                    {isGoogleLinked ? "Unlink Google account" : "Link Google account"}
                   </Text>
                 )}
               </Pressable>
+
+              {isGoogleLinked && !canUnlinkGoogle ? (
+                <Text style={[styles.sectionSubtitle, { color: ui.subtext, marginTop: 8 }]}>
+                  You can't unlink Google unless you have an email/password sign-in set up.
+                </Text>
+              ) : null}
+
+              {unlinkGoogleError ? <Text style={styles.errorText}>{unlinkGoogleError}</Text> : null}
+              {unlinkGoogleStatus ? <Text style={styles.successText}>{unlinkGoogleStatus}</Text> : null}
             </View>
 
             {accountError ? (
@@ -389,6 +432,39 @@ function ProfilesInner() {
                 </Text>
               </Pressable>
             </View>
+          </View>
+
+          {/* Delete Card */}
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: ui.surface, borderColor: "rgba(226,38,38,0.35)" },
+              ui.shadow,
+            ]}
+          >
+            <View style={styles.cardHeader}>
+              <ThemedText style={styles.sectionTitle}>Danger zone</ThemedText>
+              <ThemedText style={[styles.sectionSubtitle, { color: ui.subtext }]}>
+                Permanently delete your account.
+              </ThemedText>
+            </View>
+
+            <Pressable
+              style={[
+                styles.secondaryButton,
+                { backgroundColor: ui.surface2, borderColor: "rgba(226,38,38,0.45)" },
+                isDeletingAccount && styles.buttonDisabled,
+              ]}
+              onPress={isDeletingAccount ? undefined : onPressDeleteAccount}
+              disabled={isDeletingAccount}
+            >
+              <Text style={[styles.secondaryButtonText, { color: "#e22626" }]}>
+                {isDeletingAccount ? "Deleting..." : "Delete account"}
+              </Text>
+            </Pressable>
+
+            {deleteAccountError ? <Text style={styles.errorText}>{deleteAccountError}</Text> : null}
+            {deleteAccountStatus ? <Text style={styles.successText}>{deleteAccountStatus}</Text> : null}
           </View>
         </ScrollView>
       </ThemedView>

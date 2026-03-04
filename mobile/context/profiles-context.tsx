@@ -15,7 +15,7 @@ type ProfilesCtx = {
 
   email: string;
 
-  avatarUrl: string; // storage path (recommended)
+  avatarUrl: string;
   setAvatarUrl: (v: string) => void;
   avatarRenderUrl: string;
 
@@ -36,6 +36,22 @@ type ProfilesCtx = {
 
   accountDirty: boolean;
   canSavePassword: boolean;
+
+  isDeletingAccount: boolean;
+  deleteAccountError: string | null;
+  deleteAccountStatus: string | null;
+  deleteAccount: () => Promise<void>;
+  clearDeleteAccountMessages: () => void;
+
+  isGoogleLinked: boolean;
+  canUnlinkGoogle: boolean;
+
+  isUnlinkingGoogle: boolean;
+  unlinkGoogleError: string | null;
+  unlinkGoogleStatus: string | null;
+
+  handleUnlinkGoogle: () => Promise<void>;
+  clearGoogleMessages: () => void;
 
   pickProfileImage: () => Promise<void>;
   handleLinkGoogle: () => Promise<void>;
@@ -105,6 +121,14 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
 
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
+  const [deleteAccountStatus, setDeleteAccountStatus] = useState<string | null>(null);
+
+  const [isUnlinkingGoogle, setIsUnlinkingGoogle] = useState(false);
+  const [unlinkGoogleError, setUnlinkGoogleError] = useState<string | null>(null);
+  const [unlinkGoogleStatus, setUnlinkGoogleStatus] = useState<string | null>(null);
+
   useEffect(() => {
     setDisplayName(profile?.display_name ?? "");
     setAvatarUrl(profile?.avatar_url ?? "");
@@ -121,6 +145,18 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
   const clearAccountMessages = useCallback(() => {
     setAccountError(null);
     setAccountStatus(null);
+  }, []);
+
+  const clearDeleteAccountMessages = useCallback(() => {
+    setDeleteAccountError(null);
+    setDeleteAccountStatus(null);
+  }, []);
+
+  const clearGoogleMessages = useCallback(() => {
+    setAccountError(null);
+    setAccountStatus(null);
+    setUnlinkGoogleError(null);
+    setUnlinkGoogleStatus(null);
   }, []);
 
   const accountDirty = useMemo(() => {
@@ -283,39 +319,138 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
     }
   }, [confirmPassword, newPassword]);
 
+  const deleteAccount = useCallback(async () => {
+    setDeleteAccountError(null);
+    setDeleteAccountStatus(null);
+
+    if (isDeletingAccount) return;
+
+    setIsDeletingAccount(true);
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Missing session token.");
+
+      const base = (process.env.EXPO_PUBLIC_API_BASE ?? "").replace(/\/+$/, "");
+      if (!base) throw new Error("Missing EXPO_PUBLIC_API_BASE.");
+
+      const res = await fetch(`${base}/account`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const json = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        const msg = json?.message || json?.detail || "Failed to delete account.";
+        throw new Error(msg);
+      }
+
+      setDeleteAccountStatus("Account deleted.");
+      await supabase.auth.signOut();
+    } catch (e: any) {
+      setDeleteAccountError(e?.message ?? "Failed to delete account.");
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  }, [isDeletingAccount]);
+
+  const providers = useMemo(() => {
+    const list = (user as any)?.app_metadata?.providers;
+    return Array.isArray(list) ? (list as string[]) : [];
+  }, [user]);
+
+  const identities = useMemo(() => {
+    const list = (user as any)?.identities;
+    return Array.isArray(list) ? list : [];
+  }, [user]);
+
+  const isGoogleLinked = useMemo(() => {
+    if (providers.includes("google")) return true;
+    return identities.some((i: any) => i?.provider === "google");
+  }, [providers, identities]);
+
+  const hasEmailProvider = useMemo(() => {
+    if (providers.includes("email")) return true;
+    return identities.some((i: any) => i?.provider === "email");
+  }, [providers, identities]);
+
+  const canUnlinkGoogle = useMemo(() => {
+    return isGoogleLinked && hasEmailProvider;
+  }, [isGoogleLinked, hasEmailProvider]);
+
+    const handleUnlinkGoogle = useCallback(async () => {
+    if (!user) return;
+
+    setUnlinkGoogleError(null);
+    setUnlinkGoogleStatus(null);
+
+    if (!isGoogleLinked) {
+      setUnlinkGoogleError("Google account is not linked.");
+      return;
+    }
+    if (!hasEmailProvider) {
+      setUnlinkGoogleError("You can’t unlink Google because you don’t have an email/password sign-in set up.");
+      return;
+    }
+
+    setIsUnlinkingGoogle(true);
+    try {
+      const authAny = supabase.auth as any;
+      const { error } = await authAny.unlinkIdentity({ provider: "google" });
+      if (error) throw error;
+
+      await refreshProfile();
+      setUnlinkGoogleStatus("Google account unlinked.");
+    } catch (e: any) {
+      setUnlinkGoogleError(e?.message ?? "Failed to unlink Google account.");
+    } finally {
+      setIsUnlinkingGoogle(false);
+    }
+  }, [user, isGoogleLinked, hasEmailProvider, refreshProfile]);
+
   const value: ProfilesCtx = {
     displayName,
     setDisplayName,
     email,
-
     avatarUrl,
     setAvatarUrl,
     avatarRenderUrl,
-
     newPassword,
     setNewPassword,
     confirmPassword,
     setConfirmPassword,
-
     accountError,
     accountStatus,
     passwordError,
     passwordStatus,
-
     isSavingAccount,
     isSavingPassword,
     isUploadingAvatar,
     isLinkingGoogle,
-
     accountDirty,
     canSavePassword,
-
     pickProfileImage,
     handleLinkGoogle,
     handleSaveAccount,
     handleSavePassword,
-
     clearAccountMessages,
+    isDeletingAccount,
+    deleteAccountError,
+    deleteAccountStatus,
+    deleteAccount,
+    clearDeleteAccountMessages,
+    isGoogleLinked,
+    canUnlinkGoogle,
+    isUnlinkingGoogle,
+    unlinkGoogleError,
+    unlinkGoogleStatus,
+    handleUnlinkGoogle,
+    clearGoogleMessages,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -75,10 +75,14 @@ export default function TabLayout() {
                 <View
                   style={[
                     styles.centerButtonInner,
-                    { backgroundColor: theme.tint }, 
+                    { backgroundColor: Colors.light.tint },
                   ]}
                 >
-                  <IconSymbol size={28} name="plus" color={theme.background} />
+                  <IconSymbol
+                    size={28}
+                    name="plus"
+                    color={colorScheme === 'dark' ? '#FFFFFF' : theme.background}
+                  />
                 </View>
               </View>
             </Pressable>

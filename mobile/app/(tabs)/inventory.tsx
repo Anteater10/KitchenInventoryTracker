@@ -435,7 +435,7 @@ export default function InventoryScreen() {
 
       {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={Colors.light.tint} />
         </View>
       ) : (
         <FlatList
@@ -510,7 +510,7 @@ export default function InventoryScreen() {
                     style={styles.sortButtonContent}
                     onPress={() => setIsSortMenuVisible(true)}
                   >
-                    <Ionicons name="swap-vertical" size={22} color="#007AFF" />
+                    <Ionicons name="swap-vertical" size={22} color={Colors.light.tint} />
                   </Pressable>
                 </View>
               </View>
@@ -559,11 +559,11 @@ export default function InventoryScreen() {
                 >
                   <ThemedText
                     style={[
-                      styles.menuItemText,
-                      sortKey === key && {
-                        color: "#007AFF",
-                        fontWeight: "700",
-                      },
+                        styles.menuItemText,
+                        sortKey === key && {
+                          color: Colors.light.tint,
+                          fontWeight: "700",
+                        },
                     ]}
                   >
                     {key === "expiration"
@@ -576,7 +576,7 @@ export default function InventoryScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={18}
-                      color="#007AFF"
+                      color={Colors.light.tint}
                     />
                   )}
                 </Pressable>
@@ -621,7 +621,7 @@ export default function InventoryScreen() {
                     setIsAddMenuVisible(false);
                   }}
                 >
-                  <Ionicons name="image-outline" size={22} color="#007AFF" />
+                  <Ionicons name="image-outline" size={22} color={Colors.light.tint} />
                   <ThemedText style={styles.addOptionText}>Upload Photo</ThemedText>
                 </Pressable>
 
@@ -632,7 +632,7 @@ export default function InventoryScreen() {
                     setIsAddMenuVisible(false);
                   }}
                 >
-                  <Ionicons name="camera-outline" size={22} color="#007AFF" />
+                  <Ionicons name="camera-outline" size={22} color={Colors.light.tint} />
                   <ThemedText style={styles.addOptionText}>
                     Open Camera
                   </ThemedText>
@@ -645,7 +645,7 @@ export default function InventoryScreen() {
                     setIsManualAddVisible(true);
                   }}
                 >
-                  <Ionicons name="create-outline" size={22} color="#007AFF" />
+                  <Ionicons name="create-outline" size={22} color={Colors.light.tint} />
                   <ThemedText style={styles.addOptionText}>
                     Manual Input
                   </ThemedText>
@@ -809,11 +809,11 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.1)",
   },
   pillActive: {
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
   },
   applyButton: {
     marginTop: 30,
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: "center",

@@ -11,6 +11,17 @@ import { STATUS_COLORS } from "../utils/style-helpers";
 import { useSettings } from "@/context/settings-context";
 import DateLabelTooltip from "./DateLabelTooltip";
 import { getCategoryIcon } from "../utils/categoryMapping";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+
+const tightenBgForDark = (rgba: string): string => {
+  if (!rgba.startsWith("rgba(")) return rgba;
+  const inner = rgba.slice(5, -1);
+  const parts = inner.split(",");
+  if (parts.length !== 4) return rgba;
+  const [r, g, b] = parts;
+  // Slightly stronger alpha in dark mode for better contrast
+  return `rgba(${r.trim()},${g.trim()},${b.trim()},0.18)`;
+};
 
 interface InventoryItemProps {
   item: Item;
@@ -21,6 +32,7 @@ interface InventoryItemProps {
 
 export default function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
   const { warningBuffer } = useSettings();
+  const colorScheme = useColorScheme() ?? "light";
   const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const withinWarning = isWithinWarningBuffer(daysLeft, warningBuffer ?? 3);
@@ -93,7 +105,8 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
       style={[
         styles.container,
         {
-          backgroundColor: colors.bg,
+          backgroundColor:
+            colorScheme === "dark" ? tightenBgForDark(colors.bg) : colors.bg,
           borderLeftColor: colors.border,
         },
       ]}
@@ -175,20 +188,37 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
               )}
             </View>
 
-            <ThemedText style={styles.subtext}>{subtitle}</ThemedText>
+            <ThemedText
+              style={[
+                styles.subtext,
+                colorScheme === "dark" && styles.subtextDark,
+              ]}
+            >
+              {subtitle}
+            </ThemedText>
           </View>
         </View>
-         <View
+        <View
           style={[
             styles.dateContainer,
             {
-              backgroundColor: "rgba(255,255,255,0.4)",
+              backgroundColor:
+                colorScheme === "dark"
+                  ? "rgba(15,23,42,0.95)" // dark slate pill for strong contrast
+                  : "rgba(255,255,255,0.95)",
               borderColor: colors.border,
               borderWidth: 1,
             },
           ]}
         >
-          <ThemedText style={[styles.dateText, { color: colors.text }]}>
+          <ThemedText
+            style={[
+              styles.dateText,
+              colorScheme === "dark"
+                ? styles.dateTextDark
+                : styles.dateTextLight,
+            ]}
+          >
             {daysLeft !== null ? `${daysLeft}d` : "—"}
           </ThemedText>
         </View>
@@ -250,6 +280,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     opacity: 0.7,
   },
+  subtextDark: {
+    opacity: 0.35,
+  },
   dateContainer: {
     borderRadius: 8,
     paddingHorizontal: 8,
@@ -259,6 +292,12 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 11,
     fontWeight: "800",
+  },
+  dateTextLight: {
+    color: "#111827",
+  },
+  dateTextDark: {
+    color: "#F9FAFB",
   },
   removeButton: {
     paddingVertical: 8,

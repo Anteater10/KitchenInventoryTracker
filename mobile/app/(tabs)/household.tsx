@@ -17,6 +17,7 @@ import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useToast } from "@/context/toast-context";
 import { supabase } from "@/lib/supabase";
+import { Colors } from "@/constants/theme";
 
 type Household = { id: string; name: string; invite_code: string | null };
 type MemberRow = { user_id: string; display_name: string | null; role: string };
@@ -721,7 +722,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "rgba(37,99,235,0.15)",
   },
-  copyBtnText: { fontSize: 14, fontWeight: "600", color: "#2563EB" },
+  copyBtnText: { fontSize: 14, fontWeight: "600", color: Colors.light.tint },
   shareBtn: {
     paddingVertical: 8,
     paddingHorizontal: 14,
@@ -736,7 +737,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(37,99,235,0.15)",
     alignSelf: "flex-start",
   },
-  generateCodeText: { color: "#2563EB", fontWeight: "600" },
+  generateCodeText: { color: Colors.light.tint, fontWeight: "600" },
   memberRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -759,7 +760,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   householdListRowActive: {
-    borderColor: "#2563EB",
+    borderColor: Colors.light.tint,
     backgroundColor: "rgba(37,99,235,0.08)",
   },
   rowMain: { flex: 1 },
@@ -770,7 +771,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textTransform: "capitalize",
   },
-  activePill: { color: "#2563EB", fontWeight: "700", fontSize: 12 },
+  activePill: { color: Colors.light.tint, fontWeight: "700", fontSize: 12 },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -789,7 +790,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textTransform: "capitalize",
   },
-  switchAction: { color: "#2563EB", fontWeight: "700" },
+  switchAction: { color: Colors.light.tint, fontWeight: "700" },
   input: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -814,7 +815,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "rgba(37,99,235,0.12)",
   },
-  secondaryText: { color: "#2563EB", fontWeight: "700" },
+  secondaryText: { color: Colors.light.tint, fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },
   deleteHint: { opacity: 0.8, marginBottom: 10 },
   dangerBtn: {

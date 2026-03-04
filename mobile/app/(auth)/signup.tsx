@@ -10,8 +10,8 @@ import { Colors } from "@/constants/theme";
 export default function SignupScreen() {
   const router = useRouter();
   const { signUp } = useAuth();
-  const theme = useColorScheme();
-  const isDark = theme === "dark";
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -88,7 +88,10 @@ export default function SignupScreen() {
       {error ? <ThemedText style={styles.error}>{error}</ThemedText> : null}
 
       <Pressable
-        style={[styles.primaryBtn, isDark && styles.primaryBtnDark, submitting && styles.btnDisabled]}
+        style={[
+          styles.primaryBtn,
+          submitting && styles.btnDisabled,
+        ]}
         onPress={handleSignup}
         disabled={submitting}
       >
@@ -128,13 +131,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
-    backgroundColor: "#111827",
-  },
-  primaryBtnDark: {
-    backgroundColor: "#1D4ED8",
+    backgroundColor: Colors.light.tint,
   },
   primaryText: { color: "white", fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },
   linkBtn: { marginTop: 16, alignItems: "center" },
-  linkText: { color: "#2563EB", fontWeight: "600" },
+  linkText: { color: Colors.light.tint, fontWeight: "600" },
 });

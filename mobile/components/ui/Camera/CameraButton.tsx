@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import BarcodeScanner from "./BarcodeScanner";
 import ReceiptCapture from "./ReceiptCapture";
 import { ThemedText } from "../../themed-text";
+import { Colors } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export type CameraMode = "barcode" | "receipt";
@@ -136,7 +137,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignSelf: "center",
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: Colors.light.tint,
     borderRadius: 20,
     overflow: "hidden",
     marginBottom: 10,
@@ -149,12 +150,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   segmentedToggleOptionActive: {
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
   },
   segmentedToggleText: {
     fontSize: 16,
     fontWeight: "500",
-    color: "#007AFF",
+    color: Colors.light.tint,
   },
   segmentedToggleTextActive: {
     color: "white",

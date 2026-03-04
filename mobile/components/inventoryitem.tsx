@@ -81,18 +81,21 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
         ? "device date added"
         : "purchase date";
 
+  const unitLabel = item.unit && item.unit !== "ea" ? item.unit : "";
+  const qtyText = `Qty: ${item.quantity}${unitLabel}`;
+
   const subtitle = (() => {
     if (item.expiration_date == null) {
-      return `Qty: ${item.quantity} • No expiration date`;
+      return `${qtyText} • No expiration date`;
     }
     if (daysLeft === null) {
-      return `Qty: ${item.quantity} • Expiration: unknown`;
+      return `${qtyText} • Expiration: unknown`;
     }
     if (withinWarning) {
       const label = daysLeft === 1 ? "day" : "days";
-      return `Qty: ${item.quantity} • Expiring in ${daysLeft} ${label}`;
+      return `${qtyText} • Expiring in ${daysLeft} ${label}`;
     }
-    return `Qty: ${item.quantity} • ${daysLeft}d left`;
+    return `${qtyText} • ${daysLeft}d left`;
   })();
 
   const [fridgeModalVisible, setFridgeModalVisible] = useState(false);

@@ -7,6 +7,7 @@ export type Item = {
   purchase_date: string; // ISO format
   expiration_date: string | null; // allow unknown
   quantity: number;
+  unit?: string;
 };
 
 export type ItemPayload = {
@@ -17,6 +18,7 @@ export type ItemPayload = {
   purchase_date: string | null;
   expiration_date: string | null;
   quantity: number;
+  unit?: string;
 };
 
 export type ActivePicker = "purchase" | "expiration" | null;

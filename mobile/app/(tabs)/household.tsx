@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   Alert,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -50,6 +52,7 @@ export default function HouseholdTabScreen() {
   const [deletingFor, setDeletingFor] = useState<string | null>(null);
   const [leavingFor, setLeavingFor] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.household_id === activeHouseholdId) ?? null,
@@ -66,85 +69,95 @@ export default function HouseholdTabScreen() {
 
   const { showToast } = useToast();
 
-  useEffect(() => {
-    const loadHouseholds = async () => {
-      if (memberships.length === 0) {
-        setHouseholdsById({});
-        return;
-      }
+  const loadHouseholds = useCallback(async () => {
+    if (memberships.length === 0) {
+      setHouseholdsById({});
+      return;
+    }
 
-      const ids = memberships.map((m) => m.household_id);
-      const { data, error } = await supabase
-        .from("households")
-        .select("id, name, invite_code")
-        .in("id", ids);
+    const ids = memberships.map((m) => m.household_id);
+    const { data, error } = await supabase
+      .from("households")
+      .select("id, name, invite_code")
+      .in("id", ids);
 
-      if (error) {
-        console.error("Failed to fetch households:", error);
-        return;
-      }
+    if (error) {
+      console.error("Failed to fetch households:", error);
+      return;
+    }
 
-      const next = (data ?? []).reduce<Record<string, Household>>((acc, h) => {
-        acc[h.id] = {
-          id: h.id,
-          name: h.name,
-          invite_code: h.invite_code ?? null,
-        };
-        return acc;
-      }, {});
-      setHouseholdsById(next);
-    };
-
-    loadHouseholds();
+    const next = (data ?? []).reduce<Record<string, Household>>((acc, h) => {
+      acc[h.id] = {
+        id: h.id,
+        name: h.name,
+        invite_code: h.invite_code ?? null,
+      };
+      return acc;
+    }, {});
+    setHouseholdsById(next);
   }, [memberships]);
 
-  useEffect(() => {
-    const loadMembers = async () => {
-      if (!activeHouseholdId) {
-        setMembers([]);
-        return;
-      }
+  const loadMembers = useCallback(async () => {
+    if (!activeHouseholdId) {
+      setMembers([]);
+      return;
+    }
 
-      const { data: memData, error: memError } = await supabase
-        .from("household_memberships")
-        .select("user_id, role")
-        .eq("household_id", activeHouseholdId);
-      if (memError || !memData?.length) {
-        if (memError)
-          console.error("Failed to fetch household members:", memError);
-        setMembers([]);
-        return;
-      }
+    const { data: memData, error: memError } = await supabase
+      .from("household_memberships")
+      .select("user_id, role")
+      .eq("household_id", activeHouseholdId);
+    if (memError || !memData?.length) {
+      if (memError)
+        console.error("Failed to fetch household members:", memError);
+      setMembers([]);
+      return;
+    }
 
-      const userIds = memData.map((m) => m.user_id);
-      const { data: profiles, error: profileError } = await supabase
-        .from("profiles")
-        .select("user_id, display_name")
-        .in("user_id", userIds);
-      if (profileError) {
-        console.error("Failed to fetch member profiles:", profileError);
-      }
+    const userIds = memData.map((m) => m.user_id);
+    const { data: profiles, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_id, display_name")
+      .in("user_id", userIds);
+    if (profileError) {
+      console.error("Failed to fetch member profiles:", profileError);
+    }
 
-      const byId = (profiles ?? []).reduce<Record<string, string | null>>(
-        (acc, p) => {
-          const trimmed = (p.display_name ?? "").trim();
-          acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
-          return acc;
-        },
-        {},
-      );
+    const byId = (profiles ?? []).reduce<Record<string, string | null>>(
+      (acc, p) => {
+        const trimmed = (p.display_name ?? "").trim();
+        acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
+        return acc;
+      },
+      {},
+    );
 
-      setMembers(
-        memData.map((m) => ({
-          user_id: m.user_id,
-          display_name: byId[m.user_id] ?? null,
-          role: m.role,
-        })),
-      );
-    };
-
-    loadMembers();
+    setMembers(
+      memData.map((m) => ({
+        user_id: m.user_id,
+        display_name: byId[m.user_id] ?? null,
+        role: m.role,
+      })),
+    );
   }, [activeHouseholdId]);
+
+  useEffect(() => {
+    loadHouseholds();
+  }, [loadHouseholds]);
+
+  useEffect(() => {
+    loadMembers();
+  }, [loadMembers]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshProfile();
+      await Promise.all([loadHouseholds(), loadMembers()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshProfile, loadHouseholds, loadMembers]);
 
   const authHeaders = (): Record<string, string> => {
     const token = session?.access_token;
@@ -355,6 +368,38 @@ export default function HouseholdTabScreen() {
     );
   };
 
+  const executeLeave = async (householdId: string) => {
+    if (!session?.access_token) return;
+    setLeavingFor(householdId);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/households/${householdId}/leave`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message ?? "Failed to leave household.");
+        return;
+      }
+      await refreshProfile();
+      router.replace("/(tabs)/household");
+      if (typeof data.message === "string" && data.message.trim().length > 0) {
+        showToast(data.message.trim(), "success");
+      } else {
+        showToast("You left the household.", "success");
+      }
+    } catch {
+      setError("Failed to leave household.");
+    } finally {
+      setLeavingFor(null);
+    }
+  };
+
   const handleLeaveHousehold = (householdId: string, name: string, role: string) => {
     setError(null);
     if (role === "owner") {
@@ -365,6 +410,15 @@ export default function HouseholdTabScreen() {
       );
       return;
     }
+
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm(
+        `You will no longer have access to "${name}". Leave?`,
+      );
+      if (confirmed) executeLeave(householdId);
+      return;
+    }
+
     Alert.alert(
       "Leave household?",
       `You will no longer have access to "${name}".`,
@@ -372,35 +426,8 @@ export default function HouseholdTabScreen() {
         { text: "Cancel", style: "cancel" },
         {
           text: "Leave",
-          onPress: async () => {
-            if (!session?.access_token) return;
-            setLeavingFor(householdId);
-            try {
-              const res = await fetch(
-                `${API_BASE_URL}/households/${householdId}/leave`,
-                {
-                  method: "POST",
-                  headers: authHeaders(),
-                },
-              );
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) {
-                setError(data?.message ?? "Failed to leave household.");
-                return;
-              }
-              await refreshProfile();
-              router.replace("/(tabs)/household");
-              if (typeof data.message === "string" && data.message.trim().length > 0) {
-                showToast(data.message.trim(), "success");
-              } else {
-                showToast("You left the household.", "success");
-              }
-            } catch {
-              setError("Failed to leave household.");
-            } finally {
-              setLeavingFor(null);
-            }
-          },
+          style: "destructive",
+          onPress: () => executeLeave(householdId),
         },
       ],
     );
@@ -420,6 +447,9 @@ export default function HouseholdTabScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+        }
       >
         <ThemedView style={styles.sectionCard}>
           <ThemedText style={styles.sectionTitle}>Current household</ThemedText>

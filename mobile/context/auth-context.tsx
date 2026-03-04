@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 type Profile = {
   user_id: string;
   display_name: string | null;
+  avatar_url: string | null;
   default_household_id: string | null;
 };
 
@@ -36,7 +37,7 @@ const Ctx = createContext<AuthCtx | null>(null);
 async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("user_id, display_name, default_household_id")
+    .select("user_id, display_name, avatar_url, default_household_id")
     .eq("user_id", userId)
     .single();
 

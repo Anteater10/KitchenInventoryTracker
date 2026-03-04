@@ -13,14 +13,12 @@
       "bundleIdentifier": "com.anonymous.mobile",
       "infoPlist": {
         "NSCameraUsageDescription": "This app needs camera access to scan receipts.",
-        "NSPhotoLibraryUsageDescription": "This app needs access to your photo library to select receipt images."
+        "NSPhotoLibraryUsageDescription": "This app needs access to your photo library to select receipt images.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "permissions": [
-        "android.permission.CAMERA",
-        "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.RECORD_AUDIO"
@@ -55,7 +53,8 @@
       ],
       "@react-native-community/datetimepicker",
       "expo-image-picker",
-      ["@react-native-google-signin/google-signin",
+      [
+        "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.993527280234-nrn61o542v8e3vovuoorfvsbh7mmhbar"
         }
@@ -65,6 +64,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "c614bb3c-675a-4b2c-95f2-979fade20d2b"
+      }
     }
   }
 }

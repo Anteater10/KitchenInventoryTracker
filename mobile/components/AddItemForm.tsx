@@ -21,6 +21,7 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./ui/Camera/CameraButton";
+import ScanHelpTooltip from "./ScanHelpTooltip";
 import { setDateAdded } from "@/utils/dateAddedStorage";
 
 // export default function AddItemForm({
@@ -278,22 +279,24 @@ export default function AddItemForm({
           <View style={styles.card}>
             <View style={styles.headerRow}>
               <Text style={styles.title}>Add Item</Text>
-              <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-              
-              <FileUploadButton
-                onSuccess={(data) => {
+              <View
+                style={{ flexDirection: "row", gap: 8, alignItems: "center" }}
+              >
+                <ScanHelpTooltip />
+                <FileUploadButton
+                  onSuccess={(data) => {
                     // includes OCR text + parsed from backend
-                    console.log("scan result:", data)
+                    console.log("scan result:", data);
                   }}
                   onError={(err) => console.log("scan error:", err)}
-              />
-              <CameraButton 
-                onSuccess={(data) => {
-                  // includes OCR text + parsed from backend
-                  console.log("scan result:", data)
-                }}
-                onError={(err) => console.log("scan error:", err)}
-              />
+                />
+                <CameraButton
+                  onSuccess={(data) => {
+                    // includes OCR text + parsed from backend
+                    console.log("scan result:", data);
+                  }}
+                  onError={(err) => console.log("scan error:", err)}
+                />
               </View>
             </View>
 

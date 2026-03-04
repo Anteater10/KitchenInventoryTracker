@@ -7,7 +7,7 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import UniversalHeader from "@/components/UniversalHeader";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
-import type { WeeklyStats } from "@/types/stats";
+import type { NextToExpireItem, WeeklyStats } from "@/types/stats";
 import {
   calculateDaysToExpiration,
   isWithinWarningBuffer,
@@ -18,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 import WeeklyInsightsSection from "@/components/insights/WeeklyInsightsSection";
+import TopPrioritiesCard from "@/components/TopPrioritiesCard";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -33,7 +34,7 @@ export default function HomeScreen() {
   const { profile } = useAuth();
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
-  // const colors = Colors[colorScheme];
+  const colors = Colors[colorScheme];
   const [stats, setStats] = useState<WeeklyStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
@@ -57,26 +58,21 @@ export default function HomeScreen() {
     { expired: 0, warning: 0, ok: 0, unknown: 0 },
   );
 
-  const urgent = items
-    .map((it) => {
-      const daysLeft = calculateDaysToExpiration(it.expiration_date);
-      const withinWarning = isWithinWarningBuffer(
-        daysLeft,
-        warningBuffer ?? 3,
-      );
-      return {
-        ...it,
-        daysLeft,
-        withinWarning,
-      };
-    })
-    .filter(
-      (it) =>
-        it.daysLeft !== null &&
-        (it.daysLeft < 0 || it.withinWarning),
-    )
-    .sort((a, b) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999))
-    .slice(0, 5);
+  const nextToExpire: NextToExpireItem[] = items
+  .filter((it) => {
+    const d = calculateDaysToExpiration(it.expiration_date);
+    return d !== null && d >= 0;
+  })
+  .map((it) => ({
+    id: it.id,
+    display_name: it.name,
+    expiration_date: it.expiration_date ?? "",
+    days_left: calculateDaysToExpiration(it.expiration_date) ?? 0,
+    quantity: it.quantity,
+    unit: (it as any).unit ?? "ea",
+  }))
+  .sort((a, b) => a.days_left - b.days_left)
+  .slice(0, 5);
 
   const totalRemoved =
     stats != null
@@ -267,13 +263,9 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <WeeklyInsightsSection
-          stats={stats}
-          loading={statsLoading}
-          error={statsError}
-          collapsed={insightsCollapsed}
-          onToggle={() => setInsightsCollapsed((prev) => !prev)}
-          savedRatio={savedRatio}
+        <TopPrioritiesCard
+          items={nextToExpire}
+          onViewAll={() => router.push("/(tabs)/inventory")}
         />
         
         {renderShopSmarter()}
@@ -284,33 +276,14 @@ export default function HomeScreen() {
           <StatCard title="Other items" value={summary.ok + summary.unknown} />
         </View>
 
-        {urgent.length === 0 ? (
-          <ThemedText style={styles.placeholder}>
-            Nothing urgent right now!
-          </ThemedText>
-        ) : (
-          <ThemedView style={styles.card}>
-            <ThemedText style={styles.cardTitle}>Top priorities</ThemedText>
-
-            {urgent.map((it) => (
-              <ThemedText key={it.id} style={styles.itemLine}>
-                • {it.name}
-                {it.daysLeft === null
-                  ? " (unknown)"
-                  : it.daysLeft < 0
-                    ? " (expired)"
-                    : ` (${it.daysLeft}d left)`}
-              </ThemedText>
-            ))}
-
-            <Pressable
-              style={styles.cta}
-              onPress={() => router.push("/(tabs)/inventory")}
-            >
-              <ThemedText style={styles.ctaText}>Go to Inventory</ThemedText>
-            </Pressable>
-          </ThemedView>
-        )}
+        <WeeklyInsightsSection
+          stats={stats}
+          loading={statsLoading}
+          error={statsError}
+          collapsed={insightsCollapsed}
+          onToggle={() => setInsightsCollapsed((prev) => !prev)}
+          savedRatio={savedRatio}
+        />
       </ScrollView>
     </ThemedView>
   );
@@ -332,6 +305,7 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingHorizontal: 20,
     paddingBottom: 90,
+    gap: 15,
   },
   headerTitle: {
     textAlign: "center",
@@ -343,7 +317,7 @@ const styles = StyleSheet.create({
   subtitle: { textAlign: "center", opacity: 0.7, marginBottom: 6 },
   placeholder: { textAlign: "center", marginTop: 12, opacity: 0.7 },
 
-  row: { flexDirection: "row", gap: 10, marginTop: 0 },
+  row: { flexDirection: "row", gap: 10},
 
   stat: {
     flex: 1,
@@ -375,9 +349,6 @@ const styles = StyleSheet.create({
   },
   ctaText: { fontWeight: "700" },
 
-  insightsSection: {
-    marginBottom: 4,
-  },
   insightsSectionBlock: {
     backgroundColor: "rgba(37,99,235,0.08)",
     borderRadius: 16,
@@ -487,7 +458,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.06)",
     borderRadius: 12,
     padding: 14,
-    marginBottom: 16,
     borderWidth: 1,
     borderColor: "rgba(150,150,150,0.12)",
   },

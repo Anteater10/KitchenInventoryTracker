@@ -28,7 +28,6 @@ function RootLayoutInner() {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data;
       if (data?.type === "weekly_summary") {
-        // router.replace avoids pushing a duplicate screen onto the stack
         router.replace("/(tabs)");
       }
     });

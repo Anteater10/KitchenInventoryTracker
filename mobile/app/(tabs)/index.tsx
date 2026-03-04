@@ -1,7 +1,7 @@
 // mobile/app/(tabs)/index.tsx
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
-import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View} from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -33,7 +33,7 @@ export default function HomeScreen() {
   const { profile } = useAuth();
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
-  const colors = Colors[colorScheme];
+  // const colors = Colors[colorScheme];
   const [stats, setStats] = useState<WeeklyStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);

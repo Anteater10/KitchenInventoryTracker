@@ -18,15 +18,11 @@ import { setDateAdded } from "@/utils/dateAddedStorage";
 import type { Item } from "@/types/item";
 
 export type ScannedProduct = {
-  /** Unique key per scan (use barcode + timestamp so duplicates are allowed) */
   scanId: string;
   name: string;
   quantity: number;
-  /** ISO date string or null */
   purchase_date: string | null;
-  /** ISO date string or null */
   expiration_date: string | null;
-  /** Raw product payload returned by fetchProductByBarcode */
   raw: any;
 };
 
@@ -34,9 +30,9 @@ type Props = {
   items: ScannedProduct[];
   householdId: string;
   onDeleteItem: (scanId: string) => void;
-  /** Called when user taps an item – parent should prefill AddItemForm */
+  //prefills add item form
   onPrefillItem: (item: ScannedProduct) => void;
-  /** Called after all items are successfully submitted */
+  //items all submitted to post
   onAllAdded: (added: Item[]) => void;
   onCancel: () => void;
 };
@@ -124,7 +120,6 @@ export default function ScannedItemsList({
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Scanned Items</Text>
         <Text style={styles.subtitle}>{items.length} item{items.length !== 1 ? "s" : ""}</Text>
@@ -149,7 +144,6 @@ export default function ScannedItemsList({
                 pressed && styles.itemRowPressed,
               ]}
             >
-              {/* Left: item info */}
               <View style={styles.itemInfo}>
                 <Text style={styles.itemName} numberOfLines={1}>
                   {item.name}
@@ -172,7 +166,6 @@ export default function ScannedItemsList({
                 <Text style={styles.tapHint}>Tap to edit before adding</Text>
               </View>
 
-              {/* Right: delete button */}
               <Pressable
                 onPress={() => onDeleteItem(item.scanId)}
                 hitSlop={10}
@@ -185,7 +178,6 @@ export default function ScannedItemsList({
         />
       )}
 
-      {/* Footer actions */}
       <View style={styles.footer}>
         <Pressable
           onPress={onCancel}

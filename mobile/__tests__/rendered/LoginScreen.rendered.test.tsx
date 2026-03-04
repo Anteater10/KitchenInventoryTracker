@@ -1,0 +1,103 @@
+/**
+ * Rendered tests for the Login screen.
+ *
+ * Run with:
+ *   cd mobile
+ *   npx jest --config jest.render.config.js
+ */
+
+import React from "react";
+import { render, fireEvent, waitFor } from "@testing-library/react-native";
+
+// ---------------------------------------------------------------------------
+// Mocks
+// ---------------------------------------------------------------------------
+
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+const mockSignIn = jest.fn();
+jest.mock("@/context/auth-context", () => ({
+  useAuth: () => ({
+    signIn: mockSignIn,
+  }),
+}));
+
+jest.mock("@react-native-async-storage/async-storage", () => ({
+  setItem: jest.fn(),
+  getItem: jest.fn(),
+  removeItem: jest.fn(),
+}));
+
+jest.mock("@/context/settings-context", () => {
+  const mockSettings = {
+    warningBuffer: 3,
+    setWarningBuffer: jest.fn(),
+    notificationsEnabled: true,
+    setNotificationsEnabled: jest.fn(),
+    notificationTime: "08:00",
+    setNotificationTime: jest.fn(),
+    themePreference: "system",
+    setThemePreference: jest.fn(),
+    refreshSettings: jest.fn(),
+  };
+  return {
+    useSettings: () => mockSettings,
+    SettingsProvider: ({ children }: any) => children,
+  };
+});
+
+// Use the real themed components; jest-expo provides a React Native environment.
+import LoginScreen from "@/app/(auth)/login";
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("LoginScreen (rendered)", () => {
+  beforeEach(() => {
+    mockPush.mockReset();
+    mockSignIn.mockReset();
+  });
+
+  it("shows validation error when email or password is missing", () => {
+    const { getByText, getAllByText } = render(<LoginScreen />);
+
+    // There is a title and a button both labeled "Sign in"; press the button.
+    const signInButtons = getAllByText("Sign in");
+    fireEvent.press(signInButtons[signInButtons.length - 1]);
+
+    expect(getByText("Enter your email and password.")).toBeTruthy();
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  it("calls signIn with trimmed email and shows backend error message", async () => {
+    mockSignIn.mockResolvedValueOnce("Invalid login");
+
+    const { getByPlaceholderText, getAllByText, findByText } = render(<LoginScreen />);
+
+    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com  ");
+    fireEvent.changeText(getByPlaceholderText("••••••••"), "password123");
+
+    const signInButtons = getAllByText("Sign in");
+    fireEvent.press(signInButtons[signInButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(mockSignIn).toHaveBeenCalledTimes(1);
+      expect(mockSignIn).toHaveBeenCalledWith("user@example.com", "password123");
+    });
+
+    expect(await findByText("Invalid login")).toBeTruthy();
+  });
+
+  it("navigates to signup when the link is pressed", () => {
+    const { getByText } = render(<LoginScreen />);
+
+    fireEvent.press(getByText("Create an account"));
+
+    expect(mockPush).toHaveBeenCalledWith("/(auth)/signup");
+  });
+});
+

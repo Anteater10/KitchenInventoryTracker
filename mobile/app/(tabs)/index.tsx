@@ -17,7 +17,7 @@ import { useSettings } from "@/context/settings-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
-import WeeklyInsightsSection from "@/components/WeeklyInsightsSection";
+import WeeklyInsightsSection from "@/components/insights/WeeklyInsightsSection";
 
 export default function HomeScreen() {
   const router = useRouter();

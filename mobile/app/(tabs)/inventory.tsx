@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 50,
+    paddingBottom: 90,
   },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },

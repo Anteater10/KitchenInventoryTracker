@@ -1,17 +1,22 @@
 // mobile/components/inventoryitem.tsx
 import React, { useState } from "react";
-import { StyleSheet, View, Pressable, Platform, Modal } from 'react-native';
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
-import { IconSymbol } from './ui/icon-symbol';
-import { Item } from '../types/item';
-import { calculateDaysToExpiration, getExpirationStatusFromDate, isWithinWarningBuffer } from "../utils/expiration";
+import { StyleSheet, View, Pressable, Platform, Modal } from "react-native";
+import { ThemedText } from "./themed-text";
+import { ThemedView } from "./themed-view";
+import { IconSymbol } from "./ui/icon-symbol";
+import { Item } from "../types/item";
+import {
+  calculateDaysToExpiration,
+  getExpirationStatusFromDate,
+  isWithinWarningBuffer,
+} from "../utils/expiration";
 import { Ionicons } from "@expo/vector-icons";
 import { STATUS_COLORS } from "../utils/style-helpers";
 import { useSettings } from "@/context/settings-context";
 import DateLabelTooltip from "./DateLabelTooltip";
 import { getCategoryIcon } from "../utils/categoryMapping";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
 
 const tightenBgForDark = (rgba: string): string => {
   if (!rgba.startsWith("rgba(")) return rgba;
@@ -314,6 +319,7 @@ const styles = StyleSheet.create({
   fridgeButtonLabel: {
     fontSize: 13,
     textDecorationLine: "underline",
+    color: Colors.light.tint,
   },
   modalOverlay: {
     flex: 1,

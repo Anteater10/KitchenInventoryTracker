@@ -536,9 +536,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: "rgba(10,126,164,0.20)",
+    backgroundColor: Colors.light.tint,
   },
-  ctaText: { fontWeight: "700" },
+  ctaText: { fontWeight: "700", color: "white" },
 
   insightsSection: {
     marginBottom: 4,

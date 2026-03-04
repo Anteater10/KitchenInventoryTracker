@@ -54,8 +54,12 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
 
   return (
     <>
-      <Pressable onPress={openCamera}>
-        <Ionicons name="camera-outline" size={24} />
+      <Pressable
+        onPress={openCamera}
+        style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
+        accessibilityLabel="Open camera"
+      >
+        <Ionicons name="camera-outline" size={24} color="#fff" />
       </Pressable>
 
       <Modal visible={CameraOpen} animationType="slide">
@@ -133,6 +137,16 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
 });
 
 const styles = StyleSheet.create({
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: Colors.light.tint,
+  },
+  pillActive: { opacity: 0.85 },
+
   segmentedToggleContainer: {
     flexDirection: "row",
     alignSelf: "center",

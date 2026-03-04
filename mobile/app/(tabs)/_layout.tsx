@@ -4,7 +4,7 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme'; 
+import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 // Small helper so we can test the haptic mapping without needing React Native machinery
@@ -22,7 +22,7 @@ export default function TabLayout() {
     <Tabs
       initialRouteName="index"
       screenOptions={{
-        tabBarActiveTintColor: theme.tint,
+        tabBarActiveTintColor: colorScheme === 'dark' ? '#fff' : Colors.light.tint,
         tabBarInactiveTintColor: colorScheme === 'dark' ? '#888' : '#999',
         headerShown: false,
         // sets the tab bar background to match the app theme
@@ -71,7 +71,12 @@ export default function TabLayout() {
               hitSlop={14}
               style={styles.centerButtonWrap}
             >
-              <View style={styles.centerButtonOuter}>
+              <View
+                style={[
+                  styles.centerButtonOuter,
+                  colorScheme === 'dark' && { backgroundColor: theme.background },
+                ]}
+              >
                 <View
                   style={[
                     styles.centerButtonInner,
@@ -81,7 +86,7 @@ export default function TabLayout() {
                   <IconSymbol
                     size={28}
                     name="plus"
-                    color={colorScheme === 'dark' ? '#FFFFFF' : theme.background}
+                    color={colorScheme === 'dark' ? '#fff' : theme.background}
                   />
                 </View>
               </View>

@@ -91,6 +91,7 @@ export default function InventoryScreen() {
   }, [params.add, canEdit, router]);
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editModalVisible, setEditModalVisible] = useState(false);
   const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
   const [isProfileMenuVisible, setIsProfileMenuVisible] = useState(false);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
@@ -204,8 +205,14 @@ export default function InventoryScreen() {
     } catch (error) {
       Alert.alert("Error", "Failed to save changes to the server.");
     } finally {
-      setEditingItem(null);
+      setEditModalVisible(false);
+      setTimeout(() => setEditingItem(null), 320);
     }
+  };
+
+  const closeEditModal = () => {
+    setEditModalVisible(false);
+    setTimeout(() => setEditingItem(null), 320);
   };
 
   const markItemStatus = async (
@@ -403,10 +410,15 @@ export default function InventoryScreen() {
             const icon = getCategoryIcon(cat);
 
             return (
-              <Pressable 
-                key={cat} 
+              <Pressable
+                key={cat}
                 onPress={() => toggleCategory(cat)}
-                style={[styles.filterPill, isActive && styles.filterPillActive]}
+                style={[
+                  styles.filterPill,
+                  isActive && styles.filterPillActive,
+                  colorScheme === "dark" &&
+                    isActive && { backgroundColor: "rgba(37,99,235,0.22)" },
+                ]}
               >
                 <View style={styles.pillContent}>
                   <Ionicons 
@@ -472,7 +484,10 @@ export default function InventoryScreen() {
                 <InventoryItem
                   item={item}
                   dateAdded={dateAddedMap.get(item.id) ?? null}
-                  onPress={() => setEditingItem(item)}
+                  onPress={() => {
+                  setEditingItem(item);
+                  setEditModalVisible(true);
+                }}
                   onDeletePress={() => handleRemoveItem(item, swipeRef)}
                 />
               </Swipeable>
@@ -674,13 +689,13 @@ export default function InventoryScreen() {
         </ThemedView>
       </Modal>
 
-      <Modal visible={editingItem !== null} animationType="slide">
+      <Modal visible={editModalVisible} animationType="slide">
         {editingItem && (
           <ThemedView style={styles.modalPage}>
             <EditItemForm
               item={editingItem}
               onSubmit={handleItemUpdate}
-              onCancel={() => setEditingItem(null)}
+              onCancel={closeEditModal}
             />
           </ThemedView>
         )}
@@ -942,7 +957,7 @@ const styles = StyleSheet.create({
   },
   filterPillActive: {
     backgroundColor: "#111827",
-    paddingRight: 6, 
+    paddingRight: 6,
   },
   pillContent: {
     flexDirection: 'row', 

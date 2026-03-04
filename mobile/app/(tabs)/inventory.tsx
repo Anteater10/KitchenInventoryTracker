@@ -627,6 +627,7 @@ export default function InventoryScreen() {
           </ThemedView>
         )}
       </Modal>
+
     </ThemedView>
   );
 }

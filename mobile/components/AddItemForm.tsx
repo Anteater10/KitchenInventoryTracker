@@ -1,5 +1,5 @@
 // mobile/components/AddItemForm.tsx
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UNIT_OPTIONS, type ActivePicker, type Item, type Unit } from "@/types/item";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
@@ -23,14 +24,8 @@ import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./ui/Camera/CameraButton";
 import ScanHelpTooltip from "./ScanHelpTooltip";
 import { setDateAdded } from "@/utils/dateAddedStorage";
+import type { ScannedProduct } from "./ui/Camera/ScannedItemsList";
 
-// export default function AddItemForm({
-//   householdId,
-//   onItemAdded,
-// }: {
-//   householdId: string;
-//   onItemAdded?: (item: Item) => void;
-// }) {
 import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
@@ -49,12 +44,20 @@ export default function AddItemForm({
   householdId,
   onItemAdded,
   onCancel,
+  prefillData,
+  onPrefillConsumed,
+
 }: {
   householdId: string;
   onItemAdded?: (item: Item) => void;
   onCancel?: () => void;
+  prefillData?: ScannedProduct | null;
+  onPrefillConsumed?: () => void;
 }) {
   const { session } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
+  const [showScannedList, setShowScannedList] = useState(false);
   const colorScheme = useColorScheme() ?? "light";
   const isDark = colorScheme === "dark";
   const theme = isDark ? Colors.dark : Colors.light;
@@ -84,6 +87,29 @@ export default function AddItemForm({
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { showToast } = useToast();
+
+  useEffect(() => {
+    if (!prefillData) return;
+
+    setName(prefillData.name);
+    setCategory(getGuessedCategory(prefillData.name));
+    setQuantity(prefillData.quantity ?? 1);
+
+    if (prefillData.purchase_date) {
+      const d = new Date(prefillData.purchase_date);
+      setPurchaseDate(d);
+      setDraftPurchaseDate(d);
+    }
+
+    if (prefillData.expiration_date) {
+      const d = new Date(prefillData.expiration_date);
+      setExpirationDate(d);
+      setDraftExpirationDate(d);
+      setExpirationTouched(true);
+    }
+
+    onPrefillConsumed?.();
+  }, [prefillData]);
 
   const canSave =
     name.trim().length > 0 &&
@@ -210,10 +236,7 @@ export default function AddItemForm({
     setActivePicker(null);
   };
 
-  // const cancelHandler = () => {
-  //   setOpen(false);
-  //   resetForm();
-  // };
+
 
   const submitHandler = async () => {
     if (!canSave || isSubmitting) return;
@@ -283,7 +306,14 @@ export default function AddItemForm({
     }
   };
 
-  const centerWrapStyle = [styles.centerWrap, { backgroundColor: theme.background }];
+  const centerWrapStyle = [
+    styles.centerWrap,
+    {
+      backgroundColor: theme.background,
+      paddingTop: Math.max(18, insets.top),
+      paddingBottom: Math.max(18, insets.bottom),
+    },
+  ];
   const cardStyle = [styles.card, { backgroundColor: theme.background }];
   const titleStyle = [styles.title, { color: theme.text }];
   const labelStyle = [styles.label, { color: isDark ? labelColorDark : labelColorLight }];
@@ -357,13 +387,30 @@ export default function AddItemForm({
                   }}
                   onError={(err) => console.log("scan error:", err)}
                 />
-                <CameraButton
-                  onSuccess={(data) => {
-                    // includes OCR text + parsed from backend
-                    console.log("scan result:", data);
-                  }}
-                  onError={(err) => console.log("scan error:", err)}
-                />
+              <CameraButton
+              householdId={householdId}
+              onSuccess={(data) => console.log("scan result:", data)}
+              onError={(err) => console.log("scan error:", err)}
+              onPrefillItem={(item) => {
+                setName(item.name);
+                setCategory(getGuessedCategory(item.name));
+                setQuantity(item.quantity ?? 1);
+                if (item.purchase_date) {
+                  const d = new Date(item.purchase_date);
+                  setPurchaseDate(d);
+                  setDraftPurchaseDate(d);
+                }
+                if (item.expiration_date) {
+                  const d = new Date(item.expiration_date);
+                  setExpirationDate(d);
+                  setDraftExpirationDate(d);
+                  setExpirationTouched(true);
+                }
+              }}
+              onItemsAdded={(items) => {
+                items.forEach((item) => onItemAdded?.(item));
+              }}
+            />
               </View>
             </View>
 
@@ -412,8 +459,6 @@ export default function AddItemForm({
                 onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
                 value={String(quantity)}
                 keyboardType="numeric"
-                returnKeyType="done"
-                onSubmitEditing={() => Keyboard.dismiss()}
               />
 
               {Platform.OS === "ios" ? (
@@ -463,12 +508,13 @@ export default function AddItemForm({
               ) : (
                 <View style={styles.unitPickerWrap}>
                   <Picker
-                    selectedValue={unit}
-                    onValueChange={(val) => setUnit(val as Unit)}
-                    style={styles.unitPickerAndroid}
+                    selectedValue={draftUnit}
+                    onValueChange={(val) => setDraftUnit(val as Unit)}
+                    style={{ height: 216, backgroundColor: "white" }}
+                    itemStyle={{ color: "#111827" }}
                   >
                     {UNIT_OPTIONS.map((u) => (
-                      <Picker.Item key={u} label={u} value={u} />
+                      <Picker.Item key={u} label={u} value={u} color="#111827" />
                     ))}
                   </Picker>
                 </View>

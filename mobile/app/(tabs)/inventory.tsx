@@ -56,6 +56,7 @@ export default function InventoryScreen() {
     updateItem,
     deleteItem,
     loading,
+    refreshing,
     refreshInventory,
     invalidateStats,
   } = useInventory();
@@ -505,7 +506,7 @@ export default function InventoryScreen() {
             </View>
           }
           onRefresh={refreshInventory}
-          refreshing={loading}
+          refreshing={refreshing}
           ListEmptyComponent={!loading ? renderEmptyState : null}
           contentContainerStyle={styles.list}
         />

@@ -16,6 +16,11 @@ import { AuthProvider, useAuth } from "@/context/auth-context";
 // Mocks
 // ---------------------------------------------------------------------------
 
+jest.mock("@/lib/googleAuth", () => ({
+  __esModule: true,
+  clearBackendSession: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock("@/lib/supabase", () => {
   const mockSupabaseAuth = {
     getSession: jest.fn().mockResolvedValue({ data: { session: null } }),
@@ -152,4 +157,3 @@ describe("AuthProvider signUp", () => {
     });
   });
 });
-

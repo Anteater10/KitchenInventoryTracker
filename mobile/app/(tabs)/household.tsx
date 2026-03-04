@@ -15,6 +15,7 @@ import { ThemedView } from "@/components/themed-view";
 import UniversalHeader from "@/components/UniversalHeader";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
+import { useToast } from "@/context/toast-context";
 import { supabase } from "@/lib/supabase";
 
 type Household = { id: string; name: string; invite_code: string | null };
@@ -56,6 +57,8 @@ export default function HouseholdTabScreen() {
   const otherMemberships = memberships.filter(
     (m) => m.household_id !== activeHouseholdId,
   );
+
+  const { showToast } = useToast();
 
   useEffect(() => {
     const loadHouseholds = async () => {
@@ -173,6 +176,11 @@ export default function HouseholdTabScreen() {
       await setActiveHouseholdId(data.household.id);
       router.replace("/(tabs)/household");
       setHouseholdName("");
+      if (typeof data.message === "string" && data.message.trim().length > 0) {
+        showToast(data.message.trim(), "success");
+      } else {
+        showToast("Household created.", "success");
+      }
     } catch {
       setError("Failed to create household.");
     } finally {
@@ -209,6 +217,11 @@ export default function HouseholdTabScreen() {
       await setActiveHouseholdId(data.household.id);
       router.replace("/(tabs)/household");
       setJoinCode("");
+      if (typeof data.message === "string" && data.message.trim().length > 0) {
+        showToast(data.message.trim(), "success");
+      } else {
+        showToast("Joined household.", "success");
+      }
     } catch {
       setError("Failed to join household.");
     } finally {
@@ -243,6 +256,11 @@ export default function HouseholdTabScreen() {
           ...prev,
           [householdId]: { ...prev[householdId], invite_code: code },
         }));
+      }
+      if (typeof data.message === "string" && data.message.trim().length > 0) {
+        showToast(data.message.trim(), "success");
+      } else if (code) {
+        showToast("Invite code ready to share.", "success");
       }
     } catch {
       setError("Failed to generate invite code.");
@@ -315,6 +333,11 @@ export default function HouseholdTabScreen() {
 
               await refreshProfile();
               router.replace("/(tabs)/household");
+              if (typeof data.message === "string" && data.message.trim().length > 0) {
+                showToast(data.message.trim(), "success");
+              } else {
+                showToast("Household deleted.", "success");
+              }
             } catch {
               setError("Failed to delete household.");
             } finally {
@@ -361,6 +384,11 @@ export default function HouseholdTabScreen() {
               }
               await refreshProfile();
               router.replace("/(tabs)/household");
+              if (typeof data.message === "string" && data.message.trim().length > 0) {
+                showToast(data.message.trim(), "success");
+              } else {
+                showToast("You left the household.", "success");
+              }
             } catch {
               setError("Failed to leave household.");
             } finally {

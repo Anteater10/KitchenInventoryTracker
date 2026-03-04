@@ -17,6 +17,7 @@ import { InventoryProvider } from "@/context/inventory-context";
 import { SettingsProvider } from "@/context/settings-context";
 import { initializeNotifications, weeklySummaryNotification } from "@/utils/notifications";
 import { useAuth } from "@/context/auth-context";
+import { ToastProvider } from "@/context/toast-context";
 
 function RootLayoutInner() {
   const router = useRouter();
@@ -57,7 +58,9 @@ export default function RootLayout() {
       <AuthProvider>
         <SettingsProvider>
           <InventoryProvider>
-            <RootLayoutInner />
+            <ToastProvider>
+              <RootLayoutInner />
+            </ToastProvider>
           </InventoryProvider>
         </SettingsProvider>
       </AuthProvider>

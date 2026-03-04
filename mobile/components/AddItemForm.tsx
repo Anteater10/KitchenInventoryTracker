@@ -26,6 +26,7 @@ import type { ScannedProduct } from "./ui/Camera/ScannedItemsList";
 import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
+import { useToast } from "@/context/toast-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function AddItemForm({
@@ -65,6 +66,9 @@ export default function AddItemForm({
   // prevents auto-default from overriding user's manual choice
   const [expirationTouched, setExpirationTouched] = useState(false);
 
+  // prevents auto-categorization from overriding user's manual choice
+  const [categoryTouched, setCategoryTouched] = useState(false);
+
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -92,6 +96,7 @@ export default function AddItemForm({
     onPrefillConsumed?.();
   }, [prefillData]);
 
+  const { showToast } = useToast();
 
   const canSave =
     name.trim().length > 0 &&
@@ -111,9 +116,11 @@ export default function AddItemForm({
 
   const handleNameChange = (t: string) => {
     setName(t);
-    // auto categorize
+    // auto categorize (unless user has manually chosen a category)
     const guessed = getGuessedCategory(t);
-    setCategory(guessed);
+    if (!categoryTouched) {
+      setCategory(guessed);
+    }
     // auto expire
     applySmartExpiration(t, purchaseDate ?? new Date());
   };
@@ -210,6 +217,9 @@ export default function AddItemForm({
     setDraftExpirationDate(now);
     setExpirationTouched(false);
 
+    setCategory("Other");
+    setCategoryTouched(false);
+
     setActivePicker(null);
   };
 
@@ -245,6 +255,12 @@ export default function AddItemForm({
 
     if (!res.ok || data.ok === false) {
       console.log("Create failed:", res.status, data);
+      showToast(
+        typeof data?.message === "string" && data.message.trim().length > 0
+          ? data.message.trim()
+          : "Failed to add item.",
+        "error",
+      );
       setIsSubmitting(false);
       return;
     }
@@ -270,6 +286,11 @@ export default function AddItemForm({
     resetForm();
     setIsSubmitting(false);
     onCancel?.();
+    if (typeof data.message === "string" && data.message.trim().length > 0) {
+      showToast(data.message.trim(), "success");
+    } else {
+      showToast("Item added to inventory.", "success");
+    }
   };
 
   return (
@@ -326,28 +347,31 @@ export default function AddItemForm({
           returnKeyType="done"
         />
 
-        <Text style={styles.label}>Category</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-          {CATEGORIES.map((cat) => {
-            const isActive = category === cat;
-            const icon = getCategoryIcon(cat);
-
-            return (
-              <Pressable
-                key={cat}
-                onPress={() => setCategory(cat)}
-                style={[styles.filterPill, isActive && styles.filterPillActive]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
-                  <Text style={[styles.pillText, isActive && styles.activeText]}>
-                    {cat}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+            <Text style={styles.label}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+                {CATEGORIES.map((cat) => {
+                  const isActive = category === cat;
+                  const icon = getCategoryIcon(cat);
+                  
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => {
+                        setCategory(cat);
+                        setCategoryTouched(true);
+                      }}
+                      style={[styles.filterPill, isActive && styles.filterPillActive]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
+                        <Text style={[styles.pillText, isActive && styles.activeText]}>
+                          {cat}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
         <Text style={styles.label}>Quantity *</Text>
         <View style={styles.quantityRow}>

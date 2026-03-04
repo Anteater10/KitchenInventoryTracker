@@ -198,15 +198,12 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
         <Pressable
           onPress={onDeletePress}
           style={({ pressed }) => [
-            styles.trashButton,
+            styles.removeButton,
             pressed && { opacity: 0.6 },
           ]}
         >
-          {isApple ? (
-            <IconSymbol name="trash" size={18} color="#FF3B30" />
-          ) : (
-            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
-          )}
+          <Ionicons name="close-circle-outline" size={20} color="#888" />
+          <ThemedText style={styles.removeLabel}>Remove</ThemedText>
         </Pressable>
       )}
     </ThemedView>
@@ -263,12 +260,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
   },
-  trashButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+  removeButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: "rgba(0,0,0,0.02)",
+    gap: 2,
+  },
+  removeLabel: {
+    fontSize: 10,
+    color: "#888",
   },
   fridgeButtonLabel: {
     fontSize: 13,

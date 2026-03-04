@@ -319,7 +319,7 @@ function ProfilesInner() {
 
               {isGoogleLinked && !canUnlinkGoogle ? (
                 <Text style={[styles.sectionSubtitle, { color: ui.subtext, marginTop: 8 }]}>
-                  You can't unlink Google unless you have an email/password sign-in set up.
+                  You cannot unlink Google unless you have an email/password sign-in set up.
                 </Text>
               ) : null}
 

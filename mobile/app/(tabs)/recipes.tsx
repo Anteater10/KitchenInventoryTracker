@@ -14,6 +14,7 @@ import UniversalHeader from "@/components/UniversalHeader";
 import { Recipe } from "@/types/recipe";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import { Colors } from "@/constants/theme";
 
 export default function RecipesScreen() {
   const router = useRouter();
@@ -111,7 +112,7 @@ export default function RecipesScreen() {
 
       {loading && recipes.length === 0 ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={Colors.light.tint} />
           <ThemedText style={styles.loadingText}>Finding recipes...</ThemedText>
         </View>
       ) : (

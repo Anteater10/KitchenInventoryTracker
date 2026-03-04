@@ -117,7 +117,7 @@ export default function HomeScreen() {
           <Ionicons
             name="cart-outline"
             size={20}
-            color="#007AFF"
+            color={Colors.light.tint}
             style={styles.shopSmarterIcon}
           />
           <ThemedText style={styles.shopSmarterTitle}>Shop Smarter</ThemedText>
@@ -189,7 +189,7 @@ export default function HomeScreen() {
             <Ionicons
               name="stats-chart"
               size={22}
-              color="#007AFF"
+              color={Colors.light.tint}
               style={styles.insightsTitleIcon}
             />
             <ThemedText style={styles.insightsTitle}>Weekly insights</ThemedText>
@@ -217,7 +217,7 @@ export default function HomeScreen() {
                 </View>
                 <ActivityIndicator
                   size="small"
-                  color="#007AFF"
+                  color={Colors.light.tint}
                   style={styles.insightLoader}
                 />
               </View>
@@ -304,7 +304,7 @@ export default function HomeScreen() {
 
                 <View style={styles.insightCard}>
                   <View style={styles.insightCardTitleRow}>
-                    <Ionicons name="wallet-outline" size={20} color="#007AFF" />
+                    <Ionicons name="wallet-outline" size={20} color={Colors.light.tint} />
                     <ThemedText style={styles.insightCardTitle}>
                       Money saved
                     </ThemedText>
@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingTop: 20,
     paddingHorizontal: 20,
-    paddingBottom: 90,
+    paddingBottom: 100,
   },
   headerTitle: {
     textAlign: "center",
@@ -553,9 +553,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: "rgba(10,126,164,0.20)",
+    backgroundColor: Colors.light.tint,
   },
-  ctaText: { fontWeight: "700" },
+  ctaText: { fontWeight: "700", color: "white" },
 
   insightsSection: {
     marginBottom: 4,

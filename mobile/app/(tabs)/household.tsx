@@ -19,6 +19,8 @@ import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useToast } from "@/context/toast-context";
 import { supabase } from "@/lib/supabase";
+import { Colors } from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 
 type Household = { id: string; name: string; invite_code: string | null };
 type MemberRow = { user_id: string; display_name: string | null; role: string };
@@ -31,6 +33,10 @@ export default function HouseholdTabScreen() {
     setActiveHouseholdId,
     refreshProfile,
   } = useAuth();
+
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
+  const theme = Colors[colorScheme ?? "light"];
 
   const [householdName, setHouseholdName] = useState("");
   const [joinCode, setJoinCode] = useState("");
@@ -644,7 +650,15 @@ export default function HouseholdTabScreen() {
             value={householdName}
             onChangeText={setHouseholdName}
             placeholder="e.g. Apartment 4B"
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: theme.text,
+                borderColor:
+                  colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+              },
+            ]}
+            placeholderTextColor={theme.icon}
           />
           <Pressable
             style={[styles.primaryBtn, submitting && styles.btnDisabled]}
@@ -661,9 +675,17 @@ export default function HouseholdTabScreen() {
             value={joinCode}
             onChangeText={setJoinCode}
             placeholder="Invite code (e.g. KIT-XJ9L)"
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: theme.text,
+                borderColor:
+                  colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+              },
+            ]}
             autoCapitalize="characters"
             autoCorrect={false}
+            placeholderTextColor={theme.icon}
           />
           <Pressable
             style={[styles.secondaryBtn, submitting && styles.btnDisabled]}
@@ -749,9 +771,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 10,
-    backgroundColor: "rgba(37,99,235,0.15)",
+    backgroundColor: "rgba(37,99,235,0.20)",
   },
-  copyBtnText: { fontSize: 14, fontWeight: "600", color: "#2563EB" },
+  copyBtnText: { fontSize: 14, fontWeight: "600", color: Colors.light.tint },
   shareBtn: {
     paddingVertical: 8,
     paddingHorizontal: 14,
@@ -766,7 +788,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(37,99,235,0.15)",
     alignSelf: "flex-start",
   },
-  generateCodeText: { color: "#2563EB", fontWeight: "600" },
+  generateCodeText: { color: Colors.light.tint, fontWeight: "600" },
   memberRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -789,7 +811,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   householdListRowActive: {
-    borderColor: "#2563EB",
+    borderColor: Colors.light.tint,
     backgroundColor: "rgba(37,99,235,0.08)",
   },
   rowMain: { flex: 1 },
@@ -800,7 +822,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textTransform: "capitalize",
   },
-  activePill: { color: "#2563EB", fontWeight: "700", fontSize: 12 },
+  activePill: { color: Colors.light.tint, fontWeight: "700", fontSize: 12 },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -819,22 +841,21 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textTransform: "capitalize",
   },
-  switchAction: { color: "#2563EB", fontWeight: "700" },
+  switchAction: { color: Colors.light.tint, fontWeight: "700" },
   input: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 14,
     fontSize: 16,
-    backgroundColor: "rgba(255,255,255,0.9)",
   },
   primaryBtn: {
     marginTop: 12,
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
-    backgroundColor: "#111827",
+    backgroundColor: Colors.light.tint,
   },
   primaryText: { color: "white", fontWeight: "700" },
   secondaryBtn: {
@@ -842,9 +863,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
-    backgroundColor: "rgba(37,99,235,0.12)",
+    backgroundColor: "rgba(37,99,235,0.20)",
   },
-  secondaryText: { color: "#2563EB", fontWeight: "700" },
+  secondaryText: { color: Colors.light.tint, fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },
   deleteHint: { opacity: 0.8, marginBottom: 10 },
   dangerBtn: {

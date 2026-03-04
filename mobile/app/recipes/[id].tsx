@@ -56,7 +56,7 @@ export default function RecipeDetailsScreen() {
   if (loading) {
     return (
       <ThemedView style={styles.centered}>
-        <ActivityIndicator size="large" color="#007AFF" />
+        <ActivityIndicator size="large" color={Colors.light.tint} />
       </ThemedView>
     );
   }
@@ -93,7 +93,7 @@ export default function RecipeDetailsScreen() {
             pressed && { opacity: 0.7 }
           ]}
         >
-          <Ionicons name="chevron-back" size={24} color="#007AFF" />
+          <Ionicons name="chevron-back" size={24} color={Colors.light.tint} />
         </Pressable>
       </View>
 
@@ -209,16 +209,16 @@ const styles = StyleSheet.create({
     fontWeight: 'bold', 
     marginTop: 32, 
     marginBottom: 16,
-    color: '#007AFF' 
+    color: Colors.light.tint, 
   },
   ingredientRow: { flexDirection: 'row', marginBottom: 8 },
-  bullet: { marginRight: 8, color: '#007AFF', fontWeight: 'bold' },
+  bullet: { marginRight: 8, color: Colors.light.tint, fontWeight: 'bold' },
   stepRow: { flexDirection: 'row', marginBottom: 16, gap: 12 },
   stepNumber: { 
     fontSize: 14, 
     fontWeight: 'bold', 
-    color: '#007AFF', 
-    backgroundColor: 'rgba(0,122,255,0.1)', 
+    color: Colors.light.tint, 
+    backgroundColor: 'rgba(37,99,235,0.1)', 
     width: 24, 
     height: 24, 
     borderRadius: 12, 
@@ -227,5 +227,5 @@ const styles = StyleSheet.create({
   },
   bodyText: { fontSize: 16, lineHeight: 24, opacity: 0.8, flex: 1 },
   errorText: { marginBottom: 20, opacity: 0.7 },
-  retryButton: { backgroundColor: '#007AFF', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 15 },
+  retryButton: { backgroundColor: Colors.light.tint, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 15 },
 });

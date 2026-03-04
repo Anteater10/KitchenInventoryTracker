@@ -16,6 +16,7 @@ import {
   getCategoryGuidance,
   inferCategoryFromName,
 } from "@/constants/dateGuidance";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 
 type Props = {
   itemName: string;
@@ -30,9 +31,12 @@ export default function DateLabelTooltip({
   category,
   dateType = "Expiration",
   iconSize = 18,
-  iconColor = "#4B5563",
+  iconColor,
 }: Props) {
   const [visible, setVisible] = useState(false);
+  const colorScheme = useColorScheme() ?? "light";
+  const isDark = colorScheme === "dark";
+  const resolvedIconColor = iconColor ?? (isDark ? "#9BA1A6" : "#4B5563");
 
   const resolvedCategory =
     category ?? inferCategoryFromName(itemName) ?? "generic";
@@ -52,7 +56,7 @@ export default function DateLabelTooltip({
         <Ionicons
           name="information-circle-outline"
           size={iconSize}
-          color={iconColor}
+          color={resolvedIconColor}
         />
       </Pressable>
       <Modal
@@ -64,25 +68,25 @@ export default function DateLabelTooltip({
         <TouchableWithoutFeedback onPress={() => setVisible(false)}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback>
-              <View style={styles.card}>
-                <Text style={styles.heading}>Date label guidance</Text>
-                <Text style={styles.itemName} numberOfLines={2}>
+              <View style={[styles.card, isDark && styles.cardDark]}>
+                <Text style={[styles.heading, isDark && styles.headingDark]}>Date label guidance</Text>
+                <Text style={[styles.itemName, isDark && styles.itemNameDark]} numberOfLines={2}>
                   {itemName}
                 </Text>
 
                 <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>
+                  <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>
                     {dateType} — quality vs safety
                   </Text>
-                  <Text style={styles.bodyText}>{labelExplanation}</Text>
+                  <Text style={[styles.bodyText, isDark && styles.bodyTextDark]}>{labelExplanation}</Text>
                 </View>
 
                 <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>Storage guidance</Text>
-                  <Text style={styles.bodyText}>{categoryText}</Text>
+                  <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>Storage guidance</Text>
+                  <Text style={[styles.bodyText, isDark && styles.bodyTextDark]}>{categoryText}</Text>
                 </View>
 
-                <Text style={styles.disclaimer}>{DISCLAIMER}</Text>
+                <Text style={[styles.disclaimer, isDark && styles.disclaimerDark]}>{DISCLAIMER}</Text>
               </View>
             </TouchableWithoutFeedback>
           </View>
@@ -110,17 +114,28 @@ const styles = StyleSheet.create({
     backgroundColor: "white",
     padding: 18,
   },
+  cardDark: {
+    backgroundColor: "#262626",
+    borderWidth: 1,
+    borderColor: "#3F3F46",
+  },
   heading: {
     fontSize: 16,
     fontWeight: "700",
     marginBottom: 4,
     color: "#111827",
   },
+  headingDark: {
+    color: "#F9FAFB",
+  },
   itemName: {
     fontSize: 14,
     fontWeight: "500",
     color: "#374151",
     marginBottom: 12,
+  },
+  itemNameDark: {
+    color: "#D1D5DB",
   },
   section: {
     marginBottom: 10,
@@ -131,14 +146,23 @@ const styles = StyleSheet.create({
     color: "#111827",
     marginBottom: 4,
   },
+  sectionTitleDark: {
+    color: "#F3F4F6",
+  },
   bodyText: {
     fontSize: 13,
     color: "#4B5563",
+  },
+  bodyTextDark: {
+    color: "#D1D5DB",
   },
   disclaimer: {
     marginTop: 10,
     fontSize: 12,
     color: "#6B7280",
+  },
+  disclaimerDark: {
+    color: "#9CA3AF",
   },
 });
 

@@ -5,7 +5,8 @@
 // mobile/constants/theme.ts
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
+// Global accent blue for the app (light); dark uses white for active tabs
+const tintColorLight = '#2563EB';
 const tintColorDark = '#fff';
 
 export const Colors = {

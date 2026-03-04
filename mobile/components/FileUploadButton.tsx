@@ -14,6 +14,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
+import { Colors } from "@/constants/theme";
 
 type PickedFile = { uri: string; name: string; mimeType: string };
 type PendingPick = "album" | "files" | null;
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
   },
   pillActive: { opacity: 0.85 },
 
@@ -316,7 +317,7 @@ const styles = StyleSheet.create({
 
   actions: { flexDirection: "row", gap: 10, marginTop: 14 },
   actionBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: "center" },
-  primary: { backgroundColor: "#007AFF" },
+  primary: { backgroundColor: Colors.light.tint },
   secondary: { backgroundColor: "#E5E7EB" },
   disabled: { opacity: 0.7 },
 

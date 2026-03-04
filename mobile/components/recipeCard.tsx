@@ -5,6 +5,17 @@ import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
 import { Recipe } from "@/types/recipe";
 import { getScoreStyle } from "@/utils/style-helpers";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+
+// Keep the same hue for the score pill, but tweak alpha in dark mode
+const adjustAlpha = (rgba: string, alpha: number): string => {
+  if (!rgba.startsWith("rgba(")) return rgba;
+  const inner = rgba.slice(5, -1);
+  const parts = inner.split(",");
+  if (parts.length !== 4) return rgba;
+  const [r, g, b] = parts;
+  return `rgba(${r.trim()},${g.trim()},${b.trim()},${alpha})`;
+};
 
 export default function RecipeCard({
   recipe,
@@ -15,6 +26,7 @@ export default function RecipeCard({
 }) {
   const score = recipe.kit_match?.score ?? 0;
   const theme = getScoreStyle(score);
+  const colorScheme = useColorScheme() ?? "light";
 
   return (
     <Pressable onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.7 }}>
@@ -23,7 +35,18 @@ export default function RecipeCard({
           <View style={styles.titleContainer}>
             <ThemedText style={styles.title}>{recipe.title}</ThemedText>
             
-            <View style={[styles.scorePill, { borderColor: theme.border, backgroundColor: theme.bg }]}>
+            <View
+              style={[
+                styles.scorePill,
+                {
+                  borderColor: theme.border,
+                  backgroundColor:
+                    colorScheme === "dark"
+                      ? adjustAlpha(theme.bg, 0.16)
+                      : theme.bg,
+                },
+              ]}
+            >
               <Ionicons 
                 name={score >= 75 ? "leaf" : "analytics-outline"} 
                 size={10} 

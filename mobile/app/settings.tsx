@@ -265,7 +265,7 @@ export default function SettingsScreen() {
                   borderColor:
                     colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
                   backgroundColor:
-                    colorScheme === "dark" ? "rgba(15,23,42,0.9)" : "#F9FAFB",
+                    colorScheme === "dark" ? "transparent" : "#F9FAFB",
                 },
               ]}
               onPress={handleOpenTimePicker}

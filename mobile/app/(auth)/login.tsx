@@ -4,10 +4,14 @@ import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/context/auth-context";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
 
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
+  const theme = useColorScheme();
+  const isDark = theme === "dark";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,7 +43,8 @@ export default function LoginScreen() {
           onChangeText={setEmail}
           autoCapitalize="none"
           keyboardType="email-address"
-          style={styles.input}
+          style={[styles.input, isDark && styles.inputDark]}
+          placeholderTextColor={isDark ? Colors.dark.icon : Colors.light.icon}
           placeholder="you@domain.com"
         />
       </View>
@@ -50,7 +55,8 @@ export default function LoginScreen() {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
-          style={styles.input}
+          style={[styles.input, isDark && styles.inputDark]}
+          placeholderTextColor={isDark ? Colors.dark.icon : Colors.light.icon}
           placeholder="••••••••"
         />
       </View>
@@ -84,6 +90,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
+    backgroundColor: Colors.light.background,
+    color: Colors.light.text,
+  },
+  inputDark: {
+    borderColor: Colors.dark.icon,
+    backgroundColor: Colors.dark.background,
+    color: Colors.dark.text,
   },
   error: { color: "#DC2626", marginTop: 8 },
   primaryBtn: {

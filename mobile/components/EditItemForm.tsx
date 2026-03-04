@@ -15,7 +15,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { Item, ItemPayload } from "@/types/item";
+import { Picker } from "@react-native-picker/picker";
+import { Item, ItemPayload, UNIT_OPTIONS, type Unit } from "@/types/item";
 import DateLabelTooltip from "./DateLabelTooltip";
 
 type EditItemFormProps = {
@@ -32,6 +33,10 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
   const [display_name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState<number>(item.quantity);
   const [category, setCategory] = useState(item.category || "Other");
+
+  const [unit, setUnit] = useState<Unit>((item.unit as Unit) || "ea");
+  const [unitOpen, setUnitOpen] = useState(false);
+  const [draftUnit, setDraftUnit] = useState<Unit>((item.unit as Unit) || "ea");
 
   const [purchaseDate, setPurchaseDate] = useState<Date | null>(
     item.purchase_date ? new Date(item.purchase_date) : null
@@ -53,10 +58,11 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
       display_name.trim() !== item.name ||
       quantity !== item.quantity ||
       category !== item.category ||
+      unit !== ((item.unit as Unit) || "ea") ||
       purchaseIso !== (item.purchase_date ?? null) ||
       expIso !== (item.expiration_date ?? null)
     );
-  }, [display_name, quantity, category, purchaseDate, expirationDate, item]);
+  }, [display_name, quantity, category, unit, purchaseDate, expirationDate, item]);
 
   const canSave = useMemo(() => {
     const nameOk = display_name.trim().length > 0;
@@ -116,6 +122,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
       display_name: display_name.trim(),
       category: category,
       quantity,
+      unit,
       purchase_date: purchaseDate ? toISODate(purchaseDate) : null,
       expiration_date: expirationDate ? toISODate(expirationDate) : null,
     };
@@ -141,15 +148,99 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
         />
 
         <Text style={styles.label}>Quantity *</Text>
-        <TextInput
-          value={String(quantity)}
-          keyboardType="numeric"
-          onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
-          style={styles.input}
-          placeholderTextColor="#9CA3AF"
-          returnKeyType="done"
-          onSubmitEditing={() => Keyboard.dismiss()}
-        />
+        <View style={styles.quantityRow}>
+          <TextInput
+            value={String(quantity)}
+            keyboardType="numeric"
+            onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
+            style={[styles.input, styles.quantityInput]}
+            placeholderTextColor="#9CA3AF"
+            returnKeyType="done"
+            onSubmitEditing={() => Keyboard.dismiss()}
+          />
+
+          {Platform.OS === "ios" ? (
+            <>
+              <Pressable
+                onPress={() => {
+                  setDraftUnit(unit);
+                  setUnitOpen(true);
+                }}
+                style={styles.unitDropdown}
+              >
+                <Text style={styles.unitDropdownText}>{unit}</Text>
+                <Ionicons name="chevron-down" size={16} color="#6B7280" />
+              </Pressable>
+
+              <Modal visible={unitOpen} transparent animationType="fade">
+                <Pressable style={styles.backdrop} onPress={() => setUnitOpen(false)} />
+                <View style={styles.unitSheet}>
+                  <View style={styles.unitSheetHeader}>
+                    <Pressable onPress={() => setUnitOpen(false)} style={styles.sheetBtn}>
+                      <Text style={styles.sheetBtnText}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setUnit(draftUnit);
+                        setUnitOpen(false);
+                      }}
+                      style={styles.sheetBtn}
+                    >
+                      <Text style={[styles.sheetBtnText, { fontWeight: "700" }]}>Done</Text>
+                    </Pressable>
+                  </View>
+
+                  <Picker
+                    selectedValue={draftUnit}
+                    onValueChange={(val) => setDraftUnit(val as Unit)}
+                    style={{ height: 216, backgroundColor: "white" }}
+                    itemStyle={{ color: "#111827" }}
+                  >
+                    {UNIT_OPTIONS.map((u) => (
+                      <Picker.Item key={u} label={u} value={u} color="#111827" />
+                    ))}
+                  </Picker>
+                </View>
+              </Modal>
+            </>
+          ) : (
+            <Pressable
+              style={styles.unitDropdown}
+              onPress={() => setUnitOpen(!unitOpen)}
+            >
+              <Text style={styles.unitDropdownText}>{unit}</Text>
+              <Ionicons name="chevron-down" size={16} color="#6B7280" />
+            </Pressable>
+          )}
+        </View>
+
+        {/* Android unit dropdown list */}
+        {Platform.OS !== "ios" && unitOpen && (
+          <View style={styles.unitDropdownList}>
+            {UNIT_OPTIONS.map((u) => (
+              <Pressable
+                key={u}
+                onPress={() => {
+                  setUnit(u);
+                  setUnitOpen(false);
+                }}
+                style={[
+                  styles.unitDropdownItem,
+                  u === unit && styles.unitDropdownItemActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.unitDropdownItemText,
+                    u === unit && styles.unitDropdownItemTextActive,
+                  ]}
+                >
+                  {u}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
 
         <Text style={styles.label}>Category</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
@@ -281,15 +372,91 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  input: { 
-    borderWidth: 1, 
-    borderColor: "#E5E7EB", 
-    borderRadius: 12, 
-    padding: 10, 
+  input: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    padding: 10,
     fontSize: 16,
     color: "#111827",
     backgroundColor: "white",
   },
+  quantityRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+  },
+  quantityInput: {
+    flex: 1,
+    height: 44,
+  },
+  unitDropdown: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 44,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    backgroundColor: "#F9FAFB",
+  },
+  unitDropdownText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#111827",
+  },
+  unitDropdownList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingVertical: 4,
+  },
+  unitDropdownItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  unitDropdownItemActive: {
+    backgroundColor: "#111827",
+    borderColor: "#111827",
+  },
+  unitDropdownItemText: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: "#4B5563",
+  },
+  unitDropdownItemTextActive: {
+    color: "white",
+    fontWeight: "600",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  unitSheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "white",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    overflow: "hidden",
+  },
+  unitSheetHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E7EB",
+  },
+  sheetBtn: { padding: 6 },
+  sheetBtnText: { fontSize: 16, color: "#111827" },
   dateRow: { flexDirection: "row", gap: 10, alignItems: "center" },
   dateButton: { 
     borderWidth: 1, 

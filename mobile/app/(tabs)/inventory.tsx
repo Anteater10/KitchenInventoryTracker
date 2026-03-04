@@ -374,7 +374,7 @@ export default function InventoryScreen() {
               pressed && { opacity: 0.75 },
             ]}
           >
-            <Ionicons name="trash-outline" size={22} color="#fff" />
+            <Ionicons name="close-circle-outline" size={22} color="#fff" />
           </Pressable>
         </Animated.View>
       </View>

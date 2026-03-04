@@ -682,7 +682,7 @@ export default function InventoryScreen() {
         }}
         onError={(msg) => Alert.alert("Upload Error", msg)}
       />
-      <CameraButton
+      {/* <CameraButton
         ref={cameraRef}
         onSuccess={({data, mode}) => {
           if(mode === "receipt"){
@@ -690,7 +690,7 @@ export default function InventoryScreen() {
           }
         }}
         onError={(msg) => Alert.alert("Camera Error", msg)}
-      />
+      /> */}
     </ThemedView>
   );
 }

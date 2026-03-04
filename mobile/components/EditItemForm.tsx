@@ -175,15 +175,26 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
   const modalSheetStyle = [styles.modalSheet, { backgroundColor: theme.background }];
   const modalDoneTextStyle = [styles.modalDoneText, { color: theme.text }];
   const pickerTextColor = theme.text;
+  const unitDropdownStyle = [
+    styles.unitDropdown,
+    {
+      borderColor: isDark ? inputBorderDark : inputBorderLight,
+      backgroundColor: theme.background,
+    },
+  ];
+  const unitDropdownTextStyle = [styles.unitDropdownText, { color: theme.text }];
+  const unitSheetStyle = [styles.unitSheet, { backgroundColor: theme.background }];
+  const unitSheetHeaderStyle = [
+    styles.unitSheetHeader,
+    { borderBottomColor: isDark ? inputBorderDark : inputBorderLight },
+  ];
+  const sheetBtnTextStyle = [styles.sheetBtnText, { color: theme.text }];
   const btnGhostStyle = [
     styles.btnGhost,
     { borderColor: isDark ? inputBorderDark : inputBorderLight },
   ];
   const btnGhostTextStyle = [styles.btnGhostText, { color: theme.text }];
-  const saveBtnStyle = [
-    styles.btn,
-    isDark && { backgroundColor: "#2563EB" },
-  ];
+  const saveBtnStyle = [styles.btn, { backgroundColor: Colors.light.tint }];
   const saveBtnTextStyle = [styles.btnText];
   const filterPillStyle = (active: boolean) => [
     styles.filterPill,
@@ -222,8 +233,8 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
             value={String(quantity)}
             keyboardType="numeric"
             onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
-            style={[styles.input, styles.quantityInput]}
-            placeholderTextColor="#9CA3AF"
+            style={[inputStyle, styles.quantityInput]}
+            placeholderTextColor={isDark ? placeholderDark : placeholderLight}
             returnKeyType="done"
             onSubmitEditing={() => Keyboard.dismiss()}
           />
@@ -235,18 +246,18 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
                   setDraftUnit(unit);
                   setUnitOpen(true);
                 }}
-                style={styles.unitDropdown}
+                style={unitDropdownStyle}
               >
-                <Text style={styles.unitDropdownText}>{unit}</Text>
+                <Text style={unitDropdownTextStyle}>{unit}</Text>
                 <Ionicons name="chevron-down" size={16} color="#6B7280" />
               </Pressable>
 
               <Modal visible={unitOpen} transparent animationType="fade">
                 <Pressable style={styles.backdrop} onPress={() => setUnitOpen(false)} />
-                <View style={styles.unitSheet}>
-                  <View style={styles.unitSheetHeader}>
+                <View style={unitSheetStyle}>
+                  <View style={unitSheetHeaderStyle}>
                     <Pressable onPress={() => setUnitOpen(false)} style={styles.sheetBtn}>
-                      <Text style={styles.sheetBtnText}>Cancel</Text>
+                      <Text style={sheetBtnTextStyle}>Cancel</Text>
                     </Pressable>
                     <Pressable
                       onPress={() => {
@@ -255,18 +266,18 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
                       }}
                       style={styles.sheetBtn}
                     >
-                      <Text style={[styles.sheetBtnText, { fontWeight: "700" }]}>Done</Text>
+                      <Text style={[sheetBtnTextStyle, { fontWeight: "700" }]}>Done</Text>
                     </Pressable>
                   </View>
 
                   <Picker
                     selectedValue={draftUnit}
                     onValueChange={(val) => setDraftUnit(val as Unit)}
-                    style={{ height: 216, backgroundColor: "white" }}
-                    itemStyle={{ color: "#111827" }}
+                    style={{ height: 216, backgroundColor: theme.background }}
+                    itemStyle={{ color: theme.text }}
                   >
                     {UNIT_OPTIONS.map((u) => (
-                      <Picker.Item key={u} label={u} value={u} color="#111827" />
+                      <Picker.Item key={u} label={u} value={u} color={theme.text} />
                     ))}
                   </Picker>
                 </View>
@@ -274,10 +285,10 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
             </>
           ) : (
             <Pressable
-              style={styles.unitDropdown}
+              style={unitDropdownStyle}
               onPress={() => setUnitOpen(!unitOpen)}
             >
-              <Text style={styles.unitDropdownText}>{unit}</Text>
+              <Text style={unitDropdownTextStyle}>{unit}</Text>
               <Ionicons name="chevron-down" size={16} color="#6B7280" />
             </Pressable>
           )}
@@ -295,13 +306,26 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
                 }}
                 style={[
                   styles.unitDropdownItem,
-                  u === unit && styles.unitDropdownItemActive,
+                  {
+                    backgroundColor: isDark 
+                      ? "rgba(255,255,255,0.08)"
+                      : "rgba(150,150,150,0.1)",
+                    borderColor: isDark ? inputBorderDark : "transparent",
+                  },
+                  u === unit &&   
+                    (isDark
+                      ? { backgroundColor: theme.tint, borderColor: theme.tint }
+                      : styles.unitDropdownItemActive),
                 ]}
               >
                 <Text
                   style={[
                     styles.unitDropdownItemText,
-                    u === unit && styles.unitDropdownItemTextActive,
+                    { color: isDark ? labelColorDark : "#4B5563" },
+                    u === unit &&
+                      (isDark
+                        ? { color: "#151718", fontWeight: "600" }
+                        : styles.unitDropdownItemTextActive),
                   ]}
                 >
                   {u}
@@ -464,14 +488,11 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
     borderRadius: 12,
-    backgroundColor: "#F9FAFB",
   },
   unitDropdownText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#111827",
   },
   unitDropdownList: {
     flexDirection: "row",
@@ -483,9 +504,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: "rgba(150,150,150,0.1)",
     borderWidth: 1,
-    borderColor: "transparent",
   },
   unitDropdownItemActive: {
     backgroundColor: "#111827",
@@ -494,7 +513,6 @@ const styles = StyleSheet.create({
   unitDropdownItemText: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#4B5563",
   },
   unitDropdownItemTextActive: {
     color: "white",

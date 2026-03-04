@@ -336,7 +336,7 @@ export default function AddItemForm({
     active ? (isDark ? "#151718" : "white") : (isDark ? labelColorDark : "#4B5563");
   const cancelBtnStyle = [styles.btn, styles.btnGhost, { borderColor: isDark ? inputBorderDark : inputBorderLight }];
   const cancelBtnTextStyle = [styles.btnText, styles.btnGhostText, { color: theme.text }];
-  const saveBtnStyle = [styles.btn, isDark && { backgroundColor: "#2563EB" }];
+  const saveBtnStyle = [styles.btn, { backgroundColor: Colors.light.tint }];
 
   return (
         <KeyboardAvoidingView

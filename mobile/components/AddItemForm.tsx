@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UNIT_OPTIONS, type ActivePicker, type Item, type Unit } from "@/types/item";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
@@ -305,7 +306,14 @@ export default function AddItemForm({
     }
   };
 
-  const centerWrapStyle = [styles.centerWrap, { backgroundColor: theme.background }];
+  const centerWrapStyle = [
+    styles.centerWrap,
+    {
+      backgroundColor: theme.background,
+      paddingTop: Math.max(18, insets.top),
+      paddingBottom: Math.max(18, insets.bottom),
+    },
+  ];
   const cardStyle = [styles.card, { backgroundColor: theme.background }];
   const titleStyle = [styles.title, { color: theme.text }];
   const labelStyle = [styles.label, { color: isDark ? labelColorDark : labelColorLight }];
@@ -379,13 +387,6 @@ export default function AddItemForm({
                   }}
                   onError={(err) => console.log("scan error:", err)}
                 />
-                <CameraButton
-                  onSuccess={(data) => {
-                    // includes OCR text + parsed from backend
-                    console.log("scan result:", data)
-                  }}
-                  onError={(err) => console.log("scan error:", err)}
-              />
               <CameraButton
               householdId={householdId}
               onSuccess={(data) => console.log("scan result:", data)}

@@ -36,7 +36,7 @@ export default function HomeScreen() {
   const { profile } = useAuth();
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
-  const colors = Colors[colorScheme];
+  // const colors = Colors[colorScheme];
   const [stats, setStats] = useState<WeeklyStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export default function HomeScreen() {
           <Ionicons
             name="cart-outline"
             size={20}
-            color="#007AFF"
+            color={Colors.light.tint}
             style={styles.shopSmarterIcon}
           />
           <ThemedText style={styles.shopSmarterTitle}>Shop Smarter</ThemedText>
@@ -362,9 +362,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: "rgba(10,126,164,0.20)",
+    backgroundColor: Colors.light.tint,
   },
-  ctaText: { fontWeight: "700" },
+  ctaText: { fontWeight: "700", color: "white" },
 
   insightsSectionBlock: {
     backgroundColor: "rgba(37,99,235,0.08)",

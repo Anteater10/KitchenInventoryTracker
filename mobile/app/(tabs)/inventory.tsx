@@ -82,6 +82,7 @@ export default function InventoryScreen() {
   }, [params.add, canEdit, router]);
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editModalVisible, setEditModalVisible] = useState(false);
   const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
   const [isProfileMenuVisible, setIsProfileMenuVisible] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
@@ -193,8 +194,14 @@ export default function InventoryScreen() {
     } catch (error) {
       Alert.alert("Error", "Failed to save changes to the server.");
     } finally {
-      setEditingItem(null);
+      setEditModalVisible(false);
+      setTimeout(() => setEditingItem(null), 320);
     }
+  };
+
+  const closeEditModal = () => {
+    setEditModalVisible(false);
+    setTimeout(() => setEditingItem(null), 320);
   };
 
   const markItemStatus = async (
@@ -390,20 +397,33 @@ export default function InventoryScreen() {
           {CATEGORIES.map(cat => {
             const isActive = selectedCategory === cat;
             const icon = getCategoryIcon(cat);
+            const activePillForeground =
+              colorScheme === "light" ? "#111827" : "white";
 
             return (
-              <Pressable 
-                key={cat} 
+              <Pressable
+                key={cat}
                 onPress={() => toggleCategory(cat)}
-                style={[styles.filterPill, isActive && styles.filterPillActive]}
+                style={[
+                  styles.filterPill,
+                  isActive && styles.filterPillActive,
+                  colorScheme === "light" &&
+                    isActive && { backgroundColor: "rgba(0, 122, 255, 0.12)" },
+                ]}
               >
                 <View style={styles.pillContent}>
                   <Ionicons 
                     name={icon as any} 
                     size={14} 
-                    color={isActive ? "white" : theme.icon} 
+                    color={isActive ? activePillForeground : theme.icon} 
                   />
-                  <ThemedText style={[styles.pillText, isActive && styles.pillTextActive]}>
+                  <ThemedText
+                    style={[
+                      styles.pillText,
+                      isActive && styles.pillTextActive,
+                      isActive && colorScheme === "light" && { color: "#111827" },
+                    ]}
+                  >
                     {cat}
                   </ThemedText>
                   
@@ -411,7 +431,7 @@ export default function InventoryScreen() {
                     <Ionicons 
                       name="close-circle" 
                       size={14} 
-                      color="white" 
+                      color={activePillForeground} 
                       style={styles.closeIcon} 
                     />
                   )}
@@ -424,7 +444,7 @@ export default function InventoryScreen() {
 
       {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={Colors.light.tint} />
         </View>
       ) : (
         <FlatList
@@ -461,7 +481,10 @@ export default function InventoryScreen() {
                 <InventoryItem
                   item={item}
                   dateAdded={dateAddedMap.get(item.id) ?? null}
-                  onPress={() => setEditingItem(item)}
+                  onPress={() => {
+                  setEditingItem(item);
+                  setEditModalVisible(true);
+                }}
                   onDeletePress={() => handleRemoveItem(item, swipeRef)}
                 />
               </Swipeable>
@@ -499,7 +522,7 @@ export default function InventoryScreen() {
                     style={styles.sortButtonContent}
                     onPress={() => setIsSortMenuVisible(true)}
                   >
-                    <Ionicons name="swap-vertical" size={22} color="#007AFF" />
+                    <Ionicons name="swap-vertical" size={22} color={Colors.light.tint} />
                   </Pressable>
                 </View>
               </View>
@@ -548,11 +571,11 @@ export default function InventoryScreen() {
                 >
                   <ThemedText
                     style={[
-                      styles.menuItemText,
-                      sortKey === key && {
-                        color: "#007AFF",
-                        fontWeight: "700",
-                      },
+                        styles.menuItemText,
+                        sortKey === key && {
+                          color: Colors.light.tint,
+                          fontWeight: "700",
+                        },
                     ]}
                   >
                     {key === "expiration"
@@ -565,7 +588,7 @@ export default function InventoryScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={18}
-                      color="#007AFF"
+                      color={Colors.light.tint}
                     />
                   )}
                 </Pressable>
@@ -593,17 +616,18 @@ export default function InventoryScreen() {
         </ThemedView>
       </Modal>
 
-      <Modal visible={editingItem !== null} animationType="slide">
+      <Modal visible={editModalVisible} animationType="slide">
         {editingItem && (
           <ThemedView style={styles.modalPage}>
             <EditItemForm
               item={editingItem}
               onSubmit={handleItemUpdate}
-              onCancel={() => setEditingItem(null)}
+              onCancel={closeEditModal}
             />
           </ThemedView>
         )}
       </Modal>
+
     </ThemedView>
   );
 }
@@ -659,7 +683,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
-  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 90 },
+  list: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 90,
+  },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
   emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },
@@ -689,11 +717,11 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.1)",
   },
   pillActive: {
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
   },
   applyButton: {
     marginTop: 30,
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: "center",
@@ -806,8 +834,8 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   filterPillActive: {
-    backgroundColor: "#111827",
-    paddingRight: 6, 
+    backgroundColor: "rgba(37,99,235,0.22)",
+    paddingRight: 6,
   },
   pillContent: {
     flexDirection: 'row', 

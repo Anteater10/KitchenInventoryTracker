@@ -11,6 +11,7 @@
 
 import React from "react";
 import { render, fireEvent } from "@testing-library/react-native";
+import { SettingsProvider } from "@/context/settings-context";
 
 // ---------------------------------------------------------------------------
 // Module mocks — must be declared before any imports that trigger them
@@ -57,6 +58,14 @@ jest.mock("@/constants/dateGuidance", () => ({
 
 import EditItemForm from "@/components/EditItemForm";
 
+function renderWithProviders(ui: React.ReactElement) {
+  return render(
+    <SettingsProvider>
+      {ui}
+    </SettingsProvider>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
@@ -83,7 +92,7 @@ const BASE_ITEM = {
 
 describe("EditItemForm (rendered)", () => {
   it("renders without crashing and shows the item name", () => {
-    const { getByDisplayValue } = render(
+    const { getByDisplayValue } = renderWithProviders(
       <EditItemForm
         item={BASE_ITEM}
         onSubmit={jest.fn()}
@@ -96,7 +105,7 @@ describe("EditItemForm (rendered)", () => {
 
   it("calls onCancel when the Cancel button is pressed", () => {
     const onCancel = jest.fn();
-    const { getByText } = render(
+    const { getByText } = renderWithProviders(
       <EditItemForm
         item={BASE_ITEM}
         onSubmit={jest.fn()}

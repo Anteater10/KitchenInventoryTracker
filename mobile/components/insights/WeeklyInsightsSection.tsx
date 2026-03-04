@@ -1,5 +1,5 @@
 // mobile/components/WeeklyInsightsSection.tsx
-import { View, StyleSheet, Pressable, ActivityIndicator } from "react-native";
+import { View, Pressable, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { useColorScheme } from "@/hooks/use-color-scheme";

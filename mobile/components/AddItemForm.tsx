@@ -345,7 +345,7 @@ export default function AddItemForm({
         >
           <View style={cardStyle}>
             <View style={styles.headerRow}>
-              <Text style={styles.title}>Add Item</Text>
+              <Text style={titleStyle}>Add Item</Text>
               <View
                 style={{ flexDirection: "row", gap: 8, alignItems: "center" }}
               >
@@ -568,8 +568,7 @@ export default function AddItemForm({
                   onCancel?.();
                 }}
                 style={({ pressed }) => [
-                  styles.btn,
-                  styles.btnGhost,
+                  cancelBtnStyle,
                   pressed && styles.btnPressed,
                 ]}
               >

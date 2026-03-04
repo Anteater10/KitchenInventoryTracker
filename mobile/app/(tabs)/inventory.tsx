@@ -773,7 +773,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
-  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 90 },
+  list: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 50,
+  },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
   emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },

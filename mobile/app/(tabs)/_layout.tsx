@@ -2,9 +2,16 @@
 import { Tabs, useRouter } from 'expo-router';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme'; 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+
+// Small helper so we can test the haptic mapping without needing React Native machinery
+export function fireAddButtonHaptic() {
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+}
 
 export default function TabLayout() {
   const colorScheme = useColorScheme() ?? 'light';
@@ -54,12 +61,13 @@ export default function TabLayout() {
           tabBarIcon: () => null,
           tabBarButton: () => (
             <Pressable
-              onPress={() =>
+              onPress={() => {
+                fireAddButtonHaptic();
                 router.push({
                   pathname: "/(tabs)/inventory",
                   params: { add: "1" },
-                })
-              }
+                });
+              }}
               hitSlop={14}
               style={styles.centerButtonWrap}
             >

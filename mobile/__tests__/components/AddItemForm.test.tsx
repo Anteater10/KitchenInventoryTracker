@@ -245,6 +245,24 @@ describe("AddItemForm — handleNameChange auto-categorization", () => {
     expect(getGuessedCategory("xyzunknown")).toBe("Other");
   });
 
+  it("categorizes 'chicken broth' as Pantry (not Protein)", () => {
+    expect(getGuessedCategory("chicken broth")).toBe("Pantry");
+  });
+
+  it("categorizes other broths as Pantry", () => {
+    expect(getGuessedCategory("beef broth")).toBe("Pantry");
+    expect(getGuessedCategory("vegetable broth")).toBe("Pantry");
+  });
+
+  it("treats 'almond milk' as Dairy", () => {
+    expect(getGuessedCategory("almond milk")).toBe("Dairy");
+  });
+
+  it("does not mis-categorize purely by substring (e.g. 'licorice' vs 'rice')", () => {
+    expect(getGuessedCategory("licorice")).toBe("Other");
+    expect(getGuessedCategory("brown rice")).toBe("Pantry");
+  });
+
   it("is case-insensitive", () => {
     expect(getGuessedCategory("MILK")).toBe("Dairy");
     expect(getGuessedCategory("Chicken")).toBe("Protein");

@@ -9,7 +9,8 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
-  ScrollView
+  ScrollView,
+  Keyboard,
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -258,7 +259,7 @@ export default function AddItemForm({
               <Text style={styles.title}>Add Item</Text>
               <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
               
-              <FileUploadButton s
+              <FileUploadButton
                 onSuccess={(data) => {
                     // includes OCR text + parsed from backend
                     console.log("scan result:", data)
@@ -316,6 +317,8 @@ export default function AddItemForm({
                 onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
                 value={String(quantity)}
                 keyboardType="numeric"
+                returnKeyType="done"
+                onSubmitEditing={() => Keyboard.dismiss()}
               />
 
               {Platform.OS === "ios" ? (
@@ -474,12 +477,11 @@ export default function AddItemForm({
 
             <View style={styles.row}>
               <Pressable
-                //onPress={cancelHandler}
                 onPress={() => {
-                    resetForm();
-                    onCancel?.();
-                  }}
-               style={({ pressed }) => [
+                  resetForm();
+                  onCancel?.();
+                }}
+                style={({ pressed }) => [
                   styles.btn,
                   styles.btnGhost,
                   pressed && styles.btnPressed,

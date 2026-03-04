@@ -1,7 +1,7 @@
 // mobile/app/(tabs)/index.tsx
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
-import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator, RefreshControl } from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -17,12 +17,15 @@ import { useSettings } from "@/context/settings-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
+import WeeklyInsightsSection from "@/components/insights/WeeklyInsightsSection";
 
 export default function HomeScreen() {
   const router = useRouter();
   const {
     items,
     householdId,
+    refreshInventory,
+    invalidateStats,
     statsInvalidationVersion,
     cachedWeeklyStats,
     cachedWeeklyStatsHouseholdId,
@@ -32,12 +35,13 @@ export default function HomeScreen() {
   const { profile } = useAuth();
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
-  const colors = Colors[colorScheme];
+  // const colors = Colors[colorScheme];
   const [stats, setStats] = useState<WeeklyStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
   const { session } = useAuth();
   const [insightsCollapsed, setInsightsCollapsed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const summary = items.reduce(
     (acc, it) => {
@@ -114,7 +118,7 @@ export default function HomeScreen() {
           <Ionicons
             name="cart-outline"
             size={20}
-            color="#007AFF"
+            color={Colors.light.tint}
             style={styles.shopSmarterIcon}
           />
           <ThemedText style={styles.shopSmarterTitle}>Shop Smarter</ThemedText>
@@ -165,180 +169,6 @@ export default function HomeScreen() {
       </ThemedView>
     );
   };
-
-  const renderInsightsHeader = () => (
-    <View style={styles.headerWrapper}>
-      <View
-        style={[
-          styles.insightsSection,
-          styles.insightsSectionBlock,
-          insightsCollapsed && styles.insightsSectionBlockCollapsed,
-        ]}
-      >
-        <Pressable
-          onPress={() => setInsightsCollapsed((prev) => !prev)}
-          style={[
-            styles.insightsHeaderRow,
-            insightsCollapsed && styles.insightsHeaderRowCollapsed,
-          ]}
-        >
-          <View style={styles.insightsTitleRow}>
-            <Ionicons
-              name="stats-chart"
-              size={22}
-              color="#007AFF"
-              style={styles.insightsTitleIcon}
-            />
-            <ThemedText style={styles.insightsTitle}>Weekly insights</ThemedText>
-          </View>
-          <Ionicons
-            name={insightsCollapsed ? "chevron-down" : "chevron-up"}
-            size={18}
-            color={colors.icon}
-          />
-        </Pressable>
-
-        {!insightsCollapsed && (
-          <>
-            {statsLoading ? (
-              <View style={styles.insightCard}>
-                <View style={styles.insightCardTitleRow}>
-                  <Ionicons
-                    name="hourglass-outline"
-                    size={20}
-                    color={colors.icon}
-                  />
-                  <ThemedText style={styles.insightPlaceholder}>
-                    Loading insights...
-                  </ThemedText>
-                </View>
-                <ActivityIndicator
-                  size="small"
-                  color="#007AFF"
-                  style={styles.insightLoader}
-                />
-              </View>
-            ) : statsError ? (
-              <View style={styles.insightCard}>
-                <View style={styles.insightCardTitleRow}>
-                  <Ionicons name="warning-outline" size={20} color="#f59e0b" />
-                  <ThemedText style={styles.insightPlaceholder}>
-                    {statsError}
-                  </ThemedText>
-                </View>
-              </View>
-            ) : stats ? (
-              <>
-                <View style={styles.insightCard}>
-                  <View style={styles.insightCardTitleRow}>
-                    <Ionicons
-                      name="pie-chart-outline"
-                      size={20}
-                      color="#22c55e"
-                    />
-                    <ThemedText style={styles.insightCardTitle}>
-                      Waste vs saved
-                    </ThemedText>
-                  </View>
-                  <View
-                    style={[
-                      styles.progressBarOuter,
-                      { backgroundColor: colors.icon + "20" },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.progressBarSaved,
-                        { flex: savedRatio, backgroundColor: "#22c55e" },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.progressBarWaste,
-                        { flex: 1 - savedRatio, backgroundColor: "#ef4444" },
-                      ]}
-                    />
-                  </View>
-                  <View style={styles.progressLegend}>
-                    <ThemedText style={styles.progressLegendText}>
-                      Saved {stats.by_status.consumed.total_quantity}{" "}
-                      {stats.by_status.consumed.unit_summary}
-                    </ThemedText>
-                    <ThemedText style={styles.progressLegendText}>
-                      Wasted {stats.by_status.discarded.total_quantity}{" "}
-                      {stats.by_status.discarded.unit_summary}
-                    </ThemedText>
-                  </View>
-                </View>
-
-                <View style={styles.insightCard}>
-                  <View style={styles.insightCardTitleRow}>
-                    <Ionicons name="leaf-outline" size={20} color="#22c55e" />
-                    <ThemedText style={styles.insightCardTitle}>
-                      Top 3 saved from expiring
-                    </ThemedText>
-                  </View>
-                  {(stats.top_consumed_items?.length ?? 0) > 0 ? (
-                    stats.top_consumed_items!.map((entry, idx) => (
-                      <View key={idx} style={styles.topSavedRow}>
-                        <ThemedText style={styles.topSavedRank}>
-                          {idx + 1}.
-                        </ThemedText>
-                        <ThemedText
-                          style={styles.topSavedText}
-                          numberOfLines={1}
-                        >
-                          {entry.display_name} — {entry.quantity} {entry.unit}
-                        </ThemedText>
-                      </View>
-                    ))
-                  ) : (
-                    <ThemedText style={styles.insightPlaceholder}>
-                      {'Mark items as "Consumed" to see them here.'}
-                    </ThemedText>
-                  )}
-                </View>
-
-                <View style={styles.insightCard}>
-                  <View style={styles.insightCardTitleRow}>
-                    <Ionicons name="wallet-outline" size={20} color="#007AFF" />
-                    <ThemedText style={styles.insightCardTitle}>
-                      Money saved
-                    </ThemedText>
-                  </View>
-                  {stats.money_saved_estimate != null &&
-                  stats.money_saved_estimate > 0 ? (
-                    <ThemedText style={styles.moneySavedText}>
-                      ${stats.money_saved_estimate.toFixed(2)}
-                    </ThemedText>
-                  ) : (
-                    <ThemedText style={styles.insightPlaceholder}>
-                      {
-                        'Mark items as "Consumed" to see your savings estimate.'
-                      }
-                    </ThemedText>
-                  )}
-                </View>
-              </>
-            ) : (
-              <View style={styles.insightCard}>
-                <View style={styles.insightCardTitleRow}>
-                  <Ionicons
-                    name="information-circle-outline"
-                    size={20}
-                    color={colors.icon}
-                  />
-                  <ThemedText style={styles.insightPlaceholder}>
-                    Select a household to see weekly insights.
-                  </ThemedText>
-                </View>
-              </View>
-            )}
-          </>
-        )}
-      </View>
-    </View>
-  );
 
   const fetchStats = useCallback(async () => {
       if (!householdId || !session?.access_token) {
@@ -439,8 +269,30 @@ export default function HomeScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              try {
+                invalidateStats();
+                await Promise.all([refreshInventory(), fetchStats()]);
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+          />
+        }
       >
-        {renderInsightsHeader()}
+        <WeeklyInsightsSection
+          stats={stats}
+          loading={statsLoading}
+          error={statsError}
+          collapsed={insightsCollapsed}
+          onToggle={() => setInsightsCollapsed((prev) => !prev)}
+          savedRatio={savedRatio}
+        />
+        
         {renderShopSmarter()}
 
         <View style={styles.row}>
@@ -496,7 +348,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingTop: 20,
     paddingHorizontal: 20,
-    paddingBottom: 90,
+    paddingBottom: 100,
   },
   headerTitle: {
     textAlign: "center",
@@ -536,9 +388,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: "rgba(10,126,164,0.20)",
+    backgroundColor: Colors.light.tint,
   },
-  ctaText: { fontWeight: "700" },
+  ctaText: { fontWeight: "700", color: "white" },
 
   insightsSection: {
     marginBottom: 4,

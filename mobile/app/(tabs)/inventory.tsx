@@ -12,7 +12,6 @@ import {
   ActivityIndicator,
   Platform,
   TextInput,
-  InteractionManager,
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -30,12 +29,6 @@ import { ThemedView } from "@/components/themed-view";
 import InventoryItem from "@/components/inventoryitem";
 import AddItemForm from "@/components/AddItemForm";
 import EditItemForm from "@/components/EditItemForm";
-import CameraButton, {
-  type CameraButtonHandle,
-} from "@/components/ui/Camera/CameraButton";
-import UploadReceiptButton, {
-  type UploadReceiptButtonHandle,
-} from "@/components/FileUploadButton";
 import UniversalHeader from "@/components/UniversalHeader";
 
 import { Item, ItemPayload } from "@/types/item";
@@ -53,9 +46,6 @@ import { useToast } from "@/context/toast-context";
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
-  const cameraRef = useRef<CameraButtonHandle>(null);
-  const uploadRef = useRef<UploadReceiptButtonHandle>(null);
-  const [pendingOpenUpload, setPendingOpenUpload] = useState(false);
   const params = useLocalSearchParams<{ add?: string }>();
   const router = useRouter()
 
@@ -66,6 +56,7 @@ export default function InventoryScreen() {
     updateItem,
     deleteItem,
     loading,
+    refreshing,
     refreshInventory,
     invalidateStats,
   } = useInventory();
@@ -86,15 +77,14 @@ export default function InventoryScreen() {
         );
         return;
       }
-      setIsAddMenuVisible(true);
+      setIsManualAddVisible(true);
     }
   }, [params.add, canEdit, router]);
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editModalVisible, setEditModalVisible] = useState(false);
   const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
   const [isProfileMenuVisible, setIsProfileMenuVisible] = useState(false);
-  const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
-  const [pendingOpenCamera, setPendingOpenCamera] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
@@ -204,8 +194,14 @@ export default function InventoryScreen() {
     } catch (error) {
       Alert.alert("Error", "Failed to save changes to the server.");
     } finally {
-      setEditingItem(null);
+      setEditModalVisible(false);
+      setTimeout(() => setEditingItem(null), 320);
     }
+  };
+
+  const closeEditModal = () => {
+    setEditModalVisible(false);
+    setTimeout(() => setEditingItem(null), 320);
   };
 
   const markItemStatus = async (
@@ -401,20 +397,33 @@ export default function InventoryScreen() {
           {CATEGORIES.map(cat => {
             const isActive = selectedCategory === cat;
             const icon = getCategoryIcon(cat);
+            const activePillForeground =
+              colorScheme === "light" ? "#111827" : "white";
 
             return (
-              <Pressable 
-                key={cat} 
+              <Pressable
+                key={cat}
                 onPress={() => toggleCategory(cat)}
-                style={[styles.filterPill, isActive && styles.filterPillActive]}
+                style={[
+                  styles.filterPill,
+                  isActive && styles.filterPillActive,
+                  colorScheme === "light" &&
+                    isActive && { backgroundColor: "rgba(0, 122, 255, 0.12)" },
+                ]}
               >
                 <View style={styles.pillContent}>
                   <Ionicons 
                     name={icon as any} 
                     size={14} 
-                    color={isActive ? "white" : theme.icon} 
+                    color={isActive ? activePillForeground : theme.icon} 
                   />
-                  <ThemedText style={[styles.pillText, isActive && styles.pillTextActive]}>
+                  <ThemedText
+                    style={[
+                      styles.pillText,
+                      isActive && styles.pillTextActive,
+                      isActive && colorScheme === "light" && { color: "#111827" },
+                    ]}
+                  >
                     {cat}
                   </ThemedText>
                   
@@ -422,7 +431,7 @@ export default function InventoryScreen() {
                     <Ionicons 
                       name="close-circle" 
                       size={14} 
-                      color="white" 
+                      color={activePillForeground} 
                       style={styles.closeIcon} 
                     />
                   )}
@@ -435,7 +444,7 @@ export default function InventoryScreen() {
 
       {loading && inventoryItems.length === 0 ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={Colors.light.tint} />
         </View>
       ) : (
         <FlatList
@@ -472,7 +481,10 @@ export default function InventoryScreen() {
                 <InventoryItem
                   item={item}
                   dateAdded={dateAddedMap.get(item.id) ?? null}
-                  onPress={() => setEditingItem(item)}
+                  onPress={() => {
+                  setEditingItem(item);
+                  setEditModalVisible(true);
+                }}
                   onDeletePress={() => handleRemoveItem(item, swipeRef)}
                 />
               </Swipeable>
@@ -510,14 +522,14 @@ export default function InventoryScreen() {
                     style={styles.sortButtonContent}
                     onPress={() => setIsSortMenuVisible(true)}
                   >
-                    <Ionicons name="swap-vertical" size={22} color="#007AFF" />
+                    <Ionicons name="swap-vertical" size={22} color={Colors.light.tint} />
                   </Pressable>
                 </View>
               </View>
             </View>
           }
           onRefresh={refreshInventory}
-          refreshing={loading}
+          refreshing={refreshing}
           ListEmptyComponent={!loading ? renderEmptyState : null}
           contentContainerStyle={styles.list}
         />
@@ -559,11 +571,11 @@ export default function InventoryScreen() {
                 >
                   <ThemedText
                     style={[
-                      styles.menuItemText,
-                      sortKey === key && {
-                        color: "#007AFF",
-                        fontWeight: "700",
-                      },
+                        styles.menuItemText,
+                        sortKey === key && {
+                          color: Colors.light.tint,
+                          fontWeight: "700",
+                        },
                     ]}
                   >
                     {key === "expiration"
@@ -576,82 +588,12 @@ export default function InventoryScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={18}
-                      color="#007AFF"
+                      color={Colors.light.tint}
                     />
                   )}
                 </Pressable>
               ))}
             </View>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-
-      <Modal
-        visible={isAddMenuVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsAddMenuVisible(false)}
-        onDismiss={() => {
-          if (pendingOpenCamera) {
-            setPendingOpenCamera(false);
-            InteractionManager.runAfterInteractions(() => {
-              requestAnimationFrame(() => cameraRef.current?.openCamera());
-            });
-          }
-
-          if (pendingOpenUpload) {
-            setPendingOpenUpload(false);
-            InteractionManager.runAfterInteractions(() => {
-              requestAnimationFrame(() => uploadRef.current?.openPicker());
-            });
-          }
-        }}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsAddMenuVisible(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <ThemedView style={styles.bottomSheet}>
-                <View style={styles.sheetHandle} />
-                <ThemedText style={styles.sheetTitle}>Add Item</ThemedText>
-
-                <Pressable
-                  style={styles.addOption}
-                  onPress={() => {
-                    setPendingOpenUpload(true);
-                    setIsAddMenuVisible(false);
-                  }}
-                >
-                  <Ionicons name="image-outline" size={22} color="#007AFF" />
-                  <ThemedText style={styles.addOptionText}>Upload Photo</ThemedText>
-                </Pressable>
-
-                <Pressable
-                  style={styles.addOption}
-                  onPress={() => {
-                    setPendingOpenCamera(true);
-                    setIsAddMenuVisible(false);
-                  }}
-                >
-                  <Ionicons name="camera-outline" size={22} color="#007AFF" />
-                  <ThemedText style={styles.addOptionText}>
-                    Open Camera
-                  </ThemedText>
-                </Pressable>
-
-                <Pressable
-                  style={styles.addOption}
-                  onPress={() => {
-                    setIsAddMenuVisible(false);
-                    setIsManualAddVisible(true);
-                  }}
-                >
-                  <Ionicons name="create-outline" size={22} color="#007AFF" />
-                  <ThemedText style={styles.addOptionText}>
-                    Manual Input
-                  </ThemedText>
-                </Pressable>
-              </ThemedView>
-            </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
       </Modal>
@@ -674,35 +616,18 @@ export default function InventoryScreen() {
         </ThemedView>
       </Modal>
 
-      <Modal visible={editingItem !== null} animationType="slide">
+      <Modal visible={editModalVisible} animationType="slide">
         {editingItem && (
           <ThemedView style={styles.modalPage}>
             <EditItemForm
               item={editingItem}
               onSubmit={handleItemUpdate}
-              onCancel={() => setEditingItem(null)}
+              onCancel={closeEditModal}
             />
           </ThemedView>
         )}
       </Modal>
 
-      <UploadReceiptButton
-        ref={uploadRef}
-        hideButton
-        onSuccess={(data) => {
-          Alert.alert("Scan complete", "Receipt uploaded and scanned successfully.");
-        }}
-        onError={(msg) => Alert.alert("Upload Error", msg)}
-      />
-      <CameraButton
-        ref={cameraRef}
-        onSuccess={({data, mode}) => {
-          if(mode === "receipt"){
-            Alert.alert("Scan complete", "Receipt scanned successfully.");
-          }
-        }}
-        onError={(msg) => Alert.alert("Camera Error", msg)}
-      />
     </ThemedView>
   );
 }
@@ -758,31 +683,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
-  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 90 },
+  list: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 50,
+  },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
   emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "flex-end",
-  },
-  bottomSheet: {
-    backgroundColor: "white",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 40,
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    backgroundColor: "rgba(150,150,150,0.3)",
-    borderRadius: 2,
-    alignSelf: "center",
-    marginBottom: 20,
-  },
   sheetHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -809,11 +717,11 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.1)",
   },
   pillActive: {
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
   },
   applyButton: {
     marginTop: 30,
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: "center",
@@ -827,23 +735,8 @@ const styles = StyleSheet.create({
     color: "#FF3B30",
     fontWeight: "600",
   },
-  sheetTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10 },
   modalPage: { flex: 1, paddingTop: 60, paddingHorizontal: 20 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  addOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(150,150,150,0.15)",
-  },
-
-  addOptionText: {
-    fontSize: 16,
-    fontWeight: "500",
-  },
-
   swipeActionsWrap: {
     flex: 1,
     justifyContent: "center",
@@ -941,8 +834,8 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   filterPillActive: {
-    backgroundColor: "#111827",
-    paddingRight: 6, 
+    backgroundColor: "rgba(37,99,235,0.22)",
+    paddingRight: 6,
   },
   pillContent: {
     flexDirection: 'row', 

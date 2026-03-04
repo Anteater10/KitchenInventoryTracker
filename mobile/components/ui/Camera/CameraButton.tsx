@@ -2,26 +2,23 @@ import {
   forwardRef,
   useCallback,
   useImperativeHandle,
-  useRef,
   useState,
-
 } from "react";
 import {
   View,
-  Text,
   Pressable,
   Modal,
-  Image,
-  ActivityIndicator,
   StyleSheet,
-  Platform,
-  InteractionManager,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import BarcodeScanner from "./BarcodeScanner";
 import ReceiptCapture from "./ReceiptCapture";
 import { ThemedText } from "../../themed-text";
+import { Colors } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ScannedItemsList, { ScannedProduct } from "./ScannedItemsList";
+import type { Item } from "@/types/item";
+
 
 export type CameraMode = "barcode" | "receipt";
 
@@ -32,29 +29,47 @@ export type CameraButtonHandle = {
 type Props = {
   onSuccess: (result: { data: any; mode: "barcode" | "receipt" }) => void;
   onError: (errorMessage: string) => void;
+  onPrefillItem: (item: ScannedProduct) => void;
+  onItemsAdded: (items: Item[]) => void;
+  householdId: string; //from additemform
 };
 
-const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton(
-  { onSuccess, onError }, ref) {
+const CameraButton = forwardRef<CameraButtonHandle, Props>(
+  function CameraButton(
+  { onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
 
   const [CameraOpen, setCameraOpen] = useState(false);
   const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
+  const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
+  const [showList, setShowList] = useState(false);
   const insets = useSafeAreaInsets();
 
   const openCamera = useCallback(async () => {
     setMode("barcode");
+    setScannedItems([]);
     setCameraOpen(true);
-
-
 
   }, []);
 
   useImperativeHandle(ref, () => ({ openCamera }));
 
+  const handleBarcodeDone = (items: ScannedProduct[]) => {
+    setCameraOpen(false);
+    if(items.length > 0){
+      setScannedItems(items);
+      setShowList(true);
+    }
+    
+  };
+
   return (
     <>
-      <Pressable onPress={openCamera}>
-        <Ionicons name="camera-outline" size={24} />
+      <Pressable
+        onPress={openCamera}
+        style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
+        accessibilityLabel="Open camera"
+      >
+        <Ionicons name="camera-outline" size={24} color="#fff" />
       </Pressable>
 
       <Modal visible={CameraOpen} animationType="slide">
@@ -105,8 +120,8 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
                 onSuccess({data, mode: "barcode"}); 
               }}
               onError={onError}
-              onDone={() => {
-                setCameraOpen(false);
+              onDone={(items) => {
+                handleBarcodeDone(items);
               }}
               onCancel={() => {
                 setCameraOpen(false);
@@ -127,16 +142,52 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(function CameraButton
 
         </View>
       </Modal>
+
+      {/* Scanned Items List Modal */}
+        <Modal visible={showList} animationType="slide">
+          <View style={{ flex: 1, paddingTop: insets.top }}>
+            <ScannedItemsList
+              items={scannedItems}
+              householdId={householdId}
+              onDeleteItem={(scanId) =>
+                setScannedItems((prev) => prev.filter((i) => i.scanId !== scanId))
+              }
+              onPrefillItem={(item) => {
+                setShowList(false);
+                onPrefillItem(item);
+              }}
+              onAllAdded={(added) => {
+                setShowList(false);
+                setScannedItems([]);
+                onItemsAdded(added);
+              }}
+              onCancel={() => {
+                setShowList(false);
+                setScannedItems([]);
+              }}
+            />
+          </View>
+        </Modal>
     </>
   );
 });
 
 const styles = StyleSheet.create({
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: Colors.light.tint,
+  },
+  pillActive: { opacity: 0.85 },
+
   segmentedToggleContainer: {
     flexDirection: "row",
     alignSelf: "center",
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: Colors.light.tint,
     borderRadius: 20,
     overflow: "hidden",
     marginBottom: 10,
@@ -149,12 +200,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   segmentedToggleOptionActive: {
-    backgroundColor: "#007AFF",
+    backgroundColor: Colors.light.tint,
   },
   segmentedToggleText: {
     fontSize: 16,
     fontWeight: "500",
-    color: "#007AFF",
+    color: Colors.light.tint,
   },
   segmentedToggleTextActive: {
     color: "white",

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   Alert,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -17,6 +19,8 @@ import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useToast } from "@/context/toast-context";
 import { supabase } from "@/lib/supabase";
+import { Colors } from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 
 type Household = { id: string; name: string; invite_code: string | null };
 type MemberRow = { user_id: string; display_name: string | null; role: string };
@@ -29,6 +33,10 @@ export default function HouseholdTabScreen() {
     setActiveHouseholdId,
     refreshProfile,
   } = useAuth();
+
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
+  const theme = Colors[colorScheme ?? "light"];
 
   const [householdName, setHouseholdName] = useState("");
   const [joinCode, setJoinCode] = useState("");
@@ -44,6 +52,7 @@ export default function HouseholdTabScreen() {
   const [deletingFor, setDeletingFor] = useState<string | null>(null);
   const [leavingFor, setLeavingFor] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.household_id === activeHouseholdId) ?? null,
@@ -60,85 +69,95 @@ export default function HouseholdTabScreen() {
 
   const { showToast } = useToast();
 
-  useEffect(() => {
-    const loadHouseholds = async () => {
-      if (memberships.length === 0) {
-        setHouseholdsById({});
-        return;
-      }
+  const loadHouseholds = useCallback(async () => {
+    if (memberships.length === 0) {
+      setHouseholdsById({});
+      return;
+    }
 
-      const ids = memberships.map((m) => m.household_id);
-      const { data, error } = await supabase
-        .from("households")
-        .select("id, name, invite_code")
-        .in("id", ids);
+    const ids = memberships.map((m) => m.household_id);
+    const { data, error } = await supabase
+      .from("households")
+      .select("id, name, invite_code")
+      .in("id", ids);
 
-      if (error) {
-        console.error("Failed to fetch households:", error);
-        return;
-      }
+    if (error) {
+      console.error("Failed to fetch households:", error);
+      return;
+    }
 
-      const next = (data ?? []).reduce<Record<string, Household>>((acc, h) => {
-        acc[h.id] = {
-          id: h.id,
-          name: h.name,
-          invite_code: h.invite_code ?? null,
-        };
-        return acc;
-      }, {});
-      setHouseholdsById(next);
-    };
-
-    loadHouseholds();
+    const next = (data ?? []).reduce<Record<string, Household>>((acc, h) => {
+      acc[h.id] = {
+        id: h.id,
+        name: h.name,
+        invite_code: h.invite_code ?? null,
+      };
+      return acc;
+    }, {});
+    setHouseholdsById(next);
   }, [memberships]);
 
-  useEffect(() => {
-    const loadMembers = async () => {
-      if (!activeHouseholdId) {
-        setMembers([]);
-        return;
-      }
+  const loadMembers = useCallback(async () => {
+    if (!activeHouseholdId) {
+      setMembers([]);
+      return;
+    }
 
-      const { data: memData, error: memError } = await supabase
-        .from("household_memberships")
-        .select("user_id, role")
-        .eq("household_id", activeHouseholdId);
-      if (memError || !memData?.length) {
-        if (memError)
-          console.error("Failed to fetch household members:", memError);
-        setMembers([]);
-        return;
-      }
+    const { data: memData, error: memError } = await supabase
+      .from("household_memberships")
+      .select("user_id, role")
+      .eq("household_id", activeHouseholdId);
+    if (memError || !memData?.length) {
+      if (memError)
+        console.error("Failed to fetch household members:", memError);
+      setMembers([]);
+      return;
+    }
 
-      const userIds = memData.map((m) => m.user_id);
-      const { data: profiles, error: profileError } = await supabase
-        .from("profiles")
-        .select("user_id, display_name")
-        .in("user_id", userIds);
-      if (profileError) {
-        console.error("Failed to fetch member profiles:", profileError);
-      }
+    const userIds = memData.map((m) => m.user_id);
+    const { data: profiles, error: profileError } = await supabase
+      .from("profiles")
+      .select("user_id, display_name")
+      .in("user_id", userIds);
+    if (profileError) {
+      console.error("Failed to fetch member profiles:", profileError);
+    }
 
-      const byId = (profiles ?? []).reduce<Record<string, string | null>>(
-        (acc, p) => {
-          const trimmed = (p.display_name ?? "").trim();
-          acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
-          return acc;
-        },
-        {},
-      );
+    const byId = (profiles ?? []).reduce<Record<string, string | null>>(
+      (acc, p) => {
+        const trimmed = (p.display_name ?? "").trim();
+        acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
+        return acc;
+      },
+      {},
+    );
 
-      setMembers(
-        memData.map((m) => ({
-          user_id: m.user_id,
-          display_name: byId[m.user_id] ?? null,
-          role: m.role,
-        })),
-      );
-    };
-
-    loadMembers();
+    setMembers(
+      memData.map((m) => ({
+        user_id: m.user_id,
+        display_name: byId[m.user_id] ?? null,
+        role: m.role,
+      })),
+    );
   }, [activeHouseholdId]);
+
+  useEffect(() => {
+    loadHouseholds();
+  }, [loadHouseholds]);
+
+  useEffect(() => {
+    loadMembers();
+  }, [loadMembers]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshProfile();
+      await Promise.all([loadHouseholds(), loadMembers()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshProfile, loadHouseholds, loadMembers]);
 
   const authHeaders = (): Record<string, string> => {
     const token = session?.access_token;
@@ -349,6 +368,38 @@ export default function HouseholdTabScreen() {
     );
   };
 
+  const executeLeave = async (householdId: string) => {
+    if (!session?.access_token) return;
+    setLeavingFor(householdId);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/households/${householdId}/leave`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message ?? "Failed to leave household.");
+        return;
+      }
+      await refreshProfile();
+      router.replace("/(tabs)/household");
+      if (typeof data.message === "string" && data.message.trim().length > 0) {
+        showToast(data.message.trim(), "success");
+      } else {
+        showToast("You left the household.", "success");
+      }
+    } catch {
+      setError("Failed to leave household.");
+    } finally {
+      setLeavingFor(null);
+    }
+  };
+
   const handleLeaveHousehold = (householdId: string, name: string, role: string) => {
     setError(null);
     if (role === "owner") {
@@ -359,6 +410,15 @@ export default function HouseholdTabScreen() {
       );
       return;
     }
+
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm(
+        `You will no longer have access to "${name}". Leave?`,
+      );
+      if (confirmed) executeLeave(householdId);
+      return;
+    }
+
     Alert.alert(
       "Leave household?",
       `You will no longer have access to "${name}".`,
@@ -366,35 +426,8 @@ export default function HouseholdTabScreen() {
         { text: "Cancel", style: "cancel" },
         {
           text: "Leave",
-          onPress: async () => {
-            if (!session?.access_token) return;
-            setLeavingFor(householdId);
-            try {
-              const res = await fetch(
-                `${API_BASE_URL}/households/${householdId}/leave`,
-                {
-                  method: "POST",
-                  headers: authHeaders(),
-                },
-              );
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) {
-                setError(data?.message ?? "Failed to leave household.");
-                return;
-              }
-              await refreshProfile();
-              router.replace("/(tabs)/household");
-              if (typeof data.message === "string" && data.message.trim().length > 0) {
-                showToast(data.message.trim(), "success");
-              } else {
-                showToast("You left the household.", "success");
-              }
-            } catch {
-              setError("Failed to leave household.");
-            } finally {
-              setLeavingFor(null);
-            }
-          },
+          style: "destructive",
+          onPress: () => executeLeave(householdId),
         },
       ],
     );
@@ -414,6 +447,9 @@ export default function HouseholdTabScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+        }
       >
         <ThemedView style={styles.sectionCard}>
           <ThemedText style={styles.sectionTitle}>Current household</ThemedText>
@@ -614,7 +650,15 @@ export default function HouseholdTabScreen() {
             value={householdName}
             onChangeText={setHouseholdName}
             placeholder="e.g. Apartment 4B"
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: theme.text,
+                borderColor:
+                  colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+              },
+            ]}
+            placeholderTextColor={theme.icon}
           />
           <Pressable
             style={[styles.primaryBtn, submitting && styles.btnDisabled]}
@@ -631,9 +675,17 @@ export default function HouseholdTabScreen() {
             value={joinCode}
             onChangeText={setJoinCode}
             placeholder="Invite code (e.g. KIT-XJ9L)"
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                color: theme.text,
+                borderColor:
+                  colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+              },
+            ]}
             autoCapitalize="characters"
             autoCorrect={false}
+            placeholderTextColor={theme.icon}
           />
           <Pressable
             style={[styles.secondaryBtn, submitting && styles.btnDisabled]}
@@ -719,9 +771,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 10,
-    backgroundColor: "rgba(37,99,235,0.15)",
+    backgroundColor: "rgba(37,99,235,0.20)",
   },
-  copyBtnText: { fontSize: 14, fontWeight: "600", color: "#2563EB" },
+  copyBtnText: { fontSize: 14, fontWeight: "600", color: Colors.light.tint },
   shareBtn: {
     paddingVertical: 8,
     paddingHorizontal: 14,
@@ -736,7 +788,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(37,99,235,0.15)",
     alignSelf: "flex-start",
   },
-  generateCodeText: { color: "#2563EB", fontWeight: "600" },
+  generateCodeText: { color: Colors.light.tint, fontWeight: "600" },
   memberRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -759,7 +811,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   householdListRowActive: {
-    borderColor: "#2563EB",
+    borderColor: Colors.light.tint,
     backgroundColor: "rgba(37,99,235,0.08)",
   },
   rowMain: { flex: 1 },
@@ -770,7 +822,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textTransform: "capitalize",
   },
-  activePill: { color: "#2563EB", fontWeight: "700", fontSize: 12 },
+  activePill: { color: Colors.light.tint, fontWeight: "700", fontSize: 12 },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -789,22 +841,21 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textTransform: "capitalize",
   },
-  switchAction: { color: "#2563EB", fontWeight: "700" },
+  switchAction: { color: Colors.light.tint, fontWeight: "700" },
   input: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 14,
     fontSize: 16,
-    backgroundColor: "rgba(255,255,255,0.9)",
   },
   primaryBtn: {
     marginTop: 12,
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
-    backgroundColor: "#111827",
+    backgroundColor: Colors.light.tint,
   },
   primaryText: { color: "white", fontWeight: "700" },
   secondaryBtn: {
@@ -812,9 +863,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: "center",
-    backgroundColor: "rgba(37,99,235,0.12)",
+    backgroundColor: "rgba(37,99,235,0.20)",
   },
-  secondaryText: { color: "#2563EB", fontWeight: "700" },
+  secondaryText: { color: Colors.light.tint, fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },
   deleteHint: { opacity: 0.8, marginBottom: 10 },
   dangerBtn: {

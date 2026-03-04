@@ -9,13 +9,17 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
-  ScrollView
+  ScrollView,
+  Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { Item, ItemPayload } from "@/types/item";
+import { Picker } from "@react-native-picker/picker";
+import { Item, ItemPayload, UNIT_OPTIONS, type Unit } from "@/types/item";
 import DateLabelTooltip from "./DateLabelTooltip";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
 
 type EditItemFormProps = {
   item: Item;
@@ -27,10 +31,25 @@ function toISODate(d: Date) {
   return d.toISOString().split("T")[0]; // YYYY-MM-DD
 }
 
+const inputBorderLight = "#E5E7EB";
+const inputBorderDark = "#374151";
+const labelColorLight = "#374151";
+const labelColorDark = "#9BA1A6";
+const placeholderLight = "#9CA3AF";
+const placeholderDark = "#6B7280";
+
 export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormProps) {
+  const colorScheme = useColorScheme() ?? "light";
+  const isDark = colorScheme === "dark";
+  const theme = isDark ? Colors.dark : Colors.light;
+
   const [display_name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState<number>(item.quantity);
   const [category, setCategory] = useState(item.category || "Other");
+
+  const [unit, setUnit] = useState<Unit>((item.unit as Unit) || "ea");
+  const [unitOpen, setUnitOpen] = useState(false);
+  const [draftUnit, setDraftUnit] = useState<Unit>((item.unit as Unit) || "ea");
 
   const [purchaseDate, setPurchaseDate] = useState<Date | null>(
     item.purchase_date ? new Date(item.purchase_date) : null
@@ -52,10 +71,11 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
       display_name.trim() !== item.name ||
       quantity !== item.quantity ||
       category !== item.category ||
+      unit !== ((item.unit as Unit) || "ea") ||
       purchaseIso !== (item.purchase_date ?? null) ||
       expIso !== (item.expiration_date ?? null)
     );
-  }, [display_name, quantity, category, purchaseDate, expirationDate, item]);
+  }, [display_name, quantity, category, unit, purchaseDate, expirationDate, item]);
 
   const canSave = useMemo(() => {
     const nameOk = display_name.trim().length > 0;
@@ -115,6 +135,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
       display_name: display_name.trim(),
       category: category,
       quantity,
+      unit,
       purchase_date: purchaseDate ? toISODate(purchaseDate) : null,
       expiration_date: expirationDate ? toISODate(expirationDate) : null,
     };
@@ -122,83 +143,246 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
     onSubmit(payload);
   };
 
+  const screenStyle = [styles.screen, { backgroundColor: theme.background }];
+  const cardStyle = [styles.card, { backgroundColor: theme.background }];
+  const titleStyle = [styles.title, { color: theme.text }];
+  const labelStyle = [styles.label, { color: isDark ? labelColorDark : labelColorLight }];
+  const inputStyle = [
+    styles.input,
+    {
+      borderColor: isDark ? inputBorderDark : inputBorderLight,
+      backgroundColor: theme.background,
+      color: theme.text,
+    },
+  ];
+  const dateButtonStyle = [
+    styles.dateButton,
+    { flex: 1 },
+    {
+      borderColor: isDark ? inputBorderDark : inputBorderLight,
+      backgroundColor: theme.background,
+    },
+  ];
+  const dateTextStyle = [styles.dateText, { color: theme.text }];
+  const clearBtnStyle = [
+    styles.clearBtn,
+    {
+      borderColor: isDark ? inputBorderDark : inputBorderLight,
+      backgroundColor: theme.background,
+    },
+  ];
+  const clearBtnTextStyle = [styles.clearBtnText, { color: theme.text }];
+  const modalSheetStyle = [styles.modalSheet, { backgroundColor: theme.background }];
+  const modalDoneTextStyle = [styles.modalDoneText, { color: theme.text }];
+  const pickerTextColor = theme.text;
+  const unitDropdownStyle = [
+    styles.unitDropdown,
+    {
+      borderColor: isDark ? inputBorderDark : inputBorderLight,
+      backgroundColor: theme.background,
+    },
+  ];
+  const unitDropdownTextStyle = [styles.unitDropdownText, { color: theme.text }];
+  const unitSheetStyle = [styles.unitSheet, { backgroundColor: theme.background }];
+  const unitSheetHeaderStyle = [
+    styles.unitSheetHeader,
+    { borderBottomColor: isDark ? inputBorderDark : inputBorderLight },
+  ];
+  const sheetBtnTextStyle = [styles.sheetBtnText, { color: theme.text }];
+  const btnGhostStyle = [
+    styles.btnGhost,
+    { borderColor: isDark ? inputBorderDark : inputBorderLight },
+  ];
+  const btnGhostTextStyle = [styles.btnGhostText, { color: theme.text }];
+  const saveBtnStyle = [styles.btn, { backgroundColor: Colors.light.tint }];
+  const saveBtnTextStyle = [styles.btnText];
+  const filterPillStyle = (active: boolean) => [
+    styles.filterPill,
+    !active && isDark && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: inputBorderDark },
+    active && (isDark ? { backgroundColor: theme.tint, borderColor: theme.tint } : styles.filterPillActive),
+  ];
+  const pillTextStyle = (active: boolean) => [
+    styles.pillText,
+    active && styles.activeText,
+    active && isDark && { color: "#151718" },
+    !active && isDark && { color: labelColorDark },
+  ];
+  const pillIconColor = (active: boolean) =>
+    active ? (isDark ? "#151718" : "white") : (isDark ? labelColorDark : "#4B5563");
+
   return (
-    <KeyboardAvoidingView 
-      style={styles.screen} 
+    <KeyboardAvoidingView
+      style={screenStyle}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={styles.card}>
-        <Text style={styles.title}>Edit Item</Text>
+      <View style={cardStyle}>
+        <Text style={titleStyle}>Edit Item</Text>
 
-        <Text style={styles.label}>Name *</Text>
+        <Text style={labelStyle}>Name *</Text>
         <TextInput
           value={display_name}
           onChangeText={setName}
-          style={styles.input}
-          placeholderTextColor="#9CA3AF"
+          style={inputStyle}
+          placeholderTextColor={isDark ? placeholderDark : placeholderLight}
           returnKeyType="done"
         />
 
         <Text style={styles.label}>Quantity *</Text>
-        <TextInput
-          value={String(quantity)}
-          keyboardType="numeric"
-          onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
-          style={styles.input}
-          placeholderTextColor="#9CA3AF"
-          returnKeyType="done"
-        />
+        <View style={styles.quantityRow}>
+          <TextInput
+            value={String(quantity)}
+            keyboardType="numeric"
+            onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
+            style={[inputStyle, styles.quantityInput]}
+            placeholderTextColor={isDark ? placeholderDark : placeholderLight}
+            returnKeyType="done"
+            onSubmitEditing={() => Keyboard.dismiss()}
+          />
 
-        <Text style={styles.label}>Category</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-            {CATEGORIES.map((cat) => {
-              const isActive = category === cat;
-              const icon = getCategoryIcon(cat);
-              
-              return (
-                <Pressable
-                  key={cat}
-                  onPress={() => setCategory(cat)}
-                  style={[styles.filterPill, isActive && styles.filterPillActive]}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name={icon as any} size={14} color={isActive ? "white" : "#4B5563"} />
-                    <Text style={[styles.pillText, isActive && styles.activeText]}>
-                      {cat}
-                    </Text>
+          {Platform.OS === "ios" ? (
+            <>
+              <Pressable
+                onPress={() => {
+                  setDraftUnit(unit);
+                  setUnitOpen(true);
+                }}
+                style={unitDropdownStyle}
+              >
+                <Text style={unitDropdownTextStyle}>{unit}</Text>
+                <Ionicons name="chevron-down" size={16} color="#6B7280" />
+              </Pressable>
+
+              <Modal visible={unitOpen} transparent animationType="fade">
+                <Pressable style={styles.backdrop} onPress={() => setUnitOpen(false)} />
+                <View style={unitSheetStyle}>
+                  <View style={unitSheetHeaderStyle}>
+                    <Pressable onPress={() => setUnitOpen(false)} style={styles.sheetBtn}>
+                      <Text style={sheetBtnTextStyle}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setUnit(draftUnit);
+                        setUnitOpen(false);
+                      }}
+                      style={styles.sheetBtn}
+                    >
+                      <Text style={[sheetBtnTextStyle, { fontWeight: "700" }]}>Done</Text>
+                    </Pressable>
                   </View>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
 
-        <Text style={styles.label}>Purchase Date (optional)</Text>
+                  <Picker
+                    selectedValue={draftUnit}
+                    onValueChange={(val) => setDraftUnit(val as Unit)}
+                    style={{ height: 216, backgroundColor: theme.background }}
+                    itemStyle={{ color: theme.text }}
+                  >
+                    {UNIT_OPTIONS.map((u) => (
+                      <Picker.Item key={u} label={u} value={u} color={theme.text} />
+                    ))}
+                  </Picker>
+                </View>
+              </Modal>
+            </>
+          ) : (
+            <Pressable
+              style={unitDropdownStyle}
+              onPress={() => setUnitOpen(!unitOpen)}
+            >
+              <Text style={unitDropdownTextStyle}>{unit}</Text>
+              <Ionicons name="chevron-down" size={16} color="#6B7280" />
+            </Pressable>
+          )}
+        </View>
+
+        {/* Android unit dropdown list */}
+        {Platform.OS !== "ios" && unitOpen && (
+          <View style={styles.unitDropdownList}>
+            {UNIT_OPTIONS.map((u) => (
+              <Pressable
+                key={u}
+                onPress={() => {
+                  setUnit(u);
+                  setUnitOpen(false);
+                }}
+                style={[
+                  styles.unitDropdownItem,
+                  {
+                    backgroundColor: isDark 
+                      ? "rgba(255,255,255,0.08)"
+                      : "rgba(150,150,150,0.1)",
+                    borderColor: isDark ? inputBorderDark : "transparent",
+                  },
+                  u === unit &&   
+                    (isDark
+                      ? { backgroundColor: theme.tint, borderColor: theme.tint }
+                      : styles.unitDropdownItemActive),
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.unitDropdownItemText,
+                    { color: isDark ? labelColorDark : "#4B5563" },
+                    u === unit &&
+                      (isDark
+                        ? { color: "#151718", fontWeight: "600" }
+                        : styles.unitDropdownItemTextActive),
+                  ]}
+                >
+                  {u}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        <Text style={labelStyle}>Category</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+          {CATEGORIES.map((cat) => {
+            const isActive = category === cat;
+            const icon = getCategoryIcon(cat);
+
+            return (
+              <Pressable
+                key={cat}
+                onPress={() => setCategory(cat)}
+                style={filterPillStyle(isActive)}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Ionicons name={icon as any} size={14} color={pillIconColor(isActive)} />
+                  <Text style={pillTextStyle(isActive)}>{cat}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <Text style={labelStyle}>Purchase Date (optional)</Text>
         <View style={styles.dateRow}>
-          <Pressable onPress={openPurchasePicker} style={[styles.dateButton, { flex: 1 }]}>
-            <Text style={styles.dateText}>
+          <Pressable onPress={openPurchasePicker} style={dateButtonStyle}>
+            <Text style={dateTextStyle}>
               {purchaseDate ? purchaseDate.toLocaleDateString() : "Not set"}
             </Text>
           </Pressable>
           {purchaseDate !== null && (
-            <Pressable onPress={clearPurchase} style={styles.clearBtn}>
-              <Text style={styles.clearBtnText}>Clear</Text>
+            <Pressable onPress={clearPurchase} style={clearBtnStyle}>
+              <Text style={clearBtnTextStyle}>Clear</Text>
             </Pressable>
           )}
         </View>
 
         <View style={styles.labelRow}>
-          <Text style={styles.label}>Expiration Date (optional)</Text>
+          <Text style={labelStyle}>Expiration Date (optional)</Text>
           <DateLabelTooltip itemName={display_name} />
         </View>
         <View style={styles.dateRow}>
-          <Pressable onPress={openExpirationPicker} style={[styles.dateButton, { flex: 1 }]}>
-            <Text style={styles.dateText}>
+          <Pressable onPress={openExpirationPicker} style={dateButtonStyle}>
+            <Text style={dateTextStyle}>
               {expirationDate ? expirationDate.toLocaleDateString() : "Not set"}
             </Text>
           </Pressable>
           {expirationDate !== null && (
-            <Pressable onPress={clearExpiration} style={styles.clearBtn}>
-              <Text style={styles.clearBtnText}>Clear</Text>
+            <Pressable onPress={clearExpiration} style={clearBtnStyle}>
+              <Text style={clearBtnTextStyle}>Clear</Text>
             </Pressable>
           )}
         </View>
@@ -206,12 +390,12 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
         {/* iOS Modals for Pickers */}
         <Modal visible={showPurchasePicker && Platform.OS === "ios"} transparent animationType="slide">
           <Pressable style={styles.modalBackdrop} onPress={() => setShowPurchasePicker(false)} />
-          <View style={styles.modalSheet}>
+          <View style={modalSheetStyle}>
             <DateTimePicker
               value={purchaseDate ?? new Date()}
               mode="date"
               display="spinner"
-              textColor="#111827"
+              textColor={pickerTextColor}
               onChange={(_e, selected) => {
                 if (selected) {
                   setPurchaseDate(selected);
@@ -220,41 +404,41 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
               }}
             />
             <Pressable style={styles.modalDone} onPress={() => setShowPurchasePicker(false)}>
-              <Text style={styles.modalDoneText}>Done</Text>
+              <Text style={modalDoneTextStyle}>Done</Text>
             </Pressable>
           </View>
         </Modal>
 
         <Modal visible={showExpirationPicker && Platform.OS === "ios"} transparent animationType="slide">
           <Pressable style={styles.modalBackdrop} onPress={() => setShowExpirationPicker(false)} />
-          <View style={styles.modalSheet}>
+          <View style={modalSheetStyle}>
             <DateTimePicker
               value={expirationDate ?? purchaseDate ?? new Date()}
               mode="date"
               minimumDate={purchaseDate ?? undefined}
               display="spinner"
-              textColor="#111827"
+              textColor={pickerTextColor}
               onChange={(_e, selected) => {
                 if (selected) setExpirationDate(selected);
               }}
             />
             <Pressable style={styles.modalDone} onPress={() => setShowExpirationPicker(false)}>
-              <Text style={styles.modalDoneText}>Done</Text>
+              <Text style={modalDoneTextStyle}>Done</Text>
             </Pressable>
           </View>
         </Modal>
 
         <View style={styles.actionsRow}>
-          <Pressable onPress={onCancel} style={[styles.btn, styles.btnGhost]}>
-            <Text style={[styles.btnText, styles.btnGhostText]}>Cancel</Text>
+          <Pressable onPress={onCancel} style={[styles.btn, btnGhostStyle]}>
+            <Text style={[styles.btnText, btnGhostTextStyle]}>Cancel</Text>
           </Pressable>
 
           <Pressable
             onPress={submitHandler}
             disabled={!canSave}
-            style={[styles.btn, !canSave && styles.btnDisabled]}
+            style={[saveBtnStyle, !canSave && styles.btnDisabled]}
           >
-            <Text style={styles.btnText}>Save Changes</Text>
+            <Text style={saveBtnTextStyle}>Save Changes</Text>
           </Pressable>
         </View>
       </View>
@@ -279,15 +463,85 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  input: { 
-    borderWidth: 1, 
-    borderColor: "#E5E7EB", 
-    borderRadius: 12, 
-    padding: 10, 
+  input: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    padding: 10,
     fontSize: 16,
     color: "#111827",
     backgroundColor: "white",
   },
+  quantityRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+  },
+  quantityInput: {
+    flex: 1,
+    height: 44,
+  },
+  unitDropdown: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 44,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  unitDropdownText: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  unitDropdownList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingVertical: 4,
+  },
+  unitDropdownItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  unitDropdownItemActive: {
+    backgroundColor: "#111827",
+    borderColor: "#111827",
+  },
+  unitDropdownItemText: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  unitDropdownItemTextActive: {
+    color: "white",
+    fontWeight: "600",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  unitSheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "white",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    overflow: "hidden",
+  },
+  unitSheetHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E7EB",
+  },
+  sheetBtn: { padding: 6 },
+  sheetBtnText: { fontSize: 16, color: "#111827" },
   dateRow: { flexDirection: "row", gap: 10, alignItems: "center" },
   dateButton: { 
     borderWidth: 1, 

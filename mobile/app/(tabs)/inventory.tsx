@@ -12,7 +12,6 @@ import {
   ActivityIndicator,
   Platform,
   TextInput,
-  InteractionManager,
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -30,12 +29,6 @@ import { ThemedView } from "@/components/themed-view";
 import InventoryItem from "@/components/inventoryitem";
 import AddItemForm from "@/components/AddItemForm";
 import EditItemForm from "@/components/EditItemForm";
-import CameraButton, {
-  type CameraButtonHandle,
-} from "@/components/ui/Camera/CameraButton";
-import UploadReceiptButton, {
-  type UploadReceiptButtonHandle,
-} from "@/components/FileUploadButton";
 import UniversalHeader from "@/components/UniversalHeader";
 
 import { Item, ItemPayload } from "@/types/item";
@@ -53,9 +46,6 @@ import { useToast } from "@/context/toast-context";
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
-  const cameraRef = useRef<CameraButtonHandle>(null);
-  const uploadRef = useRef<UploadReceiptButtonHandle>(null);
-  const [pendingOpenUpload, setPendingOpenUpload] = useState(false);
   const params = useLocalSearchParams<{ add?: string }>();
   const router = useRouter()
 
@@ -86,7 +76,7 @@ export default function InventoryScreen() {
         );
         return;
       }
-      setIsAddMenuVisible(true);
+      setIsManualAddVisible(true);
     }
   }, [params.add, canEdit, router]);
 
@@ -94,8 +84,6 @@ export default function InventoryScreen() {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
   const [isProfileMenuVisible, setIsProfileMenuVisible] = useState(false);
-  const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
-  const [pendingOpenCamera, setPendingOpenCamera] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
@@ -609,76 +597,6 @@ export default function InventoryScreen() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      <Modal
-        visible={isAddMenuVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsAddMenuVisible(false)}
-        onDismiss={() => {
-          if (pendingOpenCamera) {
-            setPendingOpenCamera(false);
-            InteractionManager.runAfterInteractions(() => {
-              requestAnimationFrame(() => cameraRef.current?.openCamera());
-            });
-          }
-
-          if (pendingOpenUpload) {
-            setPendingOpenUpload(false);
-            InteractionManager.runAfterInteractions(() => {
-              requestAnimationFrame(() => uploadRef.current?.openPicker());
-            });
-          }
-        }}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsAddMenuVisible(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <ThemedView style={styles.bottomSheet}>
-                <View style={styles.sheetHandle} />
-                <ThemedText style={styles.sheetTitle}>Add Item</ThemedText>
-
-                <Pressable
-                  style={styles.addOption}
-                  onPress={() => {
-                    setPendingOpenUpload(true);
-                    setIsAddMenuVisible(false);
-                  }}
-                >
-                  <Ionicons name="image-outline" size={22} color={Colors.light.tint} />
-                  <ThemedText style={styles.addOptionText}>Upload Photo</ThemedText>
-                </Pressable>
-
-                <Pressable
-                  style={styles.addOption}
-                  onPress={() => {
-                    setPendingOpenCamera(true);
-                    setIsAddMenuVisible(false);
-                  }}
-                >
-                  <Ionicons name="camera-outline" size={22} color={Colors.light.tint} />
-                  <ThemedText style={styles.addOptionText}>
-                    Open Camera
-                  </ThemedText>
-                </Pressable>
-
-                <Pressable
-                  style={styles.addOption}
-                  onPress={() => {
-                    setIsAddMenuVisible(false);
-                    setIsManualAddVisible(true);
-                  }}
-                >
-                  <Ionicons name="create-outline" size={22} color={Colors.light.tint} />
-                  <ThemedText style={styles.addOptionText}>
-                    Manual Input
-                  </ThemedText>
-                </Pressable>
-              </ThemedView>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-
       <Modal visible={isManualAddVisible} animationType="slide">
         <ThemedView style={styles.modalPage}>
           <AddItemForm
@@ -708,24 +626,6 @@ export default function InventoryScreen() {
           </ThemedView>
         )}
       </Modal>
-
-      <UploadReceiptButton
-        ref={uploadRef}
-        hideButton
-        onSuccess={(data) => {
-          Alert.alert("Scan complete", "Receipt uploaded and scanned successfully.");
-        }}
-        onError={(msg) => Alert.alert("Upload Error", msg)}
-      />
-      <CameraButton
-        ref={cameraRef}
-        onSuccess={({data, mode}) => {
-          if(mode === "receipt"){
-            Alert.alert("Scan complete", "Receipt scanned successfully.");
-          }
-        }}
-        onError={(msg) => Alert.alert("Camera Error", msg)}
-      />
     </ThemedView>
   );
 }
@@ -789,27 +689,6 @@ const styles = StyleSheet.create({
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
   emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "flex-end",
-  },
-  bottomSheet: {
-    backgroundColor: "white",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 40,
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    backgroundColor: "rgba(150,150,150,0.3)",
-    borderRadius: 2,
-    alignSelf: "center",
-    marginBottom: 20,
-  },
   sheetHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -854,23 +733,8 @@ const styles = StyleSheet.create({
     color: "#FF3B30",
     fontWeight: "600",
   },
-  sheetTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10 },
   modalPage: { flex: 1, paddingTop: 60, paddingHorizontal: 20 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  addOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(150,150,150,0.15)",
-  },
-
-  addOptionText: {
-    fontSize: 16,
-    fontWeight: "500",
-  },
-
   swipeActionsWrap: {
     flex: 1,
     justifyContent: "center",

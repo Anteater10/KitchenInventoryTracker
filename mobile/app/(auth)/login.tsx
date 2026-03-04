@@ -64,7 +64,7 @@ export default function LoginScreen() {
       {error ? <ThemedText style={styles.error}>{error}</ThemedText> : null}
 
       <Pressable
-        style={[styles.primaryBtn, submitting && styles.btnDisabled]}
+        style={[styles.primaryBtn, isDark && styles.primaryBtnDark, submitting && styles.btnDisabled]}
         onPress={handleLogin}
         disabled={submitting}
       >
@@ -105,6 +105,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     backgroundColor: "#111827",
+  },
+  primaryBtnDark: {
+    backgroundColor: "#1D4ED8",
   },
   primaryText: { color: "white", fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },

@@ -9,7 +9,8 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
-  ScrollView
+  ScrollView,
+  Keyboard,
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -20,6 +21,7 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./ui/Camera/CameraButton";
+import ScanHelpTooltip from "./ScanHelpTooltip";
 import { setDateAdded } from "@/utils/dateAddedStorage";
 import type { ScannedProduct } from "./ui/Camera/ScannedItemsList";
 
@@ -72,6 +74,7 @@ export default function AddItemForm({
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const { showToast } = useToast();
 
   useEffect(() => {
     if (!prefillData) return;
@@ -95,8 +98,6 @@ export default function AddItemForm({
 
     onPrefillConsumed?.();
   }, [prefillData]);
-
-  const { showToast } = useToast();
 
   const canSave =
     name.trim().length > 0 &&
@@ -294,23 +295,23 @@ export default function AddItemForm({
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={styles.centerWrap}
-    >
-      <View style={styles.card}>
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>Add Item</Text>
-          <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-
-            <FileUploadButton
-              onSuccess={(data) => {
-                // includes OCR text + parsed from backend
-                console.log("scan result:", data)
-              }}
-              onError={(err) => console.log("scan error:", err)}
-            />
-            <CameraButton
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.centerWrap}
+        >
+          <View style={styles.card}>
+            <View style={styles.headerRow}>
+              <Text style={styles.title}>Add Item</Text>
+              <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <ScanHelpTooltip /> 
+              <FileUploadButton 
+                onSuccess={(data) => {
+                    // includes OCR text + parsed from backend
+                    console.log("scan result:", data)
+                  }}
+                  onError={(err) => console.log("scan error:", err)}
+              />
+              <CameraButton
               householdId={householdId}
               onSuccess={(data) => console.log("scan result:", data)}
               onError={(err) => console.log("scan error:", err)}
@@ -334,8 +335,8 @@ export default function AddItemForm({
                 items.forEach((item) => onItemAdded?.(item));
               }}
             />
-          </View>
-        </View>
+              </View>
+            </View>
 
         <Text style={styles.label}>Name *</Text>
         <TextInput
@@ -373,15 +374,15 @@ export default function AddItemForm({
                 })}
               </ScrollView>
 
-        <Text style={styles.label}>Quantity *</Text>
-        <View style={styles.quantityRow}>
-          <TextInput
-            style={[styles.input, styles.quantityInput]}
-            onFocus={() => setActivePicker(null)}
-            onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
-            value={String(quantity)}
-            keyboardType="numeric"
-          />
+            <Text style={styles.label}>Quantity *</Text>
+            <View style={styles.quantityRow}>
+              <TextInput
+                style={[styles.input, styles.quantityInput]}
+                onFocus={() => setActivePicker(null)}
+                onChangeText={(t) => setQuantity(parseInt(t || "0", 10) || 0)}
+                value={String(quantity)}
+                keyboardType="numeric"
+              />
 
           {Platform.OS === "ios" ? (
             <>
@@ -537,21 +538,20 @@ export default function AddItemForm({
           </View>
         )}
 
-        <View style={styles.row}>
-          <Pressable
-            //onPress={cancelHandler}
-            onPress={() => {
-              resetForm();
-              onCancel?.();
-            }}
-            style={({ pressed }) => [
-              styles.btn,
-              styles.btnGhost,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Text style={[styles.btnText, styles.btnGhostText]}>Cancel</Text>
-          </Pressable>
+            <View style={styles.row}>
+              <Pressable
+                onPress={() => {
+                  resetForm();
+                  onCancel?.();
+                }}
+                style={({ pressed }) => [
+                  styles.btn,
+                  styles.btnGhost,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Text style={[styles.btnText, styles.btnGhostText]}>Cancel</Text>
+              </Pressable>
 
           <Pressable
             onPress={submitHandler}

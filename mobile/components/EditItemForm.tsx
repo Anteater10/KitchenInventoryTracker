@@ -9,7 +9,8 @@ import {
   Platform,
   Modal,
   KeyboardAvoidingView,
-  ScrollView
+  ScrollView,
+  Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
@@ -147,6 +148,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
           style={styles.input}
           placeholderTextColor="#9CA3AF"
           returnKeyType="done"
+          onSubmitEditing={() => Keyboard.dismiss()}
         />
 
         <Text style={styles.label}>Category</Text>

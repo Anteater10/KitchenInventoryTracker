@@ -256,9 +256,9 @@ export default function AddItemForm({
           <View style={styles.card}>
             <View style={styles.headerRow}>
               <Text style={styles.title}>Add Item</Text>
-              <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
               
-              <FileUploadButton 
+              <FileUploadButton s
                 onSuccess={(data) => {
                     // includes OCR text + parsed from backend
                     console.log("scan result:", data)

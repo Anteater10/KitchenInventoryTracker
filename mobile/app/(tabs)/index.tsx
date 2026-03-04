@@ -1,7 +1,7 @@
 // mobile/app/(tabs)/index.tsx
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
-import { Pressable, ScrollView, StyleSheet, View} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator, RefreshControl } from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -25,6 +25,8 @@ export default function HomeScreen() {
   const {
     items,
     householdId,
+    refreshInventory,
+    invalidateStats,
     statsInvalidationVersion,
     cachedWeeklyStats,
     cachedWeeklyStatsHouseholdId,
@@ -40,6 +42,7 @@ export default function HomeScreen() {
   const [statsError, setStatsError] = useState<string | null>(null);
   const { session } = useAuth();
   const [insightsCollapsed, setInsightsCollapsed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const summary = items.reduce(
     (acc, it) => {
@@ -262,6 +265,20 @@ export default function HomeScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              try {
+                invalidateStats();
+                await Promise.all([refreshInventory(), fetchStats()]);
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+          />
+        }
       >
         <TopPrioritiesCard
           items={nextToExpire}

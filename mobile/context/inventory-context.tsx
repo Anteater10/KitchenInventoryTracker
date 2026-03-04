@@ -29,6 +29,7 @@ type InventoryCtx = {
   updateItem: (item: Item) => void;
   deleteItem: (itemId: string) => void;
   loading: boolean;
+  refreshing: boolean;
   refreshInventory: () => Promise<void>;
   /** Bump this when an item is marked consumed/discarded so home refetches weekly insights. */
   statsInvalidationVersion: number;
@@ -48,6 +49,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const householdId = activeHouseholdId ?? "";
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [statsInvalidationVersion, setStatsInvalidationVersion] = useState(0);
   const [cachedWeeklyStats, setCachedWeeklyStatsState] = useState<WeeklyStats | null>(null);
   const [cachedWeeklyStatsHouseholdId, setCachedWeeklyStatsHouseholdId] = useState<string | null>(null);
@@ -99,12 +101,36 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshInventory = async () => {
+    setRefreshing(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`, {
+        headers: session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : undefined,
+      });
+      const data = await response.json();
+      if (data.ok) {
+        const mappedItems = data.items.map((it: any) => ({
+          ...it,
+          name: it.display_name,
+        }));
+        setItems(mappedItems);
+      }
+    } catch (error) {
+      console.error("Fetch error:", error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const value = useMemo<InventoryCtx>(
     () => ({
       householdId,
       items,
       loading,
-      refreshInventory: fetchInventory,
+      refreshing,
+      refreshInventory,
       addItem: (item) => setItems((prev) => [...prev, item]),
       updateItem: (next) =>
         setItems((prev) => prev.map((it) => (it.id === next.id ? next : it))),
@@ -120,6 +146,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       householdId,
       items,
       loading,
+      refreshing,
       statsInvalidationVersion,
       invalidateStats,
       cachedWeeklyStats,

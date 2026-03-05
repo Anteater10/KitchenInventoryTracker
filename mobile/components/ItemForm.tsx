@@ -357,8 +357,8 @@ export default function ItemForm(props: ItemFormProps) {
       <View style={cardStyle}>
         <View style={styles.headerRow}>
           <Text style={titleStyle}>{isAdd ? "Add Item" : "Edit Item"}</Text>
-          {isAdd && (
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+          {isAdd ? (
+            <View style={styles.headerActions}>
               <ScanHelpTooltip />
               <FileUploadButton
                 onSuccess={(data) => console.log("scan result:", data)}
@@ -387,6 +387,8 @@ export default function ItemForm(props: ItemFormProps) {
                 onItemsAdded={(items) => items.forEach((item) => props.onItemAdded?.(item))}
               />
             </View>
+          ) : (
+            <View style={styles.headerActions} />
           )}
         </View>
 
@@ -496,7 +498,9 @@ export default function ItemForm(props: ItemFormProps) {
           )}
         </View>
 
-        <Text style={labelStyle}>Purchase date (optional)</Text>
+        <View style={styles.labelRow}>
+          <Text style={labelStyle}>Purchase date (optional)</Text>
+        </View>
         <View style={styles.dateRow}>
           <Pressable onPress={openPurchasePicker} style={({ pressed }) => dateButtonStyle(pressed)}>
             <Text style={dateButtonTextStyle}>{purchaseDate ? purchaseDate.toLocaleDateString() : "Not set"}</Text>
@@ -531,14 +535,10 @@ export default function ItemForm(props: ItemFormProps) {
           </View>
         )}
 
-        {isAdd ? (
+        <View style={styles.labelRow}>
           <Text style={labelStyle}>Expiration date (optional)</Text>
-        ) : (
-          <View style={styles.labelRow}>
-            <Text style={labelStyle}>Expiration date (optional)</Text>
-            <DateLabelTooltip itemName={name} />
-          </View>
-        )}
+          {!isAdd && <DateLabelTooltip itemName={name} />}
+        </View>
         <View style={styles.dateRow}>
           <Pressable onPress={openExpirationPicker} style={({ pressed }) => dateButtonStyle(pressed)}>
             <Text style={dateButtonTextStyle}>{expirationDate ? expirationDate.toLocaleDateString() : "Not set"}</Text>
@@ -587,7 +587,7 @@ export default function ItemForm(props: ItemFormProps) {
             ]}
           >
             <Text style={styles.btnText}>
-              {isAdd && isSubmitting ? "Saving..." : isAdd ? "Save" : "Save Changes"}
+              {isAdd && isSubmitting ? "Saving..." : "Save"}
             </Text>
           </Pressable>
         </View>
@@ -668,6 +668,7 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.45 },
   btnText: { color: "white", fontWeight: "700" },
   headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  headerActions: { flexDirection: "row", gap: 8, alignItems: "center", minWidth: 1 },
   categoryScroll: { paddingVertical: 4, marginBottom: 6 },
   categoryScrollContent: { paddingRight: 16 },
   filterPill: {

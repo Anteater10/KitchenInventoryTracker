@@ -16,6 +16,16 @@ import { AuthProvider, useAuth } from "@/context/auth-context";
 // Mocks
 // ---------------------------------------------------------------------------
 
+jest.mock("expo-web-browser", () => ({
+  __esModule: true,
+  openAuthSessionAsync: jest.fn(),
+}));
+
+jest.mock("expo-linking", () => ({
+  __esModule: true,
+  createURL: jest.fn(() => "myapp://auth-callback"),
+}));
+
 jest.mock("@/lib/supabase", () => {
   const mockSupabaseAuth = {
     getSession: jest.fn().mockResolvedValue({ data: { session: null } }),

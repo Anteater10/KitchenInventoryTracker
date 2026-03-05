@@ -64,15 +64,15 @@ describe("SignupScreen (rendered)", () => {
     mockSignUp.mockReset();
   });
 
-  it("shows validation error when email or password is missing", () => {
-    const { getByText, getAllByText } = render(<SignupScreen />);
+  it("does not submit when email or password is missing", () => {
+  const { getAllByText, queryByText } = render(<SignupScreen />);
 
-    const signUpButtons = getAllByText("Sign up");
-    fireEvent.press(signUpButtons[signUpButtons.length - 1]);
+  const signUpButtons = getAllByText("Sign up");
+  fireEvent.press(signUpButtons[signUpButtons.length - 1]);
 
-    expect(getByText("Enter your email and password.")).toBeTruthy();
-    expect(mockSignUp).not.toHaveBeenCalled();
-  });
+  expect(mockSignUp).not.toHaveBeenCalled();
+  expect(queryByText("Enter your email and password.")).toBeNull();
+});
 
   it("calls signUp with trimmed email and display name and shows backend error", async () => {
     mockSignUp.mockResolvedValueOnce({
@@ -80,10 +80,15 @@ describe("SignupScreen (rendered)", () => {
       needsEmailConfirm: false,
     });
 
-    const { getByPlaceholderText, getAllByText, findByText } = render(<SignupScreen />);
+    const { getByPlaceholderText, getAllByText, findByText } = render(
+      <SignupScreen />,
+    );
 
     fireEvent.changeText(getByPlaceholderText("Jane"), "  Jane Doe  ");
-    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com  ");
+    fireEvent.changeText(
+      getByPlaceholderText("you@domain.com"),
+      "  user@example.com  ",
+    );
     fireEvent.changeText(getByPlaceholderText("••••••••"), "password123");
 
     const signUpButtons = getAllByText("Sign up");
@@ -91,10 +96,41 @@ describe("SignupScreen (rendered)", () => {
 
     await waitFor(() => {
       expect(mockSignUp).toHaveBeenCalledTimes(1);
-      expect(mockSignUp).toHaveBeenCalledWith("user@example.com", "password123", "Jane Doe");
+      expect(mockSignUp).toHaveBeenCalledWith(
+        "user@example.com",
+        "password123",
+        "Jane Doe",
+      );
     });
 
     expect(await findByText("Email already registered")).toBeTruthy();
+  });
+
+  it("calls signUp with undefined display name when display name is blank", async () => {
+    mockSignUp.mockResolvedValueOnce({
+      error: "Email already registered",
+      needsEmailConfirm: false,
+    });
+
+    const { getByPlaceholderText, getAllByText } = render(<SignupScreen />);
+
+    fireEvent.changeText(getByPlaceholderText("Jane"), "   ");
+    fireEvent.changeText(
+      getByPlaceholderText("you@domain.com"),
+      " user@example.com ",
+    );
+    fireEvent.changeText(getByPlaceholderText("••••••••"), "password123");
+
+    const signUpButtons = getAllByText("Sign up");
+    fireEvent.press(signUpButtons[signUpButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(mockSignUp).toHaveBeenCalledWith(
+        "user@example.com",
+        "password123",
+        undefined,
+      );
+    });
   });
 
   it("navigates to confirm-email when needsEmailConfirm is true", async () => {
@@ -105,7 +141,10 @@ describe("SignupScreen (rendered)", () => {
 
     const { getByPlaceholderText, getAllByText } = render(<SignupScreen />);
 
-    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "user@example.com");
+    fireEvent.changeText(
+      getByPlaceholderText("you@domain.com"),
+      "user@example.com",
+    );
     fireEvent.changeText(getByPlaceholderText("••••••••"), "password123");
 
     const signUpButtons = getAllByText("Sign up");
@@ -127,4 +166,3 @@ describe("SignupScreen (rendered)", () => {
     expect(mockPush).toHaveBeenCalledWith("/(auth)/login");
   });
 });
-

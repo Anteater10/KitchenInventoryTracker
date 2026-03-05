@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import * as WebBrowser from "expo-web-browser";
+import * as Linking from "expo-linking";
 
 type Profile = {
   user_id: string;
@@ -21,6 +23,7 @@ type AuthCtx = {
   activeHouseholdId: string | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
+  signInWithGoogle: () => Promise<string | null>;
   signUp: (
     email: string,
     password: string,
@@ -130,6 +133,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return null;
   };
 
+  const signInWithGoogle = async () => {
+    const redirectTo = Linking.createURL("/");
+
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo, skipBrowserRedirect: true },
+    });
+
+    if (error || !data.url) return error?.message ?? "Failed to start Google sign-in";
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+
+    if (result.type === "success") {
+      const fragment = result.url.split("#")[1];
+      if (fragment) {
+        const params = new URLSearchParams(fragment);
+        const access_token = params.get("access_token");
+        const refresh_token = params.get("refresh_token");
+        if (access_token && refresh_token) {
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token,
+            refresh_token,
+          });
+          if (sessionError) return sessionError.message;
+        }
+      }
+    }
+
+    return null;
+  };
+
   const signUp = async (email: string, password: string, displayName?: string) => {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) return { error: error.message, needsEmailConfirm: false };
@@ -177,6 +211,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activeHouseholdId,
       loading,
       signIn,
+      signInWithGoogle,
       signUp,
       signOut,
       setActiveHouseholdId,

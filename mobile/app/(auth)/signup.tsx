@@ -9,7 +9,7 @@ import { Colors } from "@/constants/theme";
 
 export default function SignupScreen() {
   const router = useRouter();
-  const { signUp } = useAuth();
+  const { signUp, signInWithGoogle } = useAuth();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -18,6 +18,15 @@ export default function SignupScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    setError(null);
+    const err = await signInWithGoogle();
+    if (err) setError(err);
+    setGoogleLoading(false);
+  };
 
   const handleSignup = async () => {
     if (!email || !password) {
@@ -98,6 +107,20 @@ export default function SignupScreen() {
         <ThemedText style={styles.primaryText}>Sign up</ThemedText>
       </Pressable>
 
+      <View style={styles.divider}>
+        <View style={styles.dividerLine} />
+        <ThemedText style={styles.dividerText}>or</ThemedText>
+        <View style={styles.dividerLine} />
+      </View>
+
+      <Pressable
+        style={[styles.googleBtn, googleLoading && styles.btnDisabled]}
+        onPress={handleGoogleSignIn}
+        disabled={googleLoading}
+      >
+        <ThemedText style={styles.googleText}>Continue with Google</ThemedText>
+      </Pressable>
+
       <Pressable style={styles.linkBtn} onPress={() => router.push("/(auth)/login")}>
         <ThemedText style={styles.linkText}>Back to sign in</ThemedText>
       </Pressable>
@@ -135,6 +158,19 @@ const styles = StyleSheet.create({
   },
   primaryText: { color: "white", fontWeight: "700" },
   btnDisabled: { opacity: 0.6 },
+  divider: { flexDirection: "row", alignItems: "center", marginTop: 20 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: "#E5E7EB" },
+  dividerText: { marginHorizontal: 12, fontSize: 13, color: "#9CA3AF" },
+  googleBtn: {
+    marginTop: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#fff",
+  },
+  googleText: { fontWeight: "700", color: "#111827" },
   linkBtn: { marginTop: 16, alignItems: "center" },
   linkText: { color: Colors.light.tint, fontWeight: "600" },
 });

@@ -186,7 +186,29 @@ eas build -p ios --profile preview
 ```
 3) Install the generated APK/IPA from the EAS build URL.
 
-For local testing without a package, install **Expo Go** on your device and scan the QR code from `npx expo start`.
+For local testing without a package, install **Expo Go** on your device and scan the QR code from `npx expo start`.\
+
+### Using an Expo Development Build (Optional)
+Some features that rely on native modules may require an Expo Development Build instead of Expo Go.
+1) Build and install the development client:
+```bash
+cd mobile
+npx expo run:ios
+```
+For Android:
+```bash
+npx expo run:android
+```
+This compiles the native app and installs it on the simulator or emulator.
+2) Start the Expo development server:
+```bash
+npx expo start
+```
+3) Open the app:
+- Press **i** to open the iOS simulator
+- Press **a** to open the Android emulator
+
+Once the development client is installed, future runs of `npx expo start` will connect to it automatically.
 
 ### Functionality
 1) Open the app and navigate to the Inventory tab.

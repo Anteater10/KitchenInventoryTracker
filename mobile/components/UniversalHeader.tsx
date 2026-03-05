@@ -121,11 +121,11 @@ export default function UniversalHeader({
                       tint={colorScheme === "dark" ? "dark" : "light"}
                       style={StyleSheet.absoluteFill}
                     />
-                    <Pressable 
-                      style={styles.menuItem} 
+                    <Pressable
+                      style={styles.menuItem}
                       onPress={() => {
                         setIsMenuVisible(false);
-                        router.push("/profiles");
+                        router.push("/profile");
                       }}
                     >
                       <Ionicons name="person-outline" size={18} color="#4B5563" />

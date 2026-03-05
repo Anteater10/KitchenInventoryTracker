@@ -139,6 +139,7 @@ describe("AuthProvider signUp", () => {
     expect(mockSupabaseAuth.signUp).toHaveBeenCalledWith({
       email: "user@example.com",
       password: "password123",
+      options: { data: { display_name: "Jane Doe" } },
     });
     expect(result).toEqual({
       error: "Email already registered",

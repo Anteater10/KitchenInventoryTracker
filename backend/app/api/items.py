@@ -79,6 +79,7 @@ def create_item(payload: NewItemBody, request: Request):
         "purchase_date": purchase_date.isoformat(),
         "expiration_date": expiration.isoformat() if expiration else None,
         "status": "active",
+        "created_by": user_id,
     }
     r = requests.post(
         f"{m.SUPABASE_URL}/rest/v1/inventory_items",

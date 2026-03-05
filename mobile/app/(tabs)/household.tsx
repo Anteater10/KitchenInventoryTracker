@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -53,6 +54,7 @@ export default function HouseholdTabScreen() {
   const [leavingFor, setLeavingFor] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.household_id === activeHouseholdId) ?? null,
@@ -72,6 +74,7 @@ export default function HouseholdTabScreen() {
   const loadHouseholds = useCallback(async () => {
     if (memberships.length === 0) {
       setHouseholdsById({});
+      setInitialLoading(false);
       return;
     }
 
@@ -83,6 +86,7 @@ export default function HouseholdTabScreen() {
 
     if (error) {
       console.error("Failed to fetch households:", error);
+      setInitialLoading(false);
       return;
     }
 
@@ -95,6 +99,7 @@ export default function HouseholdTabScreen() {
       return acc;
     }, {});
     setHouseholdsById(next);
+    setInitialLoading(false);
   }, [memberships]);
 
   const loadMembers = useCallback(async () => {
@@ -444,6 +449,11 @@ export default function HouseholdTabScreen() {
         }
         showProfileButton
       />
+      {initialLoading ? (
+        <View style={styles.initialLoadingContainer}>
+          <ActivityIndicator size="large" color="#007AFF" />
+        </View>
+      ) : (
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -712,21 +722,29 @@ export default function HouseholdTabScreen() {
               }
               disabled={!!deletingFor || !!leavingFor}
             >
-              <ThemedText style={styles.dangerBtnText}>
-                {deletingFor === activeHousehold.id ? "Deleting…" : "Delete household"}
-              </ThemedText>
+              {deletingFor === activeHousehold.id ? (
+                <View style={styles.btnContent}>
+                  <ActivityIndicator size="small" color="#DC2626" />
+                  <ThemedText style={styles.dangerBtnText}>Deleting…</ThemedText>
+                </View>
+              ) : (
+                <ThemedText style={styles.dangerBtnText}>Delete household</ThemedText>
+              )}
             </Pressable>
           </ThemedView>
         )}
 
         {error ? <ThemedText style={styles.error}>{error}</ThemedText> : null}
       </ScrollView>
+      )}
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  initialLoadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  btnContent: { flexDirection: "row", alignItems: "center", gap: 8 },
   content: {
     paddingTop: 24,
     paddingHorizontal: 20,

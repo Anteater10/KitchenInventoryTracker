@@ -14,7 +14,7 @@ Evidence in this folder:
 
 before/ — screenshots of the test folders before any HW04 changes (starting point): backend-tests.png (files in backend/tests/), mobile-tests.png (files in mobile/__tests__/). ci-before.yml in the main HW04 folder is the CI workflow as it was when I started. The current repo’s .github/workflows/ci.yml has since been updated by Hung (e.g. backend coverage threshold, mobile rendered-tests step)—those CI changes are not part of my evaluation contribution.
 
-after/ — screenshots documenting the main results: backend-tests-after.png (backend/tests/ with new files and/or pytest output), mobile-tests-after.png (mobile/__tests__/ with new tests and/or npm test output). Add these to show the contrast with before/.
+after/ — four screenshots documenting the main results: backend-tests-after.png (backend/tests/ folder with new files), backend-tests-run.png (pytest output showing tests passing), mobile-tests-after.png (mobile/__tests__/ folder with new files), mobile-tests-run.png (npm test / test:render output showing tests passing).
 
 What I added:
 

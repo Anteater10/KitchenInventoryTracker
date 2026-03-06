@@ -111,7 +111,7 @@ describe("LoginScreen (rendered)", () => {
   it("does not send one-time code when email is missing", () => {
     const { getByText } = render(<LoginScreen />);
 
-    fireEvent.press(getByText("Email me a one-time code"));
+    fireEvent.press(getByText("Forgot password?"));
 
     expect(mockSendEmailOtp).not.toHaveBeenCalled();
   });
@@ -129,14 +129,14 @@ describe("LoginScreen (rendered)", () => {
     const { getByPlaceholderText, getByText, findByText } = render(<LoginScreen />);
 
     fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
-    fireEvent.press(getByText("Email me a one-time code"));
+    fireEvent.press(getByText("Forgot password?"));
 
     await waitFor(() => {
       expect(mockSendEmailOtp).toHaveBeenCalledTimes(1);
       expect(mockSendEmailOtp).toHaveBeenCalledWith("user@example.com");
     });
 
-    expect(await findByText("If that email exists, a one-time code was sent.")).toBeTruthy();
+    expect(await findByText("If the email exists, a one-time code was sent.")).toBeTruthy();
   });
 
   it("shows the same confirmation when otp send fails", async () => {
@@ -145,9 +145,9 @@ describe("LoginScreen (rendered)", () => {
     const { getByPlaceholderText, getByText, findByText, queryByText } = render(<LoginScreen />);
 
     fireEvent.changeText(getByPlaceholderText("you@domain.com"), "user@example.com");
-    fireEvent.press(getByText("Email me a one-time code"));
+    fireEvent.press(getByText("Forgot password?"));
 
-    expect(await findByText("If that email exists, a one-time code was sent.")).toBeTruthy();
+    expect(await findByText("If the email exists, a one-time code was sent.")).toBeTruthy();
     expect(queryByText("User not found")).toBeNull();
   });
 
@@ -157,7 +157,7 @@ describe("LoginScreen (rendered)", () => {
     const { getByPlaceholderText, getByText } = render(<LoginScreen />);
 
     fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
-    fireEvent.press(getByText("Email me a one-time code"));
+    fireEvent.press(getByText("Forgot password?"));
     fireEvent.changeText(getByPlaceholderText("123456"), " 654321 ");
     fireEvent.press(getByText("Sign in with code"));
 

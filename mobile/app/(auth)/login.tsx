@@ -228,7 +228,7 @@ export default function LoginScreen() {
                 disabled={otpSending || otpSubmitting || submitting || googleSubmitting}
               >
                 <ThemedText style={[styles.forgotText, { color: c.link }]}>
-                  {otpSending ? "Sending one-time code..." : "Email me a one-time code"}
+                  {otpSending ? "Sending one-time code..." : "Forgot password?"}
                 </ThemedText>
               </Pressable>
             </View>

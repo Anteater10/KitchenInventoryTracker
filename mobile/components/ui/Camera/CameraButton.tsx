@@ -1,7 +1,9 @@
 import {
   forwardRef,
   useCallback,
+  useEffect,
   useImperativeHandle,
+  useRef,
   useState,
 } from "react";
 import {
@@ -9,6 +11,8 @@ import {
   Pressable,
   Modal,
   StyleSheet,
+  ScrollView,
+  Animated,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import BarcodeScanner from "./BarcodeScanner";
@@ -19,7 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import ScannedItemsList, { ScannedProduct } from "./ScannedItemsList";
 import type { Item } from "@/types/item";
-import ScannedItemEditForm from "./ScannedItemEditForm";
+import ItemForm from "@/components/ItemForm";
 
 
 
@@ -49,6 +53,26 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
     const [showList, setShowList] = useState(false);
     const insets = useSafeAreaInsets();
     const [editingItem, setEditingItem] = useState<ScannedProduct | null>(null);
+    const overlayOpacity = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+      if (editingItem) {
+        overlayOpacity.setValue(0);
+        Animated.timing(overlayOpacity, {
+          toValue: 1,
+          duration: 220,
+          useNativeDriver: true,
+        }).start();
+      }
+    }, [editingItem]);
+
+    const closeEditOverlay = useCallback(() => {
+      Animated.timing(overlayOpacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }).start(() => setEditingItem(null));
+    }, [overlayOpacity]);
 
     const openCamera = useCallback(async () => {
       setMode("barcode");
@@ -149,7 +173,7 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
           </View>
         </Modal>
 
-        {/* Scanned Items List Modal */}
+        {/* Scanned Items List Modal — edit overlay rendered inside so it actually shows on top */}
         <Modal visible={showList} animationType="slide">
           <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: theme.background }}>
             <ScannedItemsList
@@ -159,41 +183,51 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
                 setScannedItems((prev) => prev.filter((i) => i.scanId !== scanId))
               }
               onPrefillItem={(item) => {
-                setShowList(false);
                 setEditingItem(item);
               }}
               onAllAdded={(added) => {
                 setShowList(false);
-                setEditingItem(null);
                 setScannedItems([]);
                 onItemsAdded(added);
               }}
               onCancel={() => {
                 setShowList(false);
-                setEditingItem(null);
                 setScannedItems([]);
               }}
             />
-          </View>
-        </Modal>
-        {/* Edit Item Modal */}
-        <Modal visible={editingItem !== null} animationType="slide">
-          <View style={{ flex: 1, justifyContent: "center", padding: 18, paddingTop: insets.top, backgroundColor: theme.background }}>
+
+            {/* Edit overlay inside same modal — fades in/out, list visible behind */}
             {editingItem && (
-              <ScannedItemEditForm
-                item={editingItem}
-                onSave={(updated) => {
-                  setScannedItems((prev) =>
-                    prev.map((i) => (i.scanId === updated.scanId ? updated : i))
-                  );
-                  setEditingItem(null);
-                  setShowList(true);
-                }}
-                onCancel={() => {
-                  setEditingItem(null);
-                  setShowList(true);
-                }}
-              />
+              <Animated.View
+                style={[StyleSheet.absoluteFill, { opacity: overlayOpacity }]}
+                pointerEvents="box-none"
+              >
+                <View style={[styles.formModalOverlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+                  <Pressable
+                    style={styles.formModalBackdrop}
+                    onPress={closeEditOverlay}
+                  />
+                  <View style={[styles.formModalCard, { backgroundColor: theme.background }]}>
+                    <ScrollView
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={styles.formModalScrollContent}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      <ItemForm
+                        mode="scan-edit"
+                        item={editingItem}
+                        onSave={(updated) => {
+                          setScannedItems((prev) =>
+                            prev.map((i) => (i.scanId === updated.scanId ? updated : i))
+                          );
+                          closeEditOverlay();
+                        }}
+                        onCancel={closeEditOverlay}
+                      />
+                    </ScrollView>
+                  </View>
+                </View>
+              </Animated.View>
             )}
           </View>
         </Modal>
@@ -238,6 +272,25 @@ const styles = StyleSheet.create({
   },
   segmentedToggleTextActive: {
     color: "white",
+  },
+  formModalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 20,
+  },
+  formModalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  formModalCard: {
+    borderRadius: 16,
+    overflow: "hidden",
+    padding: 20,
+    maxHeight: "72%",
+  },
+  formModalScrollContent: {
+    flexGrow: 1,
+    paddingBottom: 20,
   },
 });
 

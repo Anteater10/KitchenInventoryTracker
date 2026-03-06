@@ -1,15 +1,17 @@
-# HW04 Contribution - Implementation (wchungg)
+# HW04-B Contribution - Implementation (wchungg)
 
+Assessment: My work will be evaluated by Nathan Ngo, and I will evaluate Timothy Wu
 
 ## Purpose
 
-This README documents my HW04 contribution for Team 12's app, KIT. 
-The goal of this contribution is to expand the authentication system and introduce user account management functionality, and make it easier for new and returning users to use this app. 
+This README documents my HW04 contribution for Team 12's app, KIT. Evidence of my changes can be viewed in the folders titled "starting-point" and "ending-point"
+
+The goal of this contribution is to expand the authentication system and introduce user account management functionality, making it easier for new and returning users to use this app. 
 
 
 ## Starting Point
 
-Screenshots of what the UI looked like prior to changes: `starting-point/`
+Screenshots of what the UI looked like prior to changes: `./starting-point/`
 These screenshots show that:
 - The app only supported a basic email & password auth flow, which required users to manually enter credentials in order to create an account or log in. 
 - Sign In and Sign Up pages were functional but visually minimal, with limited styling. Nothing about it felt unique to our project. 
@@ -21,23 +23,29 @@ A profile page had also yet to be implemented, meaning users could not view, man
 
 ## What This Contribution Adds (After)
 ### Implementation Type
-This HW04 contribution involves a combination of:
+My HW04 contribution went according to the agenda as planned, and involves a combination of:
 - Front-end implementation
 - Authentication system integration (New Authentication features)
 - UI/UX improvements
 
 #### Google Sign-In Integration
-Allows users to authenticate using their Google account by adding support for Google OAtu hauthenticationm, removing the need to manually enter credentials and improving convenience.
+Allows users to authenticate using their Google account by adding support for Google OAuth authentication, removing the need to manually enter credentials and improving both convenience and security.
 
 #### Profile Page / Account Management
-Introduced a dedicated profile screen where users can view and manage their account information.
+Introduced a dedicated profile screen where users can view and manage their account information. They can update their profile picture, change their display names, view the email they used to create a KIT account, and delete their account.  
 
 #### Improved Login and Signup UI
-Refined styling and improved layout designs to ensure the authentication flow is visually consistent with the rest of the application.
+Refined styling and improved layout designs to ensure the authentication flow is visually consistent with the rest of the application. There's an extra icon that users can toggle to momentarily view their passwords. 
 
 These changes can be viewed in the folder titled: `/ending-point/`, which includes:
 - remodeled signup and signin page
 - profiles page
+The specific files changed include:
+- `mobile/app/(auth)/`: which includes UI changes to `login.tsx` and `signup.tsx`
+- `backend/app/main.py`: consists of backend logic for exchange and validating JWT tokens
+- `backend/app/api/account.py`: deleting users feature
+- `mobile/app/context/`: for profile and auth related changes
+- `mobile/__tests__/`: tests related to signup and login page have also been adjusted accordingly. 
 
 ## Problem Being Addressed
 Prior to this contribution, the project had several usability and customization limitations:
@@ -74,10 +82,11 @@ The implementation is considered complete when the following conditions are sati
 
 
 ## Evaluation Method
-The changes are evaluated through:
-- Manual testing of the authentication flow (email/password and Google login). Ensure that only correct credentials are accepted, otherwise errors are clearly displayed. 
+The changes can be evaluated through:
+- Manual testing of the authentication flow. Ensure that authentication has not be broken, where only correct credentials are accepted, otherwise errors are clearly displayed. 
 - Verification that the profile page loads and displays user data correctly.
 - Checking that changes made to account info are reflected in the database.
+- Contents in both light and dark mode are easy to see.
 
 ## Overall Impact
-This contribution improves the user experience of the Kitchen Inventory Tracker project. For users, authentication becomes more convenient and intuitive through Google Sign-In and the addition of a profile management page. The authentication flow is now more efficient and convenient, as users and testers don't have to manually type in their login credentials every time they login. Having account customization options help to make the app feel more personalized and user-centered. This contributes towards not just making the app functional, but also engaging and enjoyable to use. 
+This contribution improves the user experience of the Kitchen Inventory Tracker project. For users, authentication becomes more convenient and intuitive, and the addition of a profile management page means more account customization. THese extra options help to make the app feel more personalized and user-centered. This contributes towards not just making the app functional, but also engaging and enjoyable to use. 

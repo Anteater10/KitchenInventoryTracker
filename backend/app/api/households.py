@@ -403,8 +403,10 @@ def get_household_inventory(household_id: str, request: Request):
     )
     if r.status_code != 200:
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
-
     items = r.json()
+    categories, _ = m.ensure_default_categories(household_id)
+    if categories:
+        items = m.decorate_items_with_category_labels(items, categories)
 
     # Resolve created_by → display name (profile name, then email prefix fallback)
     creator_ids = list({it.get("created_by") for it in items if it.get("created_by")})
@@ -438,7 +440,6 @@ def get_household_inventory(household_id: str, request: Request):
         it["added_by_display_name"] = (
             names_by_id.get(it.get("created_by")) if it.get("created_by") else None
         )
-
     return {"ok": True, "household_id": household_id, "items": items}
 
 

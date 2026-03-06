@@ -3,6 +3,7 @@ export type Item = {
   id: string;
   household_id: string;
   name: string;
+  category_id: string | null;
   category: string;
   purchase_date: string; // ISO format
   expiration_date: string | null; // allow unknown
@@ -15,7 +16,8 @@ export type ItemPayload = {
   id: string;
   household_id: string;
   display_name: string;
-  category: string;
+  category_id?: string | null;
+  category?: string;
   purchase_date: string | null;
   expiration_date: string | null;
   quantity: number;

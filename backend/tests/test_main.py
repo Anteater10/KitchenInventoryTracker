@@ -347,17 +347,18 @@ class TestCategoryCrud:
         assert r.json()["categories"][0]["name"] == "Snack"
 
     def test_create_category_rejects_case_insensitive_duplicates(self, client):
+        # Use a custom (non-default) category so the duplicate check runs, not the reserved-name check
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
             patch(
                 "app.main.ensure_default_categories",
-                return_value=([{"id": "c1", "name": "Snack"}], None),
+                return_value=([{"id": "c1", "name": "Snack Foods"}], None),
             ),
         ):
             r = client.post(
                 "/households/hh-1/categories",
-                json={"name": "snack"},
+                json={"name": "snack foods"},
                 headers={"Authorization": "Bearer fake-jwt"},
             )
         assert r.status_code == 409
@@ -428,7 +429,7 @@ class TestCategoryCrud:
         ):
             mget.return_value.status_code = 200
             mget.return_value.json.return_value = [
-                {"id": "cat-1", "household_id": "hh-1", "name": "Snack"}
+                {"id": "cat-1", "household_id": "hh-1", "name": "Snack Foods"}
             ]
             mpatch.return_value.status_code = 200
             mpatch.return_value.json.return_value = [{"id": "item-1"}, {"id": "item-2"}]

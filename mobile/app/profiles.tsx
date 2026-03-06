@@ -237,8 +237,7 @@ function ProfilesInner() {
               <ThemedText
                 style={[styles.sectionSubtitle, { color: ui.subtext }]}
               >
-                Update your display name or link Google for
-                sign-in.
+                Update your display name.
               </ThemedText>
             </View>
 
@@ -281,7 +280,8 @@ function ProfilesInner() {
               <Text style={{ color: ui.disabledText }}>{email}</Text>
             </View>
 
-            <View style={{ marginTop: 14 }}>
+            {/* Linking accounts */}
+            {/* <View style={{ marginTop: 14 }}>
               <Pressable
                 style={[
                   styles.secondaryButton,
@@ -325,7 +325,7 @@ function ProfilesInner() {
 
               {unlinkGoogleError ? <Text style={styles.errorText}>{unlinkGoogleError}</Text> : null}
               {unlinkGoogleStatus ? <Text style={styles.successText}>{unlinkGoogleStatus}</Text> : null}
-            </View>
+            </View> */}
 
             {accountError ? (
               <Text style={styles.errorText}>{accountError}</Text>

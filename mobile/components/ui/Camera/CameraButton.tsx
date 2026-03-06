@@ -51,6 +51,7 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
     const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
     const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
     const [showList, setShowList] = useState(false);
+    const [mergingNextScan, setMergingNextScan] = useState(false);
     const insets = useSafeAreaInsets();
     const [editingItem, setEditingItem] = useState<ScannedProduct | null>(null);
     const overlayOpacity = useRef(new Animated.Value(0)).current;
@@ -85,12 +86,22 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
 
     const handleBarcodeDone = (items: ScannedProduct[]) => {
       setCameraOpen(false);
-      if (items.length > 0) {
+      if (mergingNextScan) {
+        setScannedItems((prev) => [...prev, ...items]);
+        setMergingNextScan(false);
+        setShowList(true);
+      } else if (items.length > 0) {
         setScannedItems(items);
         setShowList(true);
       }
-
     };
+
+    const handleScanMore = useCallback(() => {
+      setShowList(false);
+      setMergingNextScan(true);
+      setMode("barcode");
+      setCameraOpen(true);
+    }, []);
 
     return (
       <>
@@ -194,6 +205,7 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
                 setShowList(false);
                 setScannedItems([]);
               }}
+              onScanMore={handleScanMore}
             />
 
             {/* Edit overlay inside same modal — fades in/out, list visible behind */}

@@ -36,6 +36,7 @@ type Props = {
   onPrefillItem: (item: ScannedProduct) => void;
   onAllAdded: (added: Item[]) => void;
   onCancel: () => void;
+  onScanMore?: () => void;
 };
 
 export default function ScannedItemsList({
@@ -45,6 +46,7 @@ export default function ScannedItemsList({
   onPrefillItem,
   onAllAdded,
   onCancel,
+  onScanMore,
 }: Props) {
   const { session } = useAuth();
   const colorScheme = useColorScheme() ?? "light";
@@ -171,14 +173,27 @@ export default function ScannedItemsList({
   return (
     <ThemedView style={styles.container}>
       <View style={[styles.header, { borderBottomColor: borderColor, backgroundColor: theme.background }]}>
-        <View>
-          <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
-          <ThemedText style={[styles.subtitle, { color: secondaryText }]}>
-            {items.length} item{items.length !== 1 ? "s" : ""}
-            {items.length > 0 && (
-              <> · {selectedCount} selected</>
-            )}
-          </ThemedText>
+        <View style={styles.headerTopRow}>
+          <View>
+            <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
+            <ThemedText style={[styles.subtitle, { color: secondaryText }]}>
+              {items.length} item{items.length !== 1 ? "s" : ""}
+              {items.length > 0 && (
+                <> · {selectedCount} selected</>
+              )}
+            </ThemedText>
+          </View>
+          {onScanMore && (
+            <Pressable
+              onPress={onScanMore}
+              style={({ pressed }) => [styles.scanMoreBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+            >
+              <Ionicons name="camera-outline" size={18} color={colorScheme === "dark" ? theme.background : "white"} />
+              <ThemedText style={[styles.scanMoreText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                Scan more
+              </ThemedText>
+            </Pressable>
+          )}
         </View>
         {items.length > 0 && (
           <View style={styles.selectAllRow}>
@@ -340,6 +355,23 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 12,
     borderBottomWidth: 1,
+  },
+  headerTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  scanMoreBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  scanMoreText: {
+    fontSize: 14,
+    fontWeight: "600",
   },
   title: {
     fontSize: 20,

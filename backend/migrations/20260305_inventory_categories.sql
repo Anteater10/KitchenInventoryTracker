@@ -80,5 +80,5 @@ from public.inventory_categories c
 where i.category_id = c.id;
 
 update public.inventory_items
-set category = 'Uncategorized'
+set category = 'Other'
 where category_id is null;

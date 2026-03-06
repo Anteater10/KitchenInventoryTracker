@@ -45,7 +45,7 @@ import { useToast } from "@/context/toast-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const FILTER_ALL = "ALL";
-const FILTER_UNCATEGORIZED = "UNCATEGORIZED";
+const FILTER_OTHER = "OTHER"; // Catch-all: items with category_id null or Other
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -116,11 +116,12 @@ export default function InventoryScreen() {
 
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>(FILTER_ALL);
+  const otherCategoryId = categories.find((c) => c.name === "Other")?.id ?? null;
   const categoryFilters = useMemo(
     () => [
       { id: FILTER_ALL, name: "All" },
-      { id: FILTER_UNCATEGORIZED, name: UNCATEGORIZED_LABEL },
-      ...categories.map((c) => ({ id: c.id, name: c.name })),
+      { id: FILTER_OTHER, name: "Other" },
+      ...categories.filter((c) => c.name !== "Other").map((c) => ({ id: c.id, name: c.name })),
     ],
     [categories]
   );
@@ -128,7 +129,7 @@ export default function InventoryScreen() {
   useEffect(() => {
     if (
       selectedCategory !== FILTER_ALL &&
-      selectedCategory !== FILTER_UNCATEGORIZED &&
+      selectedCategory !== FILTER_OTHER &&
       !categories.some((c) => c.id === selectedCategory)
     ) {
       setSelectedCategory(FILTER_ALL);
@@ -139,8 +140,10 @@ export default function InventoryScreen() {
     let items = [...inventoryItems];
 
     // filter by category
-    if (selectedCategory === FILTER_UNCATEGORIZED) {
-      items = items.filter((item) => item.category_id == null);
+    if (selectedCategory === FILTER_OTHER) {
+      items = items.filter(
+        (item) => item.category_id == null || item.category_id === otherCategoryId
+      );
     } else if (selectedCategory !== FILTER_ALL) {
       items = items.filter((item) => item.category_id === selectedCategory);
     }

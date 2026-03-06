@@ -298,7 +298,7 @@ export default function SettingsScreen() {
     }
     Alert.alert(
       "Delete category?",
-      `Items in "${category.name}" will move to Uncategorized.`,
+      `Items in "${category.name}" will move to Other.`,
       [
         { text: "Cancel", style: "cancel" },
         {

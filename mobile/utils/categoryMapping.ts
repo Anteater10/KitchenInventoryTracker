@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
-export const UNCATEGORIZED_LABEL = "Uncategorized";
+/** Single catch-all for items with no category. Replaces legacy "Uncategorized". */
+export const UNCATEGORIZED_LABEL = "Other";
 export const CATEGORIES = ["Produce", "Protein", "Dairy", "Pantry", "Snack", "Beverage", "Other"] as const;
 export const DEFAULT_CATEGORIES = CATEGORIES;
 export type AppCategory = (typeof CATEGORIES)[number];

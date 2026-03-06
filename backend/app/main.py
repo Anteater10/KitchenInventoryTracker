@@ -159,7 +159,7 @@ def get_service_headers() -> Dict[str, str]:
 
 # ── Category helpers ──────────────────────────────────────────────────────────
 CATEGORY_NAME_MAX_LENGTH = 40
-UNCATEGORIZED_LABEL = "Uncategorized"
+UNCATEGORIZED_LABEL = "Other"  # Single catch-all; replaces legacy "Uncategorized"
 LEGACY_UNCATEGORIZED_VALUES = {"", "other", "uncategorized"}
 DEFAULT_CATEGORY_NAMES = ("Produce", "Protein", "Dairy", "Pantry", "Snack", "Beverage", "Other")
 DEFAULT_CATEGORY_NAMES_LOWER = {name.lower() for name in DEFAULT_CATEGORY_NAMES}

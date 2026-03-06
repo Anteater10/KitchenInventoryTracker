@@ -72,6 +72,9 @@ const CATEGORIES = {
     "deli",
   ],
   Dairy: [
+    "almond milk",
+    "oat milk",
+    "soy milk",
     "milk",
     "cheese",
     "yogurt",

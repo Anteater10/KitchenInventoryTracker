@@ -257,7 +257,7 @@ class TestCreateItem:
             patch("app.main.get_user_role_in_household", return_value="member"),
             patch(
                 "app.main.resolve_item_category",
-                return_value=(None, "Uncategorized", None),
+                return_value=(None, "Other", None),
             ),
             patch("app.main.requests.post") as mpost,
         ):
@@ -294,7 +294,7 @@ class TestCreateItem:
             patch("app.main.get_user_role_in_household", return_value="owner"),
             patch(
                 "app.main.resolve_item_category",
-                return_value=(None, "Uncategorized", None),
+                return_value=(None, "Other", None),
             ),
             patch("app.main.requests.post") as mpost,
         ):

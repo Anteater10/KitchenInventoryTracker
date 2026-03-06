@@ -292,6 +292,10 @@ class TestCreateItem:
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.get_user_id", return_value="user-abc"),
             patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch(
+                "app.main.resolve_item_category",
+                return_value=(None, "Uncategorized", None),
+            ),
             patch("app.main.requests.post") as mpost,
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)

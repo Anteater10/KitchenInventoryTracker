@@ -1,6 +1,6 @@
 // mobile/app/recipes/[id].tsx
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { 
   ActivityIndicator, 
   ScrollView, 
@@ -8,23 +8,101 @@ import {
   StyleSheet, 
   View, 
   Image, 
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { API_BASE_URL } from "@/context/inventory-context";
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useAuth } from "@/context/auth-context";
+
+type DetailedIngredient = {
+  name?: string;
+  original?: string;
+  amount?: number | null;
+  unit?: string;
+};
+
+const getSingleParamValue = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
+
+const parseBooleanParam = (value: string | string[] | undefined): boolean | null => {
+  const raw = getSingleParamValue(value);
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return null;
+};
+
+const parseStringArrayParam = (value: string | string[] | undefined): string[] => {
+  const raw = getSingleParamValue(value);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((entry) => String(entry).trim()).filter((entry) => entry.length > 0);
+  } catch {
+    return [];
+  }
+};
+
+const parseDetailedIngredientsParam = (value: string | string[] | undefined): DetailedIngredient[] => {
+  const raw = getSingleParamValue(value);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((entry: any) => ({
+      name: typeof entry?.name === "string" ? entry.name.trim() : "",
+      original: typeof entry?.original === "string" ? entry.original.trim() : "",
+      amount:
+        typeof entry?.amount === "number"
+          ? entry.amount
+          : Number.isFinite(Number(entry?.amount))
+            ? Number(entry.amount)
+            : null,
+      unit: typeof entry?.unit === "string" ? entry.unit.trim() : "",
+    }));
+  } catch {
+    return [];
+  }
+};
 
 export default function RecipeDetailsScreen() {
-  const { id } = useLocalSearchParams();
+  const { id, canMakeNow, usedIngredientsDetailed, missingIngredients, missedIngredientsDetailed } =
+    useLocalSearchParams();
   const router = useRouter();
   const colorScheme = useColorScheme() ?? 'light';
-  const theme = Colors[colorScheme];
+  const { householdId, refreshInventory, invalidateStats } = useInventory();
+  const { session } = useAuth();
   
   const [recipe, setRecipe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedServings, setSelectedServings] = useState(1);
+  const [consuming, setConsuming] = useState(false);
+
+  const missingToBuy = useMemo(() => parseStringArrayParam(missingIngredients), [missingIngredients]);
+
+  const canMakeNowParam = useMemo(() => parseBooleanParam(canMakeNow), [canMakeNow]);
+
+  const missingToBuyDetailed = useMemo(
+    () => parseDetailedIngredientsParam(missedIngredientsDetailed),
+    [missedIngredientsDetailed],
+  );
+
+  const matchedIngredientsForConsume = useMemo(() => {
+    return parseDetailedIngredientsParam(usedIngredientsDetailed).filter(
+      (entry) =>
+        ((entry.name ?? "").length > 0 || (entry.original ?? "").length > 0) &&
+        typeof entry.amount === "number" &&
+        Number.isFinite(entry.amount) &&
+        entry.amount > 0,
+    );
+  }, [usedIngredientsDetailed]);
+
+  const canCookRecipe = canMakeNowParam ?? missingToBuy.length === 0;
 
   useEffect(() => {
     const fetchRecipe = async () => {
@@ -52,6 +130,103 @@ export default function RecipeDetailsScreen() {
 
     if (id) fetchRecipe();
   }, [id]);
+
+  useEffect(() => {
+    if (!recipe) return;
+    const base = Number(recipe.servings);
+    if (Number.isFinite(base) && base > 0) {
+      setSelectedServings(Math.round(base));
+    }
+  }, [recipe]);
+
+  const baseServings = (() => {
+    const value = Number(recipe?.servings);
+    return Number.isFinite(value) && value > 0 ? value : 1;
+  })();
+  const servingScale = selectedServings / baseServings;
+
+  const formatAmount = (value: number) => {
+    if (!Number.isFinite(value)) return '';
+    const rounded = Number(value.toFixed(2));
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  };
+
+  const formatScaledIngredientLabel = (ingredient: DetailedIngredient & { originalName?: string }) => {
+    const amount = Number(ingredient?.amount);
+    const unitRaw = typeof ingredient?.unit === 'string' ? ingredient.unit.trim() : '';
+    const name =
+      ingredient?.name ||
+      ingredient?.originalName ||
+      ingredient?.original ||
+      'Ingredient';
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return ingredient?.original || String(name);
+    }
+
+    const scaledAmount = amount * servingScale;
+    const amountText = formatAmount(scaledAmount);
+    if (!amountText) return ingredient?.original || String(name);
+
+    return `${amountText}${unitRaw ? ` ${unitRaw}` : ''} ${name}`.trim();
+  };
+
+
+  const changeServings = (delta: number) => {
+    setSelectedServings((current) => Math.max(1, current + delta));
+  };
+
+  const consumeRecipe = async () => {
+    if (!id) return;
+    if (!canCookRecipe) {
+      Alert.alert(
+        'Recipe not fully matched',
+        'You can only cook recipes with a 100% inventory match.',
+      );
+      return;
+    }
+    if (!householdId) {
+      Alert.alert('Household required', 'Select a household before updating inventory.');
+      return;
+    }
+    if (!session?.access_token) {
+      Alert.alert('Sign in required', 'Please sign in again to update inventory.');
+      return;
+    }
+    try {
+      setConsuming(true);
+      const response = await fetch(`${API_BASE_URL}/recipes/${id}/consume`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          household_id: householdId,
+          servings: selectedServings,
+          matched_ingredients: matchedIngredientsForConsume,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.ok === false) {
+        throw new Error(data?.message || 'Failed to update inventory');
+      }
+
+      await refreshInventory();
+      invalidateStats();
+      const consumedCount = Array.isArray(data.inventory_updates) ? data.inventory_updates.length : 0;
+      Alert.alert(
+        'Inventory updated',
+        consumedCount > 0
+          ? `Marked ${consumedCount} inventory items as consumed.`
+          : 'No matching inventory items were consumed.',
+      );
+    } catch (e: any) {
+      Alert.alert('Could not update inventory', e?.message || 'Try again in a moment.');
+    } finally {
+      setConsuming(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -120,11 +295,81 @@ export default function RecipeDetailsScreen() {
             </View>
           </View>
 
+          <View style={styles.servingsSection}>
+            <ThemedText style={styles.servingsLabel}>Cook servings</ThemedText>
+            <View style={styles.servingsControls}>
+              <Pressable
+                onPress={() => changeServings(-1)}
+                style={({ pressed }) => [styles.servingsButton, pressed && { opacity: 0.7 }]}
+                disabled={selectedServings <= 1 || consuming}
+              >
+                <Ionicons name="remove" size={18} color={Colors.light.tint} />
+              </Pressable>
+              <ThemedText style={styles.servingsValue}>{selectedServings}</ThemedText>
+              <Pressable
+                onPress={() => changeServings(1)}
+                style={({ pressed }) => [styles.servingsButton, pressed && { opacity: 0.7 }]}
+                disabled={consuming}
+              >
+                <Ionicons name="add" size={18} color={Colors.light.tint} />
+              </Pressable>
+            </View>
+          </View>
+
+          <Pressable
+            onPress={consumeRecipe}
+            disabled={consuming || !canCookRecipe}
+            style={({ pressed }) => [
+              styles.consumeButton,
+              (consuming || !canCookRecipe) && styles.consumeButtonDisabled,
+              pressed && { opacity: 0.85 },
+            ]}
+          >
+            <Ionicons name="restaurant-outline" size={16} color="#fff" />
+            <ThemedText style={styles.consumeButtonText}>
+              {consuming
+                ? 'Updating Inventory...'
+                : canCookRecipe
+                  ? 'Cook & Update Inventory'
+                  : '100% Match Required to Cook'}
+            </ThemedText>
+          </Pressable>
+
+          {!canCookRecipe && (
+            <View style={styles.buySection}>
+              <ThemedText style={styles.buySectionTitle}>Need to buy first</ThemedText>
+              {missingToBuyDetailed.length > 0 ? (
+                missingToBuyDetailed.map((ingredient, idx) => (
+                  <View
+                    key={`${ingredient.name || ingredient.original || "missing"}-${idx}`}
+                    style={styles.buyIngredientRow}
+                  >
+                    <ThemedText style={styles.bullet}>•</ThemedText>
+                    <ThemedText style={styles.bodyText}>
+                      {formatScaledIngredientLabel(ingredient)}
+                    </ThemedText>
+                  </View>
+                ))
+              ) : missingToBuy.length > 0 ? (
+                missingToBuy.map((ingredient, idx) => (
+                  <View key={`${ingredient}-${idx}`} style={styles.buyIngredientRow}>
+                    <ThemedText style={styles.bullet}>•</ThemedText>
+                    <ThemedText style={styles.bodyText}>{ingredient}</ThemedText>
+                  </View>
+                ))
+              ) : (
+                <ThemedText style={styles.bodyText}>
+                  Missing ingredients are not available for this recipe.
+                </ThemedText>
+              )}
+            </View>
+          )}
+
           <ThemedText style={styles.sectionHeader}>Ingredients</ThemedText>
           {recipe.extendedIngredients?.map((ing: any, idx: number) => (
-            <View key={ing.id || idx} style={styles.ingredientRow}>
+            <View key={`${String(ing?.id ?? 'ingredient')}-${idx}`} style={styles.ingredientRow}>
               <ThemedText style={styles.bullet}>•</ThemedText>
-              <ThemedText style={styles.bodyText}>{ing.original}</ThemedText>
+              <ThemedText style={styles.bodyText}>{formatScaledIngredientLabel(ing)}</ThemedText>
             </View>
           ))}
 
@@ -210,6 +455,80 @@ const styles = StyleSheet.create({
     marginTop: 32, 
     marginBottom: 16,
     color: Colors.light.tint, 
+  },
+  servingsSection: {
+    marginTop: 20,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(150,150,150,0.22)',
+    backgroundColor: 'rgba(150,150,150,0.08)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  servingsLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  servingsControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  servingsButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(150,150,150,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.7)',
+  },
+  servingsValue: {
+    minWidth: 30,
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  consumeButton: {
+    marginTop: 14,
+    borderRadius: 14,
+    backgroundColor: Colors.light.tint,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  consumeButtonDisabled: {
+    backgroundColor: 'rgba(37,99,235,0.45)',
+    opacity: 0.85,
+  },
+  consumeButtonText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  buySection: {
+    marginTop: 14,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(249,115,22,0.35)',
+    backgroundColor: 'rgba(249,115,22,0.08)',
+    padding: 12,
+  },
+  buySectionTitle: {
+    color: '#F97316',
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  buyIngredientRow: {
+    flexDirection: 'row',
+    marginBottom: 6,
   },
   ingredientRow: { flexDirection: 'row', marginBottom: 8 },
   bullet: { marginRight: 8, color: Colors.light.tint, fontWeight: 'bold' },

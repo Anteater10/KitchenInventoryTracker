@@ -23,6 +23,41 @@ import { Ionicons } from "@expo/vector-icons";
 const isHundredPercentMatch = (recipe: Recipe): boolean =>
   Number(recipe.kit_match?.score ?? recipe.score ?? 0) >= 100;
 
+const toRecipeIngredient = (ingredient: any): RecipeIngredient => ({
+  name: ingredient?.name,
+  original: ingredient?.original,
+  amount:
+    typeof ingredient?.amount === "number"
+      ? ingredient.amount
+      : Number.isFinite(Number(ingredient?.amount))
+        ? Number(ingredient.amount)
+        : undefined,
+  unit: ingredient?.unit,
+});
+
+const toMappedRecipe = (item: any): Recipe => {
+  const kitScore = item.kit_match?.score ?? 0;
+  const usedIngredients: RecipeIngredient[] = (item.usedIngredients ?? []).map(toRecipeIngredient);
+  const missedIngredients: RecipeIngredient[] = (item.missedIngredients ?? []).map(toRecipeIngredient);
+
+  return {
+    id: String(item.id),
+    title: item.title ?? "Untitled recipe",
+    usedIngredients,
+    missedIngredients,
+    kit_match: {
+      score: kitScore,
+      uses: item.kit_match?.uses ?? usedIngredients.map((u) => u.name).filter(Boolean),
+      missing: item.kit_match?.missing ?? missedIngredients.map((m) => m.name).filter(Boolean),
+      uses_expiring_soon: item.kit_match?.uses_expiring_soon ?? [],
+    },
+    score: kitScore,
+    readyInMinutes: item.readyInMinutes ?? 0,
+    timeMinutes: item.readyInMinutes ?? 0,
+    totalIngredients: usedIngredients.length + missedIngredients.length,
+  };
+};
+
 export default function RecipesScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const router = useRouter();
@@ -60,57 +95,7 @@ export default function RecipesScreen() {
           throw new Error(data.message || "Failed to load recipes");
         }
 
-        let mapped: Recipe[] = (data.results ?? []).map((item: any) => {
-          const kitScore = item.kit_match?.score ?? 0;
-          const usedIngredients: RecipeIngredient[] = (item.usedIngredients ?? []).map(
-            (u: any) => ({
-              name: u?.name,
-              original: u?.original,
-              amount:
-                typeof u?.amount === "number"
-                  ? u.amount
-                  : Number.isFinite(Number(u?.amount))
-                    ? Number(u.amount)
-                    : undefined,
-              unit: u?.unit,
-            }),
-          );
-          const missedIngredients: RecipeIngredient[] = (item.missedIngredients ?? []).map(
-            (m: any) => ({
-              name: m?.name,
-              original: m?.original,
-              amount:
-                typeof m?.amount === "number"
-                  ? m.amount
-                  : Number.isFinite(Number(m?.amount))
-                    ? Number(m.amount)
-                    : undefined,
-              unit: m?.unit,
-            }),
-          );
-
-          return {
-            id: String(item.id),
-            title: item.title ?? "Untitled recipe",
-            usedIngredients,
-            missedIngredients,
-            kit_match: {
-              score: kitScore,
-              uses:
-                item.kit_match?.uses ??
-                usedIngredients.map((u) => u.name).filter(Boolean),
-              missing:
-                item.kit_match?.missing ??
-                missedIngredients.map((m) => m.name).filter(Boolean),
-              uses_expiring_soon: item.kit_match?.uses_expiring_soon ?? [],
-            },
-            score: kitScore,
-            readyInMinutes: item.readyInMinutes ?? 0,
-            timeMinutes: item.readyInMinutes ?? 0,
-            totalIngredients:
-              usedIngredients.length + missedIngredients.length,
-          };
-        });
+        let mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
 
         mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
         setRecipes(mapped);
@@ -210,7 +195,20 @@ export default function RecipesScreen() {
           renderItem={({ item }) => (
             <RecipeCard
               recipe={item}
-              onPress={() => router.push(`/recipes/${item.id}`)}
+              onPress={() =>
+                router.push({
+                  pathname: "/recipes/[id]",
+                  params: {
+                    id: item.id,
+                    canMakeNow: String(isHundredPercentMatch(item)),
+                    usedIngredientsDetailed: JSON.stringify(item.usedIngredients ?? []),
+                    missingIngredients: JSON.stringify(
+                      (item.kit_match?.missing ?? []).filter(Boolean),
+                    ),
+                    missedIngredientsDetailed: JSON.stringify(item.missedIngredients ?? []),
+                  },
+                })
+              }
             />
           )}
           onRefresh={async () => {

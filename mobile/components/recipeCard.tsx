@@ -65,13 +65,6 @@ export default function RecipeCard({
         </ThemedText>
 
         <View style={styles.metaRow}>
-          <View style={styles.metaItem}>
-            <Ionicons name="time-outline" size={14} color="rgba(150,150,150,0.6)" />
-            <ThemedText style={styles.metaText}>
-              {recipe.readyInMinutes || 0} min
-            </ThemedText>
-          </View>
-
           {recipe.kit_match?.uses_expiring_soon?.length > 0 && (
             <View style={styles.metaItem}>
               <Ionicons name="flame-outline" size={14} color="#F97316" />

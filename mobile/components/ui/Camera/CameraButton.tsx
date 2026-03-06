@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import ScannedItemsList, { ScannedProduct } from "./ScannedItemsList";
 import type { Item } from "@/types/item";
-import ItemForm from "@/components/ItemForm";
+import ScannedItemEditForm from "./ScannedItemEditForm";
 
 
 
@@ -209,12 +209,12 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
                   />
                   <View style={[styles.formModalCard, { backgroundColor: theme.background }]}>
                     <ScrollView
+                      style={styles.formModalScroll}
                       keyboardShouldPersistTaps="handled"
                       contentContainerStyle={styles.formModalScrollContent}
-                      showsVerticalScrollIndicator={false}
+                      showsVerticalScrollIndicator={true}
                     >
-                      <ItemForm
-                        mode="scan-edit"
+                      <ScannedItemEditForm
                         item={editingItem}
                         onSave={(updated) => {
                           setScannedItems((prev) =>
@@ -286,11 +286,15 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: "hidden",
     padding: 20,
-    maxHeight: "72%",
+    height: "85%",
+    maxHeight: "85%",
+  },
+  formModalScroll: {
+    flex: 1,
   },
   formModalScrollContent: {
     flexGrow: 1,
-    paddingBottom: 20,
+    paddingBottom: 32,
   },
 });
 

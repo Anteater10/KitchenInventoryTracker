@@ -76,16 +76,16 @@ describe("AuthProvider signIn", () => {
       error: { message: "Invalid login" },
     });
 
-    const { current } = renderAuthProvider();
-    await waitFor(() => expect(current).toBeTruthy());
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
 
-    const result = await current!.signIn("user@example.com", "password123");
+    const signInResult = await result.current!.signIn("user@example.com", "password123");
 
     expect(mockSupabaseAuth.signInWithPassword).toHaveBeenCalledWith({
       email: "user@example.com",
       password: "password123",
     });
-    expect(result).toBe("Invalid login");
+    expect(signInResult).toBe("Invalid login");
   });
 
   it("returns null when signInWithPassword succeeds", async () => {
@@ -93,13 +93,13 @@ describe("AuthProvider signIn", () => {
       error: null,
     });
 
-    const { current } = renderAuthProvider();
-    await waitFor(() => expect(current).toBeTruthy());
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
 
-    const result = await current!.signIn("user@example.com", "password123");
+    const signInResult = await result.current!.signIn("user@example.com", "password123");
 
     expect(mockSupabaseAuth.signInWithPassword).toHaveBeenCalledTimes(1);
-    expect(result).toBeNull();
+    expect(signInResult).toBeNull();
   });
 });
 
@@ -115,10 +115,10 @@ describe("AuthProvider signUp", () => {
       error: { message: "Email already registered" },
     });
 
-    const { current } = renderAuthProvider();
-    await waitFor(() => expect(current).toBeTruthy());
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
 
-    const result = await current!.signUp(
+    const signUpResult = await result.current!.signUp(
       "user@example.com",
       "password123",
       "Jane Doe"
@@ -129,7 +129,7 @@ describe("AuthProvider signUp", () => {
       password: "password123",
       options: { data: { display_name: "Jane Doe" } },
     });
-    expect(result).toEqual({
+    expect(signUpResult).toEqual({
       error: "Email already registered",
       needsEmailConfirm: false,
     });
@@ -141,17 +141,17 @@ describe("AuthProvider signUp", () => {
       error: null,
     });
 
-    const { current } = renderAuthProvider();
-    await waitFor(() => expect(current).toBeTruthy());
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
 
-    const result = await current!.signUp(
+    const signUpResult = await result.current!.signUp(
       "user@example.com",
       "password123",
       "Jane Doe"
     );
 
     expect(mockSupabaseAuth.signUp).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({
+    expect(signUpResult).toEqual({
       error: null,
       needsEmailConfirm: true,
     });

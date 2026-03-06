@@ -265,7 +265,16 @@ export default function ScannedItemsList({
                   </View>
                 </Pressable>
                 <Pressable
-                  onPress={() => onDeleteItem(item.scanId)}
+                  onPress={() => {
+                    Alert.alert(
+                      "Remove from list?",
+                      `Remove "${item.name}" from the scanned items? You can add it again by scanning.`,
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        { text: "Remove", style: "destructive", onPress: () => onDeleteItem(item.scanId) },
+                      ]
+                    );
+                  }}
                   hitSlop={10}
                   style={styles.deleteBtn}
                 >

@@ -36,6 +36,9 @@ APP_JWT_EXP_MINUTES = int(os.getenv("APP_JWT_EXP_MINUTES", "60"))
 
 APP_USERS: Dict[str, dict] = {}
 
+# Shared HTTP session for connection pooling to Supabase
+http_session = requests.Session()
+
 INVITE_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 DEFAULT_SHELF_LIFE_DAYS = [
     ("milk", 7),

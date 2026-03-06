@@ -258,7 +258,7 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         if isinstance(val, date):
             update_data[key] = val.isoformat()
     r = requests.patch(
-        f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
+        f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id,display_name,canonical_name,quantity,unit,purchase_date,expiration_date,category,category_id,status",
         headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
         json=update_data,
         timeout=5,

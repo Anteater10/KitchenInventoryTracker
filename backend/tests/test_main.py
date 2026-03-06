@@ -205,17 +205,12 @@ class TestGetHouseholdInventory:
             {"user_id": "u1", "display_name": "Alice"},
             {"user_id": "u2", "display_name": ""},
         ]
-        mock_auth_u2 = MagicMock()
-        mock_auth_u2.status_code = 200
-        mock_auth_u2.json.return_value = {"email": "bob@example.com"}
 
         def side_effect(url, **kwargs):
             if "inventory_items" in url:
                 return mock_inv
             if "profiles" in url:
                 return mock_prof
-            if "/admin/users/u2" in url:
-                return mock_auth_u2
             return MagicMock(status_code=404)
 
         with (
@@ -233,7 +228,7 @@ class TestGetHouseholdInventory:
         eggs = next(i for i in items if i["id"] == "i2")
         bread = next(i for i in items if i["id"] == "i3")
         assert milk["added_by_display_name"] == "Alice"
-        assert eggs["added_by_display_name"] == "bob"
+        assert eggs["added_by_display_name"] is None  # no profile name; N+1 email fallback removed
         assert bread["added_by_display_name"] is None
 
 

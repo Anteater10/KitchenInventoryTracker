@@ -319,22 +319,21 @@ export default function SettingsScreen() {
   };
 
   return (
-    <TouchableWithoutFeedback
-      onPress={dismissKeyboardAndBlur}
-      testID="settings-screen-touch-dismiss"
-    >
-      <ThemedView style={styles.container}>
-        <UniversalHeader 
-          title="Settings" 
-          subtitle="Preferences" 
-          showBackButton={true}
-          showNotificationButton={false}
-        />
-        <ScrollView
-          style={styles.content}
-          contentContainerStyle={styles.contentInner}
-          keyboardShouldPersistTaps="handled"
-        >
+    <ThemedView style={styles.container}>
+      <UniversalHeader 
+        title="Settings" 
+        subtitle="Preferences" 
+        showBackButton={true}
+        showNotificationButton={false}
+      />
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentInner}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onScrollBeginDrag={dismissKeyboardAndBlur}
+        testID="settings-screen-touch-dismiss"
+      >
           <View style={styles.section}>
             <ThemedText style={styles.sectionTitle}>
               Warning buffer (days)
@@ -412,32 +411,34 @@ export default function SettingsScreen() {
               settings from your device settings.
             </ThemedText>
 
-            <Pressable
-              style={[
-                styles.timeRow,
-                {
-                  borderColor:
-                    colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
-                  backgroundColor:
-                    colorScheme === "dark" ? "transparent" : "#F9FAFB",
-                },
-              ]}
-              onPress={handleOpenTimePicker}
-            >
-              <View>
-                <ThemedText style={styles.timeLabel}>
-                  Notify me at
-                </ThemedText>
-              </View>
-              <Text
+            {notificationsEnabled && (
+              <Pressable
                 style={[
-                  styles.timeValue,
-                  { color: theme.text },
+                  styles.timeRow,
+                  {
+                    borderColor:
+                      colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+                    backgroundColor:
+                      colorScheme === "dark" ? "transparent" : "#F9FAFB",
+                  },
                 ]}
+                onPress={handleOpenTimePicker}
               >
-                {formatTimeDisplay(notificationTime)}
-              </Text>
-            </Pressable>
+                <View>
+                  <ThemedText style={styles.timeLabel}>
+                    Notify me at
+                  </ThemedText>
+                </View>
+                <Text
+                  style={[
+                    styles.timeValue,
+                    { color: theme.text },
+                  ]}
+                >
+                  {formatTimeDisplay(notificationTime)}
+                </Text>
+              </Pressable>
+            )}
           </View>
 
           <View style={styles.section}>
@@ -584,123 +585,122 @@ export default function SettingsScreen() {
               </>
             )}
           </View>
-        </ScrollView>
+      </ScrollView>
 
-        <Modal
-          visible={editingCategory != null}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setEditingCategory(null)}
-        >
-          <TouchableWithoutFeedback onPress={() => setEditingCategory(null)}>
-            <View style={styles.modalBackdropCenter}>
-              <TouchableWithoutFeedback>
-                <View
+      <Modal
+        visible={editingCategory != null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingCategory(null)}
+      >
+        <TouchableWithoutFeedback onPress={() => setEditingCategory(null)}>
+          <View style={styles.modalBackdropCenter}>
+            <TouchableWithoutFeedback>
+              <View
+                style={[
+                  styles.renameCard,
+                  {
+                    backgroundColor: theme.background,
+                    borderColor:
+                      colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+                  },
+                ]}
+              >
+                <ThemedText style={styles.sectionTitle}>Rename Category</ThemedText>
+                <TextInput
                   style={[
-                    styles.renameCard,
+                    styles.input,
                     {
-                      backgroundColor: theme.background,
+                      color: theme.text,
                       borderColor:
                         colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
                     },
                   ]}
-                >
-                  <ThemedText style={styles.sectionTitle}>Rename Category</ThemedText>
-                  <TextInput
+                  value={renameValue}
+                  onChangeText={(text) => {
+                    setRenameValue(text);
+                    if (categoryError) setCategoryError(null);
+                  }}
+                  maxLength={CATEGORY_NAME_MAX}
+                  editable={!renameBusy}
+                  placeholder="Category name"
+                  placeholderTextColor={colorScheme === "dark" ? "#9CA3AF" : "#6B7280"}
+                />
+                {categoryError && <Text style={styles.errorText}>{categoryError}</Text>}
+                <View style={styles.renameActions}>
+                  <Pressable
+                    style={[styles.categorySecondaryButton, styles.categorySecondaryButtonBorder]}
+                    onPress={() => setEditingCategory(null)}
+                    disabled={renameBusy}
+                  >
+                    <Text style={styles.categorySecondaryText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
                     style={[
-                      styles.input,
-                      {
-                        color: theme.text,
-                        borderColor:
-                          colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
-                      },
+                      styles.categoryActionButton,
+                      { backgroundColor: colorScheme === "dark" ? Colors.light.tint : theme.tint },
+                      renameBusy && styles.saveButtonDisabled,
                     ]}
-                    value={renameValue}
-                    onChangeText={(text) => {
-                      setRenameValue(text);
-                      if (categoryError) setCategoryError(null);
+                    onPress={handleRenameCategory}
+                    disabled={renameBusy}
+                  >
+                    <Text style={styles.saveButtonText}>
+                      {renameBusy ? "Saving..." : "Save"}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {Platform.OS === "ios" && (
+        <Modal
+          visible={showTimePickerIOS}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowTimePickerIOS(false)}
+        >
+          <TouchableWithoutFeedback
+            onPress={() => setShowTimePickerIOS(false)}
+          >
+            <View style={styles.modalBackdrop}>
+              <TouchableWithoutFeedback>
+                <View
+                  style={[
+                    styles.modalSheet,
+                    { backgroundColor: theme.background },
+                  ]}
+                >
+                  <DateTimePicker
+                    mode="time"
+                    value={draftTimeIOS}
+                    display="spinner"
+                    textColor={theme.text}
+                    onChange={(_e, selected) => {
+                      if (selected) {
+                        setDraftTimeIOS(selected);
+                      }
                     }}
-                    maxLength={CATEGORY_NAME_MAX}
-                    editable={!renameBusy}
-                    placeholder="Category name"
-                    placeholderTextColor={colorScheme === "dark" ? "#9CA3AF" : "#6B7280"}
                   />
-                  {categoryError && <Text style={styles.errorText}>{categoryError}</Text>}
-                  <View style={styles.renameActions}>
-                    <Pressable
-                      style={[styles.categorySecondaryButton, styles.categorySecondaryButtonBorder]}
-                      onPress={() => setEditingCategory(null)}
-                      disabled={renameBusy}
+                  <Pressable
+                    style={styles.modalDone}
+                    onPress={handleConfirmTimeIOS}
+                  >
+                    <Text
+                      style={[styles.modalDoneText, { color: theme.text }]}
                     >
-                      <Text style={styles.categorySecondaryText}>Cancel</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[
-                        styles.categoryActionButton,
-                        { backgroundColor: colorScheme === "dark" ? Colors.light.tint : theme.tint },
-                        renameBusy && styles.saveButtonDisabled,
-                      ]}
-                      onPress={handleRenameCategory}
-                      disabled={renameBusy}
-                    >
-                      <Text style={styles.saveButtonText}>
-                        {renameBusy ? "Saving..." : "Save"}
-                      </Text>
-                    </Pressable>
-                  </View>
+                      Done
+                    </Text>
+                  </Pressable>
                 </View>
               </TouchableWithoutFeedback>
             </View>
           </TouchableWithoutFeedback>
         </Modal>
-
-        {Platform.OS === "ios" && (
-          <Modal
-            visible={showTimePickerIOS}
-            transparent
-            animationType="slide"
-            onRequestClose={() => setShowTimePickerIOS(false)}
-          >
-            <TouchableWithoutFeedback
-              onPress={() => setShowTimePickerIOS(false)}
-            >
-              <View style={styles.modalBackdrop}>
-                <TouchableWithoutFeedback>
-                  <View
-                    style={[
-                      styles.modalSheet,
-                      { backgroundColor: theme.background },
-                    ]}
-                  >
-                    <DateTimePicker
-                      mode="time"
-                      value={draftTimeIOS}
-                      display="spinner"
-                      textColor={theme.text}
-                      onChange={(_e, selected) => {
-                        if (selected) {
-                          setDraftTimeIOS(selected);
-                        }
-                      }}
-                    />
-                    <Pressable
-                      style={styles.modalDone}
-                      onPress={handleConfirmTimeIOS}
-                    >
-                      <Text
-                        style={[styles.modalDoneText, { color: theme.text }]}
-                      >
-                        Done
-                      </Text>
-                    </Pressable>
-                  </View>
-                </TouchableWithoutFeedback>
-              </View>
-            </TouchableWithoutFeedback>
-          </Modal>
-        )}
-      </ThemedView>
-    </TouchableWithoutFeedback>
+      )}
+    </ThemedView>
   );
 }
 
@@ -709,11 +709,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    flex: 1,
     paddingHorizontal: 20,
     paddingTop: 20,
   },
   contentInner: {
-    paddingBottom: 40,
+    flexGrow: 1,
+    paddingBottom: 56,
   },
   title: {
     fontSize: 24,

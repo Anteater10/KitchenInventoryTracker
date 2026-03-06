@@ -109,6 +109,7 @@ export default function InventoryScreen() {
     };
   }, []);
 
+  const [removingItemId, setRemovingItemId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState("All");
 
   const visibleItems = useMemo(() => {
@@ -209,6 +210,7 @@ export default function InventoryScreen() {
     status: "consumed" | "discarded",
     swipeRef?: Swipeable | null,
   ) => {
+    setRemovingItemId(item.id);
     try {
       const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
         method: "PUT",
@@ -256,6 +258,8 @@ export default function InventoryScreen() {
     } catch (error) {
       swipeRef?.close();
       Alert.alert("Error", "Failed to update item.");
+    } finally {
+      setRemovingItemId(null);
     }
   };
 
@@ -263,6 +267,7 @@ export default function InventoryScreen() {
     item: Item,
     swipeRef?: Swipeable | null,
   ) => {
+    setRemovingItemId(item.id);
     try {
       const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
         method: "DELETE",
@@ -297,6 +302,8 @@ export default function InventoryScreen() {
     } catch (error) {
       swipeRef?.close();
       Alert.alert("Error", "Failed to delete item.");
+    } finally {
+      setRemovingItemId(null);
     }
   };
 
@@ -628,6 +635,15 @@ export default function InventoryScreen() {
         )}
       </Modal>
 
+
+      {removingItemId !== null && (
+        <View style={styles.removingOverlay}>
+          <View style={styles.removingBox}>
+            <ActivityIndicator size="large" color="#007AFF" />
+            <ThemedText style={styles.removingText}>Removing item…</ThemedText>
+          </View>
+        </View>
+      )}
     </ThemedView>
   );
 }
@@ -686,7 +702,7 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 50,
+    paddingBottom: 90,
   },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
@@ -850,8 +866,32 @@ const styles = StyleSheet.create({
     color: "white",
     fontWeight: "600",
   },
-  closeIcon: { 
-    marginLeft: 2, 
-    opacity: 0.8 
+  closeIcon: {
+    marginLeft: 2,
+    opacity: 0.8
+  },
+  removingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 100,
+  },
+  removingBox: {
+    backgroundColor: "white",
+    borderRadius: 16,
+    paddingHorizontal: 32,
+    paddingVertical: 24,
+    alignItems: "center",
+    gap: 12,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  removingText: {
+    fontSize: 16,
+    fontWeight: "600",
   },
 });

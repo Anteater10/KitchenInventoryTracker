@@ -182,18 +182,6 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
               )}
 
               <DateLabelTooltip itemName={item.name} />
-
-              {showFridgeButton && (
-                <Pressable
-                  onPress={() => setFridgeModalVisible(true)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  style={({ pressed }) => [pressed && { opacity: 0.7 }]}
-                >
-                  <ThemedText type="link" style={styles.fridgeButtonLabel}>
-                    Check fridge days
-                  </ThemedText>
-                </Pressable>
-              )}
             </View>
 
             <ThemedText
@@ -204,6 +192,21 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
             >
               {subtitle}
             </ThemedText>
+
+            {showFridgeButton && (
+              <Pressable
+                onPress={() => setFridgeModalVisible(true)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={({ pressed }) => [
+                  styles.fridgeButtonWrap,
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                <ThemedText type="link" style={styles.fridgeButtonLabel}>
+                  Check fridge days
+                </ThemedText>
+              </Pressable>
+            )}
           </View>
         </View>
         <View
@@ -319,8 +322,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#888",
   },
+  fridgeButtonWrap: {
+    marginTop: 0,
+  },
   fridgeButtonLabel: {
     fontSize: 13,
+    lineHeight: 18,
     textDecorationLine: "underline",
     color: Colors.light.tint,
   },

@@ -49,8 +49,7 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-image-picker",
-      "@react-native-google-signin/google-signin"
+      "expo-image-picker"
     ],
     "experiments": {
       "typedRoutes": true,

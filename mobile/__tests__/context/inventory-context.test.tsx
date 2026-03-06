@@ -138,7 +138,7 @@ describe("InventoryProvider stats helpers", () => {
       mostWastedCategory: null,
     } as any;
 
-    act(() => {
+    await act(async () => {
       inventory.invalidateStats();
       inventory.setCachedWeeklyStats(stats, "hh-1", 0);
     });

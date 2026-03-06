@@ -1,31 +1,65 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useMemo, useState } from "react";
+import {
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  ActivityIndicator,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  useColorScheme,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useAuth } from "@/context/auth-context";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors } from "@/constants/theme";
+
+type Scheme = "light" | "dark";
+const getColors = (scheme: Scheme) => {
+  const dark = scheme === "dark";
+  return {
+    bg: dark ? "#151718" : "#FAFAFA",
+    card: dark ? "#0f0f0f" : "#FFFFFF",
+    inputBg: dark ? "#161616" : "#F3F4F6",
+    border: dark ? "#2A2A2A" : "#E5E7EB",
+    badgeBorder: dark ? "#2A2A2A" : "#E5E7EB",
+    text: dark ? "#F5F5F5" : "#0F0F0F",
+    subtext: dark ? "#A3A3A3" : "#6B7280",
+    placeholder: dark ? "#7A7A7A" : "#9CA3AF",
+    icon: dark ? "#B3B3B3" : "#6B7280",
+    primary: "#2563EB",
+    primaryPressed: "#1D4ED8",
+    primaryText: "#FFFFFF",
+    link: "#2563EB",
+    danger: "#DC2626",
+    badgeBg: dark ? "#1A1A1A" : "#F3F4F6",
+    googleBg: dark ? "#121212" : "#FFFFFF",
+    googlePressed: dark ? "#1A1A1A" : "#F3F4F6",
+    googleText: dark ? "#F5F5F5" : "#0F0F0F",
+    googleSpinner: dark ? "#F5F5F5" : "#0F0F0F",
+    shadowOpacity: dark ? 0.35 : 0.08,
+  };
+};
 
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn, signInWithGoogle } = useAuth();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
+
+  const scheme = (useColorScheme() ?? "light") as Scheme;
+  const c = getColors(scheme);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [secure, setSecure] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
-  const handleGoogleSignIn = async () => {
-    setGoogleLoading(true);
-    setError(null);
-    const err = await signInWithGoogle();
-    if (err) setError(err);
-    setGoogleLoading(false);
-  };
+  const canSubmit = useMemo(() => {
+    return !!email.trim() && !!password && !submitting && !googleSubmitting;
+  }, [email, password, submitting, googleSubmitting]);
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -39,114 +73,290 @@ export default function LoginScreen() {
     setSubmitting(false);
   };
 
+  const handleGoogleLogin = async () => {
+    setError(null);
+    setGoogleSubmitting(true);
+    const err = await signInWithGoogle();
+    if (err) setError(err);
+    setGoogleSubmitting(false);
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title" style={styles.title}>
-        Sign in
-      </ThemedText>
-
-      <View style={styles.field}>
-        <ThemedText style={styles.label}>Email</ThemedText>
-        <TextInput
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          style={[styles.input, isDark && styles.inputDark]}
-          placeholderTextColor={isDark ? Colors.dark.icon : Colors.light.icon}
-          placeholder="you@domain.com"
-        />
-      </View>
-
-      <View style={styles.field}>
-        <ThemedText style={styles.label}>Password</ThemedText>
-        <TextInput
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          style={[styles.input, isDark && styles.inputDark]}
-          placeholderTextColor={isDark ? Colors.dark.icon : Colors.light.icon}
-          placeholder="••••••••"
-        />
-      </View>
-
-      {error ? <ThemedText style={styles.error}>{error}</ThemedText> : null}
-
-      <Pressable
-        style={[
-          styles.primaryBtn,
-          submitting && styles.btnDisabled,
-        ]}
-        onPress={handleLogin}
-        disabled={submitting}
+    <ThemedView style={[styles.screen, { backgroundColor: c.bg }]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <ThemedText style={styles.primaryText}>Sign in</ThemedText>
-      </Pressable>
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.header}>
+            <View
+              style={[
+                styles.brandBadge,
+                { backgroundColor: c.badgeBg, borderColor: c.badgeBorder },
+              ]}
+            >
+              <Ionicons name="person-outline" size={20} color={c.text} />
+            </View>
+            <ThemedText type="title" style={[styles.title, { color: c.text }]}>
+              KIT
+            </ThemedText>
+            <ThemedText style={[styles.subtitle, { color: c.subtext }]}>
+              Sign in to manage your ingredients and recipes.
+            </ThemedText>
+          </View>
 
-      <View style={styles.divider}>
-        <View style={styles.dividerLine} />
-        <ThemedText style={styles.dividerText}>or</ThemedText>
-        <View style={styles.dividerLine} />
-      </View>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: c.card,
+                borderColor: c.border,
+                shadowOpacity: c.shadowOpacity,
+              },
+            ]}
+          >
+            <View style={styles.field}>
+              <ThemedText style={[styles.label, { color: c.text }]}>Email</ThemedText>
+              <View
+                style={[
+                  styles.inputWrap,
+                  { backgroundColor: c.inputBg, borderColor: c.border },
+                ]}
+              >
+                <Ionicons
+                  name="mail-outline"
+                  size={18}
+                  color={c.icon}
+                  style={styles.leftIcon}
+                />
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  style={[styles.input, { color: c.text }]}
+                  placeholder="you@domain.com"
+                  placeholderTextColor={c.placeholder}
+                />
+              </View>
+            </View>
 
-      <Pressable
-        style={[styles.googleBtn, googleLoading && styles.btnDisabled]}
-        onPress={handleGoogleSignIn}
-        disabled={googleLoading}
-      >
-        <ThemedText style={styles.googleText}>Continue with Google</ThemedText>
-      </Pressable>
+            <View style={styles.field}>
+              <ThemedText style={[styles.label, { color: c.text }]}>Password</ThemedText>
+              <View
+                style={[
+                  styles.inputWrap,
+                  { backgroundColor: c.inputBg, borderColor: c.border },
+                ]}
+              >
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color={c.icon}
+                  style={styles.leftIcon}
+                />
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={secure}
+                  style={[styles.input, { color: c.text }]}
+                  placeholder="••••••••"
+                  placeholderTextColor={c.placeholder}
+                />
+                <Pressable
+                  onPress={() => setSecure((s) => !s)}
+                  hitSlop={10}
+                  style={styles.rightIconBtn}
+                >
+                  <Ionicons
+                    name={secure ? "eye-outline" : "eye-off-outline"}
+                    size={18}
+                    color={c.icon}
+                  />
+                </Pressable>
+              </View>
+            </View>
 
-      <Pressable style={styles.linkBtn} onPress={() => router.push("/(auth)/signup")}>
-        <ThemedText style={styles.linkText}>Create an account</ThemedText>
-      </Pressable>
+            {error ? (
+              <View style={styles.errorRow}>
+                <Ionicons name="alert-circle-outline" size={16} color={c.danger} />
+                <ThemedText style={[styles.errorText, { color: c.danger }]}>
+                  {error}
+                </ThemedText>
+              </View>
+            ) : null}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                { backgroundColor: c.primary },
+                (!canSubmit || submitting) && styles.btnDisabled,
+                pressed && canSubmit && styles.btnPressed,
+              ]}
+              onPress={handleLogin}
+              disabled={!canSubmit || submitting}
+            >
+              {submitting ? (
+                <ActivityIndicator color={c.primaryText} />
+              ) : (
+                <ThemedText style={[styles.primaryText, { color: c.primaryText }]}>
+                  Sign in
+                </ThemedText>
+              )}
+            </Pressable>
+
+            <View style={styles.dividerRow}>
+              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+              <ThemedText style={[styles.dividerText, { color: c.subtext }]}>or</ThemedText>
+              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.googleBtn,
+                { backgroundColor: c.googleBg, borderColor: c.border },
+                (submitting || googleSubmitting) && styles.btnDisabled,
+                pressed &&
+                  !(submitting || googleSubmitting) && {
+                    backgroundColor: c.googlePressed,
+                  },
+              ]}
+              onPress={handleGoogleLogin}
+              disabled={submitting || googleSubmitting}
+            >
+              {googleSubmitting ? (
+                <ActivityIndicator color={c.googleSpinner} />
+              ) : (
+                <>
+                  <Ionicons
+                    name="logo-google"
+                    size={18}
+                    color={c.googleText}
+                    style={{ marginRight: 8 }}
+                  />
+                  <ThemedText style={[styles.googleText, { color: c.googleText }]}>
+                    Continue with Google
+                  </ThemedText>
+                </>
+              )}
+            </Pressable>
+
+            <Pressable
+              style={styles.linkBtn}
+              onPress={() => router.push("/(auth)/signup")}
+            >
+              <ThemedText style={[styles.linkText, { color: c.link }]}>
+                Create an account
+              </ThemedText>
+            </Pressable>
+          </View>
+
+          <ThemedText style={[styles.bottomHint, { color: c.subtext }]}>
+            A smarter way to reduce food waste.
+          </ThemedText>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: 80, paddingHorizontal: 24 },
-  title: { textAlign: "center", marginBottom: 20 },
-  field: { marginBottom: 12 },
-  label: { fontSize: 12, fontWeight: "600", marginBottom: 6 },
-  input: {
+  screen: { flex: 1 },
+
+  container: {
+    paddingTop: 130,
+    paddingHorizontal: 20,
+    paddingBottom: 28,
+    flexGrow: 1,
+  },
+
+  header: { alignItems: "center", marginBottom: 18 },
+  brandBadge: {
+    height: 44,
+    width: 44,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
+    marginBottom: 10,
+  },
+  title: { textAlign: "center", letterSpacing: 0.5 },
+  subtitle: { textAlign: "center", marginTop: 6, fontSize: 13 },
+
+  card: {
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 16,
+    shadowColor: "#000",
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 2,
+  },
+
+  field: { marginBottom: 12 },
+  label: { fontSize: 12, fontWeight: "700", marginBottom: 6 },
+
+  inputWrap: {
+    borderWidth: 1,
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 16,
-    backgroundColor: Colors.light.background,
-    color: Colors.light.text,
+    flexDirection: "row",
+    alignItems: "center",
   },
-  inputDark: {
-    borderColor: Colors.dark.icon,
-    backgroundColor: Colors.dark.background,
-    color: Colors.dark.text,
+  leftIcon: { marginRight: 8 },
+  input: { flex: 1, fontSize: 16 },
+  rightIconBtn: { paddingLeft: 10 },
+
+  errorRow: {
+    marginTop: 6,
+    marginBottom: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
-  error: { color: "#DC2626", marginTop: 8 },
+  errorText: {},
+
   primaryBtn: {
-    marginTop: 16,
+    marginTop: 14,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: "center",
-    backgroundColor: Colors.light.tint,
   },
-  primaryText: { color: "white", fontWeight: "700" },
-  btnDisabled: { opacity: 0.6 },
-  divider: { flexDirection: "row", alignItems: "center", marginTop: 20 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: "#E5E7EB" },
-  dividerText: { marginHorizontal: 12, fontSize: 13, color: "#9CA3AF" },
+  primaryText: { fontWeight: "800" },
+  btnDisabled: { opacity: 0.55 },
+  btnPressed: { transform: [{ scale: 0.99 }] },
+
+  dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 18,
+    marginBottom: 12,
+  },
+  dividerLine: { flex: 1, height: 1 },
+  dividerText: { marginHorizontal: 10, fontSize: 12 },
+
   googleBtn: {
-    marginTop: 16,
+    marginTop: 4,
     paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: "center",
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#fff",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  googleText: { fontWeight: "700", color: "#111827" },
+  googleText: { fontWeight: "700" },
+
   linkBtn: { marginTop: 16, alignItems: "center" },
-  linkText: { color: Colors.light.tint, fontWeight: "600" },
+  linkText: { fontWeight: "700" },
+
+  bottomHint: {
+    marginTop: 16,
+    textAlign: "center",
+    fontSize: 12,
+  },
 });

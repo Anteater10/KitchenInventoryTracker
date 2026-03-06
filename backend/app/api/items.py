@@ -7,6 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.services.categories import resolve_item_category
+
 router = APIRouter()
 
 
@@ -71,7 +73,7 @@ def create_item(payload: NewItemBody, request: Request):
         inferred_days = m.infer_default_expiration_days(payload.name.strip().lower())
         if inferred_days is not None:
             expiration = purchase_date + timedelta(days=inferred_days)
-    resolved_category_id, resolved_category_name, cat_error = m.resolve_item_category(
+    resolved_category_id, resolved_category_name, cat_error = resolve_item_category(
         payload.household_id, payload.category_id, payload.category
     )
     if cat_error:
@@ -242,7 +244,7 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         )
     update_data = payload.model_dump(exclude_unset=True)
     if "category_id" in update_data or "category" in update_data:
-        resolved_id, resolved_name, cat_error = m.resolve_item_category(
+        resolved_id, resolved_name, cat_error = resolve_item_category(
             item_household_id,
             update_data.get("category_id"),
             update_data.get("category"),

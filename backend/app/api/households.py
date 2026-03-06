@@ -7,6 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.services.categories import decorate_items_with_category_labels, ensure_default_categories
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -404,9 +406,9 @@ def get_household_inventory(household_id: str, request: Request):
     if r.status_code != 200:
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
     items = r.json()
-    categories, _ = m.ensure_default_categories(household_id)
+    categories, _ = ensure_default_categories(household_id)
     if categories:
-        items = m.decorate_items_with_category_labels(items, categories)
+        items = decorate_items_with_category_labels(items, categories)
 
     # Resolve created_by → display name (profile name, then email prefix fallback)
     creator_ids = list({it.get("created_by") for it in items if it.get("created_by")})

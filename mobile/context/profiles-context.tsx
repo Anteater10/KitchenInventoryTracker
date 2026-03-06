@@ -176,6 +176,7 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
 
     setAccountError(null);
     setAccountStatus(null);
+    const previousAvatar = avatarUrl;
 
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -212,13 +213,27 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
       if (error) throw error;
 
       setAvatarUrl(path);
-      setAccountStatus("Profile picture uploaded.");
+
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: path })
+        .eq("user_id", user.id);
+      if (profileError) throw profileError;
+
+      const { error: authError } = await supabase.auth.updateUser({
+        data: { avatar_url: path },
+      });
+      if (authError) throw authError;
+
+      await refreshProfile();
+      setAccountStatus("Profile picture uploaded and saved.");
     } catch (e: any) {
+      setAvatarUrl(previousAvatar);
       setAccountError(e?.message ?? "Failed to upload profile picture.");
     } finally {
       setIsUploadingAvatar(false);
     }
-  }, [user]);
+  }, [avatarUrl, refreshProfile, user]);
 
   const handleLinkGoogle = useCallback(async () => {
     if (!user) return;

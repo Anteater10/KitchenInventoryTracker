@@ -8,8 +8,9 @@ import os
 import random
 import requests
 import uvicorn
+from types import SimpleNamespace
 from pydantic import BaseModel, Field
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 from datetime import date, datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -24,9 +25,21 @@ from app.services.inventory_match import (
     find_inventory_key,
 )
 from app.services.pricing import get_estimated_price, prefetch_prices_for_items
-from google.oauth2 import id_token as google_id_token
-from google.auth.transport import requests as google_requests
 import jwt
+
+GOOGLE_AUTH_DEPS_INSTALLED = True
+
+def _missing_google_verify_oauth2_token(*_args, **_kwargs):
+    raise RuntimeError("Google auth dependencies are not installed on the server")
+
+
+try:
+    from google.oauth2 import id_token as google_id_token
+    from google.auth.transport import requests as google_requests
+except ModuleNotFoundError:  # pragma: no cover - dependency may be absent in lightweight test envs
+    GOOGLE_AUTH_DEPS_INSTALLED = False
+    google_id_token = SimpleNamespace(verify_oauth2_token=_missing_google_verify_oauth2_token)
+    google_requests = SimpleNamespace(Request=lambda: object())
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BASE_DIR / ".env"
@@ -54,6 +67,15 @@ def verify_google_id_token(id_token: str) -> dict:
         raise HTTPException(
             status_code=500,
             detail="Server misconfigured: GOOGLE_OAUTH_WEB_CLIENT_ID is not set",
+        )
+
+    if (
+        not GOOGLE_AUTH_DEPS_INSTALLED
+        and google_id_token.verify_oauth2_token is _missing_google_verify_oauth2_token
+    ):
+        raise HTTPException(
+            status_code=500,
+            detail="Google auth dependencies are not installed on the server",
         )
 
     try:
@@ -210,6 +232,169 @@ def get_user_role_in_household(user_id: str, household_id: str) -> Optional[str]
         return None
     rows = r.json()
     return rows[0]["role"] if rows else None
+
+
+def get_service_headers() -> Dict[str, str]:
+    return {
+        "apikey": SUPABASE_KEY or "",
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+    }
+
+
+CATEGORY_NAME_MAX_LENGTH = 40
+UNCATEGORIZED_LABEL = "Uncategorized"
+LEGACY_UNCATEGORIZED_VALUES = {"", "other", "uncategorized"}
+DEFAULT_CATEGORY_NAMES = ("Produce", "Protein", "Dairy", "Pantry", "Other")
+DEFAULT_CATEGORY_NAMES_LOWER = {name.lower() for name in DEFAULT_CATEGORY_NAMES}
+
+
+def normalize_category_name(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    trimmed = value.strip()
+    return trimmed if trimmed else None
+
+
+def is_uncategorized_name(value: Optional[str]) -> bool:
+    trimmed = normalize_category_name(value)
+    if trimmed is None:
+        return True
+    return trimmed.lower() in LEGACY_UNCATEGORIZED_VALUES
+
+
+def is_default_category_name(value: Optional[str]) -> bool:
+    trimmed = normalize_category_name(value)
+    return bool(trimmed and trimmed.lower() in DEFAULT_CATEGORY_NAMES_LOWER)
+
+
+def fetch_household_categories(household_id: str) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
+    r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_categories",
+        params={
+            "household_id": f"eq.{household_id}",
+            "select": "id,household_id,name",
+        },
+        headers=get_service_headers(),
+        timeout=5,
+    )
+    if r.status_code != 200:
+        return None, r.text
+    rows = r.json()
+    if not isinstance(rows, list):
+        rows = []
+    for row in rows:
+        row["is_default"] = is_default_category_name(row.get("name"))
+    rows.sort(key=lambda c: (str(c.get("name") or "").lower(), str(c.get("id") or "")))
+    return rows, None
+
+
+def ensure_default_categories(household_id: str) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
+    categories, fetch_error = fetch_household_categories(household_id)
+    if categories is None:
+        return None, fetch_error
+
+    existing_lower = {
+        str(c.get("name") or "").strip().lower()
+        for c in categories
+        if c.get("name")
+    }
+    missing = [name for name in DEFAULT_CATEGORY_NAMES if name.lower() not in existing_lower]
+    if not missing:
+        return categories, None
+
+    headers = {
+        **get_service_headers(),
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    for default_name in missing:
+        insert_r = requests.post(
+            f"{SUPABASE_URL}/rest/v1/inventory_categories",
+            headers=headers,
+            json={"household_id": household_id, "name": default_name},
+            timeout=8,
+        )
+        if insert_r.status_code in (200, 201, 204, 409):
+            continue
+        return None, insert_r.text
+
+    return fetch_household_categories(household_id)
+
+
+def decorate_items_with_category_labels(
+    items: list[dict[str, Any]], categories: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    id_to_name = {
+        str(c.get("id")): str(c.get("name"))
+        for c in categories
+        if c.get("id") and c.get("name")
+    }
+    out: list[dict[str, Any]] = []
+    for row in items:
+        item = dict(row)
+        category_id = item.get("category_id")
+        category_name = id_to_name.get(str(category_id)) if category_id else None
+        if category_name:
+            item["category"] = category_name
+        else:
+            legacy = normalize_category_name(item.get("category"))
+            item["category"] = (
+                legacy if legacy and not is_uncategorized_name(legacy) else UNCATEGORIZED_LABEL
+            )
+            if not category_id:
+                item["category_id"] = None
+        out.append(item)
+    return out
+
+
+def resolve_item_category(
+    household_id: str, category_id: Optional[str], category_name: Optional[str]
+) -> tuple[Optional[str], str, Optional[JSONResponse]]:
+    categories, category_fetch_error = ensure_default_categories(household_id)
+    if categories is None:
+        return None, UNCATEGORIZED_LABEL, JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to fetch categories for this household.",
+                "detail": category_fetch_error,
+            },
+        )
+
+    by_id = {
+        str(c.get("id")): str(c.get("name"))
+        for c in categories
+        if c.get("id") and c.get("name")
+    }
+    by_lower_name = {str(c.get("name")).lower(): str(c.get("id")) for c in categories if c.get("name")}
+
+    normalized_id = normalize_category_name(category_id)
+    if normalized_id:
+        name = by_id.get(normalized_id)
+        if not name:
+            return None, UNCATEGORIZED_LABEL, JSONResponse(
+                status_code=400,
+                content={"ok": False, "message": "Selected category was not found in this household."},
+            )
+        return normalized_id, name, None
+
+    normalized_name = normalize_category_name(category_name)
+    if normalized_name and not is_uncategorized_name(normalized_name):
+        matched_id = by_lower_name.get(normalized_name.lower())
+        if matched_id:
+            return matched_id, by_id[matched_id], None
+        return None, UNCATEGORIZED_LABEL, None
+
+    return None, UNCATEGORIZED_LABEL, None
+
+
+def validate_category_name_input(name: str) -> tuple[Optional[str], Optional[str]]:
+    trimmed = normalize_category_name(name)
+    if not trimmed:
+        return None, "Category name cannot be empty."
+    if len(trimmed) > CATEGORY_NAME_MAX_LENGTH:
+        return None, f"Category name must be {CATEGORY_NAME_MAX_LENGTH} characters or fewer."
+    return trimmed, None
 
 
 # Human-readable invite code: KIT-XXXX (uppercase letters + digits 2-9, exclude ambiguous 0/O, 1/I/L)
@@ -702,8 +887,310 @@ def get_household_inventory(household_id: str, request: Request):
             "error": "Failed to fetch inventory",
             "status": r.status_code,
         }
+    raw_rows = r.json()
+    rows = raw_rows if isinstance(raw_rows, list) else []
+    categories, categories_error = fetch_household_categories(household_id)
+    if categories is None:
+        logger.warning(
+            "Unable to fetch categories while listing inventory for household %s: %s",
+            household_id,
+            categories_error,
+        )
+        categories = []
+    items = decorate_items_with_category_labels(rows, categories)
+    return {"ok": True, "household_id": household_id, "items": items}
 
-    return {"ok": True, "household_id": household_id, "items": r.json()}
+
+class CategoryBody(BaseModel):
+    name: str = Field(..., min_length=1)
+
+
+@app.get("/households/{household_id}/categories")
+def list_household_categories(household_id: str, request: Request):
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+
+    role = get_user_role_in_household(user_id, household_id)
+    if role is None:
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "You are not a member of this household."},
+        )
+
+    categories, categories_error = ensure_default_categories(household_id)
+    if categories is None:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to fetch categories.",
+                "detail": categories_error,
+            },
+        )
+
+    return {"ok": True, "household_id": household_id, "categories": categories}
+
+
+@app.post("/households/{household_id}/categories")
+def create_household_category(household_id: str, payload: CategoryBody, request: Request):
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+
+    role = get_user_role_in_household(user_id, household_id)
+    if role not in ("owner", "member"):
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Viewers cannot manage categories."},
+        )
+
+    name, err = validate_category_name_input(payload.name)
+    if err:
+        return JSONResponse(status_code=400, content={"ok": False, "message": err})
+    if is_default_category_name(name):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "ok": False,
+                "message": "Default category names are reserved and always available.",
+            },
+        )
+
+    categories, categories_error = ensure_default_categories(household_id)
+    if categories is None:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Failed to fetch existing categories.", "detail": categories_error},
+        )
+    lower = name.lower()
+    if any(str(c.get("name") or "").lower() == lower for c in categories):
+        return JSONResponse(
+            status_code=409,
+            content={"ok": False, "message": "A category with this name already exists."},
+        )
+
+    r = requests.post(
+        f"{SUPABASE_URL}/rest/v1/inventory_categories",
+        headers={
+            **get_service_headers(),
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json={"household_id": household_id, "name": name},
+        timeout=8,
+    )
+    if r.status_code not in (200, 201):
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to create category.",
+                "supabase_status": r.status_code,
+                "supabase_error": r.text,
+            },
+        )
+
+    created = r.json()[0]
+    created["is_default"] = is_default_category_name(created.get("name"))
+    return {
+        "ok": True,
+        "message": f'Category "{created.get("name") or name}" created.',
+        "category": created,
+    }
+
+
+@app.put("/households/{household_id}/categories/{category_id}")
+def rename_household_category(
+    household_id: str, category_id: str, payload: CategoryBody, request: Request
+):
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+
+    role = get_user_role_in_household(user_id, household_id)
+    if role not in ("owner", "member"):
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Viewers cannot manage categories."},
+        )
+
+    name, err = validate_category_name_input(payload.name)
+    if err:
+        return JSONResponse(status_code=400, content={"ok": False, "message": err})
+
+    category_check = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_categories",
+        params={"id": f"eq.{category_id}", "select": "id,household_id,name"},
+        headers=get_service_headers(),
+        timeout=5,
+    )
+    if category_check.status_code != 200:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Failed to validate category.", "detail": category_check.text},
+        )
+    category_rows = category_check.json()
+    rows = category_rows if isinstance(category_rows, list) else []
+    if not rows or rows[0].get("household_id") != household_id:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Category not found."})
+    if is_default_category_name(rows[0].get("name")):
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Default categories cannot be renamed."},
+        )
+
+    if is_default_category_name(name):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "ok": False,
+                "message": "Default category names are reserved and always available.",
+            },
+        )
+
+    categories, categories_error = ensure_default_categories(household_id)
+    if categories is None:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Failed to fetch existing categories.", "detail": categories_error},
+        )
+    lower = name.lower()
+    if any(
+        str(c.get("name") or "").lower() == lower and str(c.get("id")) != category_id
+        for c in categories
+    ):
+        return JSONResponse(
+            status_code=409,
+            content={"ok": False, "message": "A category with this name already exists."},
+        )
+
+    r = requests.patch(
+        f"{SUPABASE_URL}/rest/v1/inventory_categories",
+        params={"id": f"eq.{category_id}"},
+        headers={
+            **get_service_headers(),
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json={"name": name},
+        timeout=8,
+    )
+    if r.status_code != 200:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to rename category.",
+                "supabase_status": r.status_code,
+                "supabase_error": r.text,
+            },
+        )
+
+    updated = r.json()[0]
+    updated["is_default"] = is_default_category_name(updated.get("name"))
+    return {
+        "ok": True,
+        "message": f'Category renamed to "{updated.get("name") or name}".',
+        "category": updated,
+    }
+
+
+@app.delete("/households/{household_id}/categories/{category_id}")
+def delete_household_category(household_id: str, category_id: str, request: Request):
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+
+    role = get_user_role_in_household(user_id, household_id)
+    if role not in ("owner", "member"):
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Viewers cannot manage categories."},
+        )
+
+    category_check = requests.get(
+        f"{SUPABASE_URL}/rest/v1/inventory_categories",
+        params={"id": f"eq.{category_id}", "select": "id,household_id,name"},
+        headers=get_service_headers(),
+        timeout=5,
+    )
+    if category_check.status_code != 200:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Failed to validate category.", "detail": category_check.text},
+        )
+    category_rows = category_check.json()
+    rows = category_rows if isinstance(category_rows, list) else []
+    if not rows or rows[0].get("household_id") != household_id:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Category not found."})
+    if is_default_category_name(rows[0].get("name")):
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Default categories cannot be deleted."},
+        )
+
+    reassigned = requests.patch(
+        f"{SUPABASE_URL}/rest/v1/inventory_items",
+        params={"household_id": f"eq.{household_id}", "category_id": f"eq.{category_id}"},
+        headers={
+            **get_service_headers(),
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+        json={"category_id": None, "category": UNCATEGORIZED_LABEL},
+        timeout=8,
+    )
+    if reassigned.status_code != 200:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to reassign items for deleted category.",
+                "supabase_status": reassigned.status_code,
+                "supabase_error": reassigned.text,
+            },
+        )
+
+    reassigned_raw = reassigned.json()
+    reassigned_rows = reassigned_raw if isinstance(reassigned_raw, list) else []
+
+    delete_r = requests.delete(
+        f"{SUPABASE_URL}/rest/v1/inventory_categories",
+        params={"id": f"eq.{category_id}"},
+        headers={**get_service_headers(), "Prefer": "return=minimal"},
+        timeout=8,
+    )
+    if delete_r.status_code not in (200, 204):
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to delete category.",
+                "supabase_status": delete_r.status_code,
+                "supabase_error": delete_r.text,
+            },
+        )
+
+    category_name = str(rows[0].get("name") or "").strip() or "Category"
+    return {
+        "ok": True,
+        "message": f'Category "{category_name}" deleted. {len(reassigned_rows)} item(s) moved to Uncategorized.',
+        "deleted_id": category_id,
+        "reassigned_items": len(reassigned_rows),
+    }
 
 
 @app.get("/households/{household_id}/stats/last-7-days")
@@ -988,7 +1475,8 @@ def recipes_using_expiring_inventory(
             },
         )
 
-    inventory_items = inv.json() if isinstance(inv.json(), list) else []
+    inventory_raw = inv.json()
+    inventory_items = inventory_raw if isinstance(inventory_raw, list) else []
 
     # Use the existing Issue #37 logic
     expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
@@ -1031,7 +1519,8 @@ def recipes_using_expiring_inventory(
             },
         )
 
-    candidates = spoon.json() if isinstance(spoon.json(), list) else []
+    spoon_raw = spoon.json()
+    candidates = spoon_raw if isinstance(spoon_raw, list) else []
 
     inv_totals = build_inventory_totals(inventory_items)
     all_keys = list(inv_totals.keys())
@@ -1192,7 +1681,8 @@ def get_recipe_info(recipe_id: int):
 class NewItemBody(BaseModel):
     household_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
-    category: str = "Other"
+    category_id: Optional[str] = None
+    category: Optional[str] = None
     quantity: float = Field(..., gt=0)
     unit: str = Field(..., min_length=1)
     purchase_date: Optional[date] = None
@@ -1221,11 +1711,18 @@ def create_item(payload: NewItemBody, request: Request):
         if inferred_days is not None:
             expiration = purchase_date + timedelta(days=inferred_days)
 
+    resolved_category_id, resolved_category_name, category_error = resolve_item_category(
+        payload.household_id, payload.category_id, payload.category
+    )
+    if category_error:
+        return category_error
+
     insert_body = {
         "household_id": payload.household_id,
         "canonical_name": payload.name.strip().lower(),
         "display_name": payload.name.strip(),
-        "category": payload.category,
+        "category_id": resolved_category_id,
+        "category": resolved_category_name,
         "quantity": payload.quantity,
         "unit": payload.unit,
         "purchase_date": purchase_date.isoformat(),
@@ -1252,6 +1749,8 @@ def create_item(payload: NewItemBody, request: Request):
         }
 
     created_item = r.json()[0]
+    created_item["category_id"] = resolved_category_id
+    created_item["category"] = resolved_category_name
     display_name = (created_item.get("display_name") or payload.name).strip()
     return {
         "ok": True,
@@ -1328,6 +1827,7 @@ def delete_item(item_id: str, request: Request):
 
 class UpdateItemBody(BaseModel):
     display_name: Optional[str] = None
+    category_id: Optional[str] = None
     category: Optional[str] = None
     quantity: Optional[float] = None
     unit: Optional[str] = None
@@ -1370,6 +1870,17 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
     # exclude unset fields
     update_data = payload.model_dump(exclude_unset=True)
 
+    if "category_id" in update_data or "category" in update_data:
+        resolved_category_id, resolved_category_name, category_error = resolve_item_category(
+            item_household_id,
+            update_data.get("category_id"),
+            update_data.get("category"),
+        )
+        if category_error:
+            return category_error
+        update_data["category_id"] = resolved_category_id
+        update_data["category"] = resolved_category_name
+
     # ensure date fields are JSON-serializable (ISO strings)
     for key in ("purchase_date", "expiration_date"):
         val = update_data.get(key)
@@ -1395,6 +1906,14 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         }
 
     updated_row = r.json()[0]
+    categories, _ = fetch_household_categories(item_household_id)
+    if categories is not None:
+        decorated = decorate_items_with_category_labels([updated_row], categories)
+        updated_row = decorated[0]
+    elif is_uncategorized_name(updated_row.get("category")):
+        updated_row["category"] = UNCATEGORIZED_LABEL
+        updated_row["category_id"] = updated_row.get("category_id") or None
+
     display_name = (updated_row.get("display_name") or "").strip()
     if display_name:
         msg = f'Item "{display_name}" has been updated.'

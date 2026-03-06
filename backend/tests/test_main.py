@@ -209,6 +209,10 @@ class TestCreateItem:
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
+            patch(
+                "app.main.resolve_item_category",
+                return_value=(None, "Uncategorized", None),
+            ),
             patch("app.main.requests.post") as mpost,
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
@@ -236,6 +240,145 @@ class TestCreateItem:
         # Should include a confirmation message for UI to surface
         assert "message" in r.json()
         assert "milk" in r.json()["message"].lower()
+
+
+class TestCategoryCrud:
+    def test_list_categories_403_for_non_member(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value=None),
+        ):
+            r = client.get(
+                "/households/hh-1/categories",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+
+    def test_list_categories_200_for_member(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.ensure_default_categories", return_value=([{"id": "c1", "name": "Snacks"}], None)),
+        ):
+            r = client.get(
+                "/households/hh-1/categories",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+        assert r.json()["categories"][0]["name"] == "Snacks"
+
+    def test_create_category_rejects_case_insensitive_duplicates(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch(
+                "app.main.ensure_default_categories",
+                return_value=([{"id": "c1", "name": "Snacks"}], None),
+            ),
+        ):
+            r = client.post(
+                "/households/hh-1/categories",
+                json={"name": "snacks"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 409
+        assert "already exists" in r.json()["message"].lower()
+
+    def test_create_category_rejects_reserved_default_name(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+        ):
+            r = client.post(
+                "/households/hh-1/categories",
+                json={"name": "Other"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 409
+        assert "reserved" in r.json()["message"].lower()
+
+    def test_rename_category_200(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get") as mget,
+            patch("app.main.ensure_default_categories", return_value=([], None)),
+            patch("app.main.requests.patch") as mpatch,
+        ):
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [
+                {"id": "cat-1", "household_id": "hh-1", "name": "Old"}
+            ]
+            mpatch.return_value.status_code = 200
+            mpatch.return_value.json.return_value = [
+                {"id": "cat-1", "household_id": "hh-1", "name": "New"}
+            ]
+            r = client.put(
+                "/households/hh-1/categories/cat-1",
+                json={"name": "New"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        assert r.json()["category"]["name"] == "New"
+
+    def test_rename_category_rejects_default_category(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get") as mget,
+        ):
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [
+                {"id": "cat-default", "household_id": "hh-1", "name": "Produce"}
+            ]
+            r = client.put(
+                "/households/hh-1/categories/cat-default",
+                json={"name": "Fresh Produce"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+        assert "default" in r.json()["message"].lower()
+
+    def test_delete_category_reassigns_items_to_uncategorized(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get") as mget,
+            patch("app.main.requests.patch") as mpatch,
+            patch("app.main.requests.delete") as mdelete,
+        ):
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [
+                {"id": "cat-1", "household_id": "hh-1", "name": "Snacks"}
+            ]
+            mpatch.return_value.status_code = 200
+            mpatch.return_value.json.return_value = [{"id": "item-1"}, {"id": "item-2"}]
+            mdelete.return_value.status_code = 204
+            r = client.delete(
+                "/households/hh-1/categories/cat-1",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+        assert r.json()["reassigned_items"] == 2
+
+    def test_delete_category_rejects_default_category(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get") as mget,
+        ):
+            mget.return_value.status_code = 200
+            mget.return_value.json.return_value = [
+                {"id": "cat-default", "household_id": "hh-1", "name": "Dairy"}
+            ]
+            r = client.delete(
+                "/households/hh-1/categories/cat-default",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+        assert "default" in r.json()["message"].lower()
 
 
 class TestUpdateItem:

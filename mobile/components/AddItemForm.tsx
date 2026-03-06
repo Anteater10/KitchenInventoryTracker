@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UNIT_OPTIONS, type ActivePicker, type Item, type Unit } from "@/types/item";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
-import { API_BASE_URL } from "@/context/inventory-context";
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./ui/Camera/CameraButton";
@@ -28,7 +28,7 @@ import type { ScannedProduct } from "./ui/Camera/ScannedItemsList";
 
 import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
-import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
+import { UNCATEGORIZED_LABEL, getCategoryIcon } from "@/utils/categoryMapping";
 import { useToast } from "@/context/toast-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
@@ -55,6 +55,7 @@ export default function AddItemForm({
   onPrefillConsumed?: () => void;
 }) {
   const { session } = useAuth();
+  const { categories } = useInventory();
   const insets = useSafeAreaInsets();
   const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
   const [showScannedList, setShowScannedList] = useState(false);
@@ -63,7 +64,7 @@ export default function AddItemForm({
   const theme = isDark ? Colors.dark : Colors.light;
 
   const [name, setName] = useState("");
-  const [category, setCategory] = useState("Other");
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
 
   const [unit, setUnit] = useState<Unit>("ea");
@@ -88,11 +89,19 @@ export default function AddItemForm({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { showToast } = useToast();
 
+  const findCategoryIdByName = (rawName: string): string | null => {
+    const normalized = rawName.trim().toLowerCase();
+    if (!normalized) return null;
+    const match = categories.find((c) => c.name.trim().toLowerCase() === normalized);
+    return match?.id ?? null;
+  };
+
   useEffect(() => {
     if (!prefillData) return;
 
     setName(prefillData.name);
-    setCategory(getGuessedCategory(prefillData.name));
+    const guessedName = getGuessedCategory(prefillData.name);
+    setCategoryId(findCategoryIdByName(guessedName));
     setQuantity(prefillData.quantity ?? 1);
 
     if (prefillData.purchase_date) {
@@ -109,7 +118,7 @@ export default function AddItemForm({
     }
 
     onPrefillConsumed?.();
-  }, [prefillData]);
+  }, [prefillData, categories]);
 
   const canSave =
     name.trim().length > 0 &&
@@ -132,7 +141,7 @@ export default function AddItemForm({
     // auto categorize (unless user has manually chosen a category)
     const guessed = getGuessedCategory(t);
     if (!categoryTouched) {
-      setCategory(guessed);
+      setCategoryId(findCategoryIdByName(guessed));
     }
     // auto expire
     applySmartExpiration(t, purchaseDate ?? new Date());
@@ -230,7 +239,7 @@ export default function AddItemForm({
     setDraftExpirationDate(now);
     setExpirationTouched(false);
 
-    setCategory("Other");
+    setCategoryId(null);
     setCategoryTouched(false);
 
     setActivePicker(null);
@@ -246,7 +255,7 @@ export default function AddItemForm({
     const payload = {
       household_id: householdId,
       name: name.trim(),
-      category: category,
+      category_id: categoryId,
       quantity,
       unit,
       purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
@@ -282,7 +291,11 @@ export default function AddItemForm({
       id: data.item.id,
       household_id: data.item.household_id,
       name: data.item.display_name,
-      category: data.item.category,
+      category_id: data.item.category_id ?? null,
+      category:
+        typeof data.item.category === "string" && data.item.category.trim().length > 0
+          ? data.item.category
+          : UNCATEGORIZED_LABEL,
       quantity: data.item.quantity,
       purchase_date: data.item.purchase_date,
       expiration_date: data.item.expiration_date ?? null,
@@ -393,7 +406,8 @@ export default function AddItemForm({
               onError={(err) => console.log("scan error:", err)}
               onPrefillItem={(item) => {
                 setName(item.name);
-                setCategory(getGuessedCategory(item.name));
+                const guessedName = getGuessedCategory(item.name);
+                setCategoryId(findCategoryIdByName(guessedName));
                 setQuantity(item.quantity ?? 1);
                 if (item.purchase_date) {
                   const d = new Date(item.purchase_date);
@@ -427,15 +441,15 @@ export default function AddItemForm({
 
             <Text style={labelStyle}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-                {CATEGORIES.map((cat) => {
-                  const isActive = category === cat;
-                  const icon = getCategoryIcon(cat);
+                {[{ id: null, name: UNCATEGORIZED_LABEL }, ...categories].map((cat) => {
+                  const isActive = categoryId === cat.id;
+                  const icon = getCategoryIcon(cat.name);
 
                   return (
                     <Pressable
-                      key={cat}
+                      key={cat.id ?? "uncategorized"}
                       onPress={() => {
-                        setCategory(cat);
+                        setCategoryId(cat.id);
                         setCategoryTouched(true);
                       }}
                       style={filterPillStyle(isActive)}
@@ -443,13 +457,18 @@ export default function AddItemForm({
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                         <Ionicons name={icon as any} size={14} color={pillIconColor(isActive)} />
                         <Text style={pillTextStyle(isActive)}>
-                          {cat}
+                          {cat.name}
                         </Text>
                       </View>
                     </Pressable>
                   );
                 })}
               </ScrollView>
+              {categories.length === 0 && (
+                <Text style={[styles.categoryHint, { color: isDark ? labelColorDark : labelColorLight }]}>
+                  No custom categories yet. Create one in Settings.
+                </Text>
+              )}
 
             <Text style={labelStyle}>Quantity *</Text>
             <View style={styles.quantityRow}>
@@ -774,6 +793,10 @@ const styles = StyleSheet.create({
   },
   categoryScroll: {
     paddingVertical: 4,
+    marginBottom: 6,
+  },
+  categoryHint: {
+    fontSize: 12,
     marginBottom: 6,
   },
   filterPill: {

@@ -43,6 +43,9 @@ jest.mock("@/context/auth-context", () => ({
 
 jest.mock("@/context/inventory-context", () => ({
   API_BASE_URL: "http://localhost:8000",
+  useInventory: jest.fn().mockReturnValue({
+    categories: [],
+  }),
 }));
 
 jest.mock("@/constants/dateGuidance", () => ({
@@ -74,6 +77,7 @@ const BASE_ITEM = {
   id: "item-1",
   household_id: "hh-1",
   name: "Milk",
+  category_id: null,
   category: "Dairy",
   quantity: 2,
   unit: "l",

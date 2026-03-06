@@ -13,13 +13,14 @@ import {
   Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
+import { UNCATEGORIZED_LABEL, getCategoryIcon } from "@/utils/categoryMapping";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
 import { Item, ItemPayload, UNIT_OPTIONS, type Unit } from "@/types/item";
 import DateLabelTooltip from "./DateLabelTooltip";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
+import { useInventory } from "@/context/inventory-context";
 
 type EditItemFormProps = {
   item: Item;
@@ -39,13 +40,14 @@ const placeholderLight = "#9CA3AF";
 const placeholderDark = "#6B7280";
 
 export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormProps) {
+  const { categories } = useInventory();
   const colorScheme = useColorScheme() ?? "light";
   const isDark = colorScheme === "dark";
   const theme = isDark ? Colors.dark : Colors.light;
 
   const [display_name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState<number>(item.quantity);
-  const [category, setCategory] = useState(item.category || "Other");
+  const [categoryId, setCategoryId] = useState<string | null>(item.category_id ?? null);
 
   const [unit, setUnit] = useState<Unit>((item.unit as Unit) || "ea");
   const [unitOpen, setUnitOpen] = useState(false);
@@ -70,12 +72,12 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
     return (
       display_name.trim() !== item.name ||
       quantity !== item.quantity ||
-      category !== item.category ||
+      categoryId !== (item.category_id ?? null) ||
       unit !== ((item.unit as Unit) || "ea") ||
       purchaseIso !== (item.purchase_date ?? null) ||
       expIso !== (item.expiration_date ?? null)
     );
-  }, [display_name, quantity, category, unit, purchaseDate, expirationDate, item]);
+  }, [display_name, quantity, categoryId, unit, purchaseDate, expirationDate, item]);
 
   const canSave = useMemo(() => {
     const nameOk = display_name.trim().length > 0;
@@ -133,7 +135,7 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
       id: item.id,
       household_id: item.household_id,
       display_name: display_name.trim(),
-      category: category,
+      category_id: categoryId,
       quantity,
       unit,
       purchase_date: purchaseDate ? toISODate(purchaseDate) : null,
@@ -337,24 +339,29 @@ export default function EditItemForm({ item, onSubmit, onCancel }: EditItemFormP
 
         <Text style={labelStyle}>Category</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-          {CATEGORIES.map((cat) => {
-            const isActive = category === cat;
-            const icon = getCategoryIcon(cat);
+          {[{ id: null, name: UNCATEGORIZED_LABEL }, ...categories].map((cat) => {
+            const isActive = categoryId === cat.id;
+            const icon = getCategoryIcon(cat.name);
 
             return (
               <Pressable
-                key={cat}
-                onPress={() => setCategory(cat)}
+                key={cat.id ?? "uncategorized"}
+                onPress={() => setCategoryId(cat.id)}
                 style={filterPillStyle(isActive)}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <Ionicons name={icon as any} size={14} color={pillIconColor(isActive)} />
-                  <Text style={pillTextStyle(isActive)}>{cat}</Text>
+                  <Text style={pillTextStyle(isActive)}>{cat.name}</Text>
                 </View>
               </Pressable>
             );
           })}
         </ScrollView>
+        {categories.length === 0 && (
+          <Text style={[styles.categoryHint, { color: isDark ? labelColorDark : labelColorLight }]}>
+            No custom categories yet. Create one in Settings.
+          </Text>
+        )}
 
         <Text style={labelStyle}>Purchase Date (optional)</Text>
         <View style={styles.dateRow}>
@@ -591,6 +598,10 @@ const styles = StyleSheet.create({
   modalDoneText: { fontWeight: "700", color: "#111827", fontSize: 16 },
   categoryScroll: {
     paddingVertical: 4,
+    marginBottom: 6,
+  },
+  categoryHint: {
+    fontSize: 12,
     marginBottom: 6,
   },
   filterPill: {

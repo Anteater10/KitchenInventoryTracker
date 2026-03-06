@@ -45,7 +45,13 @@ The specific files changed include:
 - `backend/app/main.py`: consists of backend logic for exchange and validating JWT tokens
 - `backend/app/api/account.py`: deleting users feature
 - `mobile/app/context/`: for profile and auth related changes
-- `mobile/__tests__/`: tests related to signup and login page have also been adjusted accordingly. 
+- `mobile/__tests__/rendered`: tests related to signup and login page have also been adjusted accordingly. 
+links:
+- https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/mobile/app/(auth)
+- https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/backend/app
+- https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/backend/app/api
+- https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/mobile/context 
+- https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/mobile/__tests__/rendered
 
 ## Problem Being Addressed
 Prior to this contribution, the project had several usability and customization limitations:

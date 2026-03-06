@@ -129,7 +129,7 @@ export default function HomeScreen() {
     setRecipesError(null);
     try {
       const res = await fetch(
-        `${API_BASE_URL}/households/${encodeURIComponent(householdId)}/recipes/expiring?window_days=7&number=5`,
+        `${API_BASE_URL}/households/${encodeURIComponent(householdId)}/recipes/expiring?window_days=7&number=10`,
         { headers: { Authorization: `Bearer ${session.access_token}` } },
       );
       const data = await res.json();
@@ -247,6 +247,7 @@ export default function HomeScreen() {
           recipes={recipes}
           loading={recipesLoading}
           error={recipesError}
+          onViewAll={() => router.push("/(tabs)/recipes")}
         />
 
         {renderShopSmarter()}

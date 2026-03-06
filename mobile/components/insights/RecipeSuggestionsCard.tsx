@@ -1,86 +1,70 @@
-// mobile/components/insights/RecipeSuggestionsCard.tsx
-import { View, StyleSheet, Image, ActivityIndicator } from "react-native";
+import { View, StyleSheet, Image, Pressable, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
 import type { RecipeSuggestion } from "@/types/stats";
 
 type Props = {
   recipes: RecipeSuggestion[];
   loading: boolean;
   error: string | null;
+  onViewAll?: () => void;
 };
 
-export default function RecipeSuggestionsCard({ recipes, loading, error }: Props) {
-    if (!loading && !error && recipes.length === 0) return null;
-    return (
-    <ThemedView style={styles.card}>
+export default function RecipeSuggestionsCard({ recipes, loading, error, onViewAll }: Props) {
+  if (!loading && !error && recipes.length === 0) return null;
+
+  return (
+    <View style={styles.card}>
+      {/* Header */}
       <View style={styles.titleRow}>
-        <Ionicons name="restaurant-outline" size={18} color="#8b5cf6" />
-        <ThemedText style={styles.title}>Recipe suggestions</ThemedText>
+        <View style={styles.titleLeft}>
+          <Ionicons name="restaurant-outline" size={18} color="#8b5cf6" />
+          <ThemedText style={styles.title}>Recipe suggestions</ThemedText>
+        </View>
+
+        {onViewAll && (
+          <Pressable onPress={onViewAll} style={styles.viewAllBtn}>
+            <ThemedText style={styles.viewAllText}>View all</ThemedText>
+            <Ionicons name="chevron-forward" size={13} color="#007AFF" />
+          </Pressable>
+        )}
       </View>
 
+      {/* Content */}
       {loading ? (
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color="#8b5cf6" />
-          <ThemedText style={styles.placeholder}> Finding recipes…</ThemedText>
+          <ThemedText style={styles.loadingText}>Finding recipes…</ThemedText>
         </View>
       ) : error ? (
-        <ThemedText style={styles.placeholder}>{error}</ThemedText>
-      ) : recipes.length === 0 ? (
-        <ThemedText style={styles.placeholder}>
-          No recipes found for your expiring items right now.
-        </ThemedText>
+        <ThemedText style={styles.errorText}>{error}</ThemedText>
       ) : (
-        recipes.map((recipe, idx) => (
-          <View
-            key={recipe.id}
-            style={[
-              styles.recipeRow,
-              idx === recipes.length - 1 && styles.recipeRowLast,
-            ]}
-          >
-            {recipe.image ? (
-              <Image
-                source={{ uri: recipe.image }}
-                style={styles.thumb}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={[styles.thumb, styles.thumbPlaceholder]}>
-                <Ionicons name="restaurant-outline" size={20} color="#8b5cf6" />
-              </View>
-            )}
-            <View style={styles.recipeInfo}>
-              <ThemedText style={styles.recipeTitle} numberOfLines={2}>
-                {recipe.title}
-              </ThemedText>
-              <View style={styles.tagRow}>
-                <View style={styles.tag}>
-                  <Ionicons name="checkmark-circle-outline" size={12} color="#22c55e" />
-                  <ThemedText style={[styles.tagText, { color: "#22c55e" }]}>
-                    {recipe.usedIngredientCount} have
-                  </ThemedText>
-                </View>
-                {recipe.missedIngredientCount > 0 && (
-                  <View style={styles.tag}>
-                    <Ionicons name="add-circle-outline" size={12} color="#f59e0b" />
-                    <ThemedText style={[styles.tagText, { color: "#f59e0b" }]}>
-                      {recipe.missedIngredientCount} needed
-                    </ThemedText>
+        <>
+          {recipes.slice(0, 2).map((recipe, idx) => (
+            <View
+              key={recipe.id}
+              style={[styles.row, idx === recipes.slice(0, 2).length - 1 && styles.rowLast]}
+            >
+              <View style={styles.rowLeft}>
+                {recipe.image ? (
+                  <Image source={{ uri: recipe.image }} style={styles.thumb} />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbFallback]}>
+                    <Ionicons name="restaurant-outline" size={12} color="#8b5cf6" />
                   </View>
                 )}
-              </View>
-              {recipe.kit_expiring.uses_expiring.length > 0 && (
-                <ThemedText style={styles.expiringNote} numberOfLines={1}>
-                  Uses: {recipe.kit_expiring.uses_expiring.join(", ")}
+
+                <ThemedText numberOfLines={1} style={styles.recipeName}>
+                  {recipe.title}
                 </ThemedText>
-              )}
+              </View>
+
+              <Ionicons name="chevron-forward" size={14} color="rgba(150,150,150,0.6)" />
             </View>
-          </View>
-        ))
+          ))}
+        </>
       )}
-    </ThemedView>
+    </View>
   );
 }
 
@@ -88,40 +72,94 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
     padding: 14,
-    marginBottom: 12,
     backgroundColor: "rgba(150,150,150,0.07)",
     borderWidth: 1,
     borderColor: "rgba(150,150,150,0.12)",
   },
+
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    justifyContent: "space-between",
     marginBottom: 10,
   },
-  title: { fontSize: 15, fontWeight: "700" },
-  loadingRow: { flexDirection: "row", alignItems: "center" },
-  placeholder: { fontSize: 14, opacity: 0.7 },
-  recipeRow: {
+
+  titleLeft: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    paddingBottom: 12,
-    marginBottom: 12,
+    alignItems: "center",
+    gap: 7,
+  },
+
+  title: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+
+  viewAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+
+  viewAllText: {
+    fontSize: 13,
+    color: "#007AFF",
+    fontWeight: "600",
+  },
+
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+
+  loadingText: {
+    fontSize: 13,
+    opacity: 0.6,
+  },
+
+  errorText: {
+    fontSize: 13,
+    opacity: 0.6,
+  },
+
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 7,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(150,150,150,0.08)",
   },
-  recipeRowLast: { borderBottomWidth: 0, marginBottom: 0, paddingBottom: 0 },
-  thumb: { width: 60, height: 60, borderRadius: 10 },
-  thumbPlaceholder: {
-    backgroundColor: "rgba(139,92,246,0.10)",
+
+  rowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 0,
+  },
+
+  rowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+    gap: 8,
+    marginRight: 10,
+  },
+
+  thumb: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+  },
+
+  thumbFallback: {
+    backgroundColor: "rgba(139,92,246,0.15)",
     alignItems: "center",
     justifyContent: "center",
   },
-  recipeInfo: { flex: 1 },
-  recipeTitle: { fontSize: 14, fontWeight: "600", marginBottom: 5 },
-  tagRow: { flexDirection: "row", gap: 10, marginBottom: 3 },
-  tag: { flexDirection: "row", alignItems: "center", gap: 3 },
-  tagText: { fontSize: 12, fontWeight: "600" },
-  expiringNote: { fontSize: 11, opacity: 0.55, fontStyle: "italic" },
+
+  recipeName: {
+    fontSize: 14,
+    fontWeight: "600",
+    flexShrink: 1,
+  },
 });

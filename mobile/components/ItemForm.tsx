@@ -85,8 +85,17 @@ export default function ItemForm(props: ItemFormProps) {
   const theme = isDark ? Colors.dark : Colors.light;
 
   // Initial values (scan-edit uses ScannedProduct; edit uses Item)
+  // Scan-edit: ignore API category; use our name-based mapping. Only use raw.category if it looks like our saved value (no comma).
   const initialName = isAdd ? "" : props.item.name;
-  const initialCategory = isAdd ? "Other" : (isScanEdit ? getGuessedCategory(props.item.name) : (props.item as Item).category || "Other");
+  const rawCat = props.mode === "scan-edit" ? (props.item as ScannedProduct).raw?.category : undefined;
+  const isOurSavedCategory =
+    props.mode === "scan-edit" &&
+    rawCat &&
+    typeof rawCat === "string" &&
+    !rawCat.includes(",") &&
+    rawCat.length < 80;
+  const scanEditCategory = isOurSavedCategory ? String(rawCat).trim() : null;
+  const initialCategory = isAdd ? "Other" : (isScanEdit ? (scanEditCategory ?? getGuessedCategory(props.item.name)) : (props.item as Item).category || "Other");
   const initialQuantity = isAdd ? 1 : props.item.quantity;
   const initialUnit = (isAdd ? "ea" : (isScanEdit ? ((props.item.raw?.unit as Unit) ?? "ea") : ((props.item as Item).unit as Unit) || "ea")) as Unit;
   const initialPurchase = isAdd ? null : (props.item.purchase_date ? new Date(props.item.purchase_date) : null);
@@ -159,7 +168,10 @@ export default function ItemForm(props: ItemFormProps) {
       );
     }
     if (scanEditItem) {
-      const baseCat = getGuessedCategory(scanEditItem.name);
+      const rawCat = scanEditItem.raw?.category;
+      const isOurSaved =
+        rawCat && typeof rawCat === "string" && !rawCat.includes(",") && rawCat.length < 80;
+      const baseCat = isOurSaved ? String(rawCat).trim() : getGuessedCategory(scanEditItem.name);
       const baseUnit = (scanEditItem.raw?.unit as Unit) ?? "ea";
       return (
         name.trim() !== scanEditItem.name ||
@@ -178,7 +190,7 @@ export default function ItemForm(props: ItemFormProps) {
     Number.isInteger(quantity) &&
     quantity > 0 &&
     (purchaseDate === null || expirationDate === null || expirationDate >= purchaseDate) &&
-    (isAdd ? true : hasChanged) &&
+    (isAdd || isScanEdit ? true : hasChanged) &&
     (!isAdd || !isSubmitting);
 
   const openPurchasePicker = () => {
@@ -474,6 +486,24 @@ export default function ItemForm(props: ItemFormProps) {
             );
           })}
         </ScrollView>
+        {!CATEGORIES.includes(category as (typeof CATEGORIES)[number]) && (
+          <View style={styles.customCategoryRow}>
+            <Text style={[styles.customCategoryLabel, { color: isDark ? placeholderDark : placeholderLight }]}>
+              Custom / from API
+            </Text>
+            <TextInput
+              value={category}
+              onChangeText={(t) => {
+                setCategory(t.trim() || "Other");
+                if (isAdd || isScanEdit) setCategoryTouched(true);
+              }}
+              onFocus={() => setActivePicker(null)}
+              placeholder="e.g. Dairy, Cheese"
+              placeholderTextColor={isDark ? placeholderDark : placeholderLight}
+              style={[inputStyle, styles.customCategoryInput]}
+            />
+          </View>
+        )}
 
         <Text style={labelStyle}>Quantity *</Text>
         <View style={styles.quantityRow}>
@@ -715,6 +745,9 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: "row", gap: 8, alignItems: "center", minWidth: 1 },
   categoryScroll: { paddingVertical: 4, marginBottom: 6 },
   categoryScrollContent: { paddingRight: 16 },
+  customCategoryRow: { marginTop: 8, marginBottom: 4 },
+  customCategoryLabel: { fontSize: 12, fontWeight: "600", marginBottom: 6 },
+  customCategoryInput: { marginTop: 0 },
   filterPill: {
     paddingHorizontal: 10,
     paddingVertical: 6,

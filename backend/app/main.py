@@ -282,6 +282,7 @@ OFF_URL = "https://world.openfoodfacts.org/api/v2/product/"
 def get_product(barcode: str):
     response = requests.get(
         f"{OFF_URL}{barcode}.json",
+        params={"lc": "en", "tags_lc": "en"},
         headers={"User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"},
     )
     if response.status_code != 200:

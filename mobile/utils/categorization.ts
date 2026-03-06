@@ -9,6 +9,7 @@ const CATEGORIES = {
     "potato",
     "tomato",
     "berry",
+    "berries",
     "lettuce",
     "cucumber",
     "pepper",
@@ -24,6 +25,25 @@ const CATEGORIES = {
     "cabbage",
     "corn",
     "zucchini",
+    "coconut",
+    "mango",
+    "melon",
+    "watermelon",
+    "peach",
+    "pear",
+    "plum",
+    "celery",
+    "asparagus",
+    "squash",
+    "pea",
+    "peas",
+    "green bean",
+    "brussels",
+    "arugula",
+    "herb",
+    "basil",
+    "cilantro",
+    "parsley",
   ],
   Protein: [
     "chicken",
@@ -31,6 +51,7 @@ const CATEGORIES = {
     "pork",
     "tofu",
     "egg",
+    "eggs",
     "fish",
     "salmon",
     "shrimp",
@@ -40,6 +61,15 @@ const CATEGORIES = {
     "sausage",
     "ham",
     "lamb",
+    "tuna",
+    "tilapia",
+    "cod",
+    "crab",
+    "lobster",
+    "ground beef",
+    "ground turkey",
+    "chicken breast",
+    "deli",
   ],
   Dairy: [
     "milk",
@@ -51,6 +81,11 @@ const CATEGORIES = {
     "cream cheese",
     "half and half",
     "ice cream",
+    "cottage cheese",
+    "mozzarella",
+    "parmesan",
+    "cheddar",
+    "ricotta",
   ],
   Pantry: [
     "rice",
@@ -74,6 +109,70 @@ const CATEGORIES = {
     "chicken broth",
     "vegetable broth",
     "beef broth",
+    "soup",
+    "canned",
+    "bread",
+    "tortilla",
+    "honey",
+    "vinegar",
+    "mustard",
+    "ketchup",
+    "mayo",
+    "mayonnaise",
+    "jam",
+    "jelly",
+    "nut butter",
+    "peanut butter",
+    "almond butter",
+  ],
+  Snacks: [
+    "chickpea",
+    "chickpeas",
+    "roasted",
+    "salty",
+    "chips",
+    "crackers",
+    "popcorn",
+    "pretzel",
+    "pretzels",
+    "trail mix",
+    "snack",
+    "snacks",
+    "nuts",
+    "peanut",
+    "almond",
+    "cashew",
+    "pistachio",
+    "granola bar",
+    "protein bar",
+    "candy",
+    "cookies",
+    "cookie",
+    "brownie",
+    "gummies",
+    "dried fruit",
+    "raisins",
+    "fruit snack",
+  ],
+  Beverages: [
+    "water",
+    "coconut water",
+    "beverage",
+    "beverages",
+    "drink",
+    "drinks",
+    "juice",
+    "soda",
+    "coffee",
+    "tea",
+    "seltzer",
+    "sparkling",
+    "lemonade",
+    "sports drink",
+    "energy drink",
+    "smoothie",
+    "latte",
+    "espresso",
   ],
 } as const;
 
@@ -94,11 +193,23 @@ const KEYWORD_INDEX: KeywordEntry[] = Object.entries(CATEGORIES)
   // Prefer more specific (longer) phrases like "chicken broth" over "chicken" or "broth"
   .sort((a, b) => b.keyword.length - a.keyword.length);
 
+/**
+ * Normalize API/tag-style input (e.g. "en:salty-roasted-chickpeas") to words we can match.
+ * Strips language prefix (en:, fr:, etc.) and replaces hyphens with spaces.
+ */
+function normalizeForMatching(input: string): string {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/^[a-z]{2}:/, "") // strip en:, fr:, etc.
+    .replace(/-/g, " ");
+}
+
 export const getGuessedCategory = (input: string): string => {
-  const name = input.toLowerCase().trim();
+  const name = normalizeForMatching(input);
   if (!name) return "Other";
 
-  const tokens = name.split(/[^a-z0-9]+/).filter(Boolean);
+  const tokens = name.split(/\s+/).filter(Boolean);
 
   for (const { category, keyword } of KEYWORD_INDEX) {
     const isPhrase = keyword.includes(" ");

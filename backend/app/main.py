@@ -29,6 +29,7 @@ import jwt
 
 GOOGLE_AUTH_DEPS_INSTALLED = True
 
+
 def _missing_google_verify_oauth2_token(*_args, **_kwargs):
     raise RuntimeError("Google auth dependencies are not installed on the server")
 
@@ -267,7 +268,9 @@ def is_default_category_name(value: Optional[str]) -> bool:
     return bool(trimmed and trimmed.lower() in DEFAULT_CATEGORY_NAMES_LOWER)
 
 
-def fetch_household_categories(household_id: str) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
+def fetch_household_categories(
+    household_id: str,
+) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
     r = requests.get(
         f"{SUPABASE_URL}/rest/v1/inventory_categories",
         params={
@@ -288,16 +291,14 @@ def fetch_household_categories(household_id: str) -> tuple[Optional[list[dict[st
     return rows, None
 
 
-def ensure_default_categories(household_id: str) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
+def ensure_default_categories(
+    household_id: str,
+) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
     categories, fetch_error = fetch_household_categories(household_id)
     if categories is None:
         return None, fetch_error
 
-    existing_lower = {
-        str(c.get("name") or "").strip().lower()
-        for c in categories
-        if c.get("name")
-    }
+    existing_lower = {str(c.get("name") or "").strip().lower() for c in categories if c.get("name")}
     missing = [name for name in DEFAULT_CATEGORY_NAMES if name.lower() not in existing_lower]
     if not missing:
         return categories, None
@@ -325,9 +326,7 @@ def decorate_items_with_category_labels(
     items: list[dict[str, Any]], categories: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     id_to_name = {
-        str(c.get("id")): str(c.get("name"))
-        for c in categories
-        if c.get("id") and c.get("name")
+        str(c.get("id")): str(c.get("name")) for c in categories if c.get("id") and c.get("name")
     }
     out: list[dict[str, Any]] = []
     for row in items:
@@ -352,29 +351,40 @@ def resolve_item_category(
 ) -> tuple[Optional[str], str, Optional[JSONResponse]]:
     categories, category_fetch_error = ensure_default_categories(household_id)
     if categories is None:
-        return None, UNCATEGORIZED_LABEL, JSONResponse(
-            status_code=500,
-            content={
-                "ok": False,
-                "message": "Failed to fetch categories for this household.",
-                "detail": category_fetch_error,
-            },
+        return (
+            None,
+            UNCATEGORIZED_LABEL,
+            JSONResponse(
+                status_code=500,
+                content={
+                    "ok": False,
+                    "message": "Failed to fetch categories for this household.",
+                    "detail": category_fetch_error,
+                },
+            ),
         )
 
     by_id = {
-        str(c.get("id")): str(c.get("name"))
-        for c in categories
-        if c.get("id") and c.get("name")
+        str(c.get("id")): str(c.get("name")) for c in categories if c.get("id") and c.get("name")
     }
-    by_lower_name = {str(c.get("name")).lower(): str(c.get("id")) for c in categories if c.get("name")}
+    by_lower_name = {
+        str(c.get("name")).lower(): str(c.get("id")) for c in categories if c.get("name")
+    }
 
     normalized_id = normalize_category_name(category_id)
     if normalized_id:
         name = by_id.get(normalized_id)
         if not name:
-            return None, UNCATEGORIZED_LABEL, JSONResponse(
-                status_code=400,
-                content={"ok": False, "message": "Selected category was not found in this household."},
+            return (
+                None,
+                UNCATEGORIZED_LABEL,
+                JSONResponse(
+                    status_code=400,
+                    content={
+                        "ok": False,
+                        "message": "Selected category was not found in this household.",
+                    },
+                ),
             )
         return normalized_id, name, None
 
@@ -967,7 +977,11 @@ def create_household_category(household_id: str, payload: CategoryBody, request:
     if categories is None:
         return JSONResponse(
             status_code=500,
-            content={"ok": False, "message": "Failed to fetch existing categories.", "detail": categories_error},
+            content={
+                "ok": False,
+                "message": "Failed to fetch existing categories.",
+                "detail": categories_error,
+            },
         )
     lower = name.lower()
     if any(str(c.get("name") or "").lower() == lower for c in categories):
@@ -1037,12 +1051,18 @@ def rename_household_category(
     if category_check.status_code != 200:
         return JSONResponse(
             status_code=500,
-            content={"ok": False, "message": "Failed to validate category.", "detail": category_check.text},
+            content={
+                "ok": False,
+                "message": "Failed to validate category.",
+                "detail": category_check.text,
+            },
         )
     category_rows = category_check.json()
     rows = category_rows if isinstance(category_rows, list) else []
     if not rows or rows[0].get("household_id") != household_id:
-        return JSONResponse(status_code=404, content={"ok": False, "message": "Category not found."})
+        return JSONResponse(
+            status_code=404, content={"ok": False, "message": "Category not found."}
+        )
     if is_default_category_name(rows[0].get("name")):
         return JSONResponse(
             status_code=403,
@@ -1062,7 +1082,11 @@ def rename_household_category(
     if categories is None:
         return JSONResponse(
             status_code=500,
-            content={"ok": False, "message": "Failed to fetch existing categories.", "detail": categories_error},
+            content={
+                "ok": False,
+                "message": "Failed to fetch existing categories.",
+                "detail": categories_error,
+            },
         )
     lower = name.lower()
     if any(
@@ -1130,12 +1154,18 @@ def delete_household_category(household_id: str, category_id: str, request: Requ
     if category_check.status_code != 200:
         return JSONResponse(
             status_code=500,
-            content={"ok": False, "message": "Failed to validate category.", "detail": category_check.text},
+            content={
+                "ok": False,
+                "message": "Failed to validate category.",
+                "detail": category_check.text,
+            },
         )
     category_rows = category_check.json()
     rows = category_rows if isinstance(category_rows, list) else []
     if not rows or rows[0].get("household_id") != household_id:
-        return JSONResponse(status_code=404, content={"ok": False, "message": "Category not found."})
+        return JSONResponse(
+            status_code=404, content={"ok": False, "message": "Category not found."}
+        )
     if is_default_category_name(rows[0].get("name")):
         return JSONResponse(
             status_code=403,

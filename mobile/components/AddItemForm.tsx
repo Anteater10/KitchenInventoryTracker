@@ -1,5 +1,5 @@
 // mobile/components/AddItemForm.tsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -10,7 +10,6 @@ import {
   Modal,
   KeyboardAvoidingView,
   ScrollView,
-  Keyboard,
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -57,8 +56,6 @@ export default function AddItemForm({
   const { session } = useAuth();
   const { categories } = useInventory();
   const insets = useSafeAreaInsets();
-  const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
-  const [showScannedList, setShowScannedList] = useState(false);
   const colorScheme = useColorScheme() ?? "light";
   const isDark = colorScheme === "dark";
   const theme = isDark ? Colors.dark : Colors.light;
@@ -89,12 +86,12 @@ export default function AddItemForm({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { showToast } = useToast();
 
-  const findCategoryIdByName = (rawName: string): string | null => {
+  const findCategoryIdByName = useCallback((rawName: string): string | null => {
     const normalized = rawName.trim().toLowerCase();
     if (!normalized) return null;
     const match = categories.find((c) => c.name.trim().toLowerCase() === normalized);
     return match?.id ?? null;
-  };
+  }, [categories]);
 
   useEffect(() => {
     if (!prefillData) return;
@@ -118,7 +115,7 @@ export default function AddItemForm({
     }
 
     onPrefillConsumed?.();
-  }, [prefillData, categories]);
+  }, [prefillData, categories, findCategoryIdByName, onPrefillConsumed]);
 
   const canSave =
     name.trim().length > 0 &&

@@ -1,9 +1,8 @@
 // mobile/components/inventoryitem.tsx
 import React, { useState } from "react";
-import { StyleSheet, View, Pressable, Platform, Modal } from "react-native";
+import { StyleSheet, View, Pressable, Modal } from "react-native";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
-import { IconSymbol } from "./ui/icon-symbol";
 import { Item } from "../types/item";
 import {
   calculateDaysToExpiration,
@@ -38,7 +37,6 @@ interface InventoryItemProps {
 export default function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
-  const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const withinWarning = isWithinWarningBuffer(daysLeft, warningBuffer ?? 3);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";

@@ -258,7 +258,10 @@ class TestCategoryCrud:
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
-            patch("app.main.ensure_default_categories", return_value=([{"id": "c1", "name": "Snacks"}], None)),
+            patch(
+                "app.main.ensure_default_categories",
+                return_value=([{"id": "c1", "name": "Snacks"}], None),
+            ),
         ):
             r = client.get(
                 "/households/hh-1/categories",

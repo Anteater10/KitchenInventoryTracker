@@ -220,13 +220,13 @@ export default function SettingsScreen() {
     return null;
   };
 
-  const hasCategoryNameConflict = (value: string, excludeCategoryId?: string): boolean => {
+  const hasCategoryNameConflict = useCallback((value: string, excludeCategoryId?: string): boolean => {
     const normalized = value.trim().toLowerCase();
     return categories.some((category) => {
       if (excludeCategoryId && category.id === excludeCategoryId) return false;
       return category.name.trim().toLowerCase() === normalized;
     });
-  };
+  }, [categories]);
 
   const handleCreateCategory = useCallback(async () => {
     if (!canManageCategories) {
@@ -254,7 +254,7 @@ export default function SettingsScreen() {
     }
     setNewCategoryName("");
     showToast(result.message, "success");
-  }, [canManageCategories, createCategory, newCategoryName, showToast]);
+  }, [canManageCategories, createCategory, hasCategoryNameConflict, newCategoryName, showToast]);
 
   const openRenameModal = (category: InventoryCategory) => {
     setEditingCategory(category);
@@ -289,7 +289,7 @@ export default function SettingsScreen() {
     setEditingCategory(null);
     setRenameValue("");
     showToast(result.message, "success");
-  }, [canManageCategories, editingCategory, renameCategory, renameValue, showToast]);
+  }, [canManageCategories, editingCategory, hasCategoryNameConflict, renameCategory, renameValue, showToast]);
 
   const confirmDeleteCategory = (category: InventoryCategory) => {
     if (!canManageCategories) {

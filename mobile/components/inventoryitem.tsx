@@ -1,9 +1,8 @@
 // mobile/components/inventoryitem.tsx
 import React, { useState } from "react";
-import { StyleSheet, View, Pressable, Platform, Modal } from "react-native";
+import { StyleSheet, View, Pressable, Modal } from "react-native";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
-import { IconSymbol } from "./ui/icon-symbol";
 import { Item } from "../types/item";
 import {
   calculateDaysToExpiration,
@@ -38,12 +37,15 @@ interface InventoryItemProps {
 export default function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
-  const isApple = Platform.OS === 'ios';
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const withinWarning = isWithinWarningBuffer(daysLeft, warningBuffer ?? 3);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
   const colors = STATUS_COLORS[status];
   const iconName = getCategoryIcon(item.category);
+  const categoryLabel =
+    typeof item.category === "string" && item.category.trim().length > 0
+      ? item.category
+      : "Uncategorized";
   const today = new Date();
   const resolvedDateAdded = (() => {
     if (item.expiration_date) return null;
@@ -193,6 +195,22 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
               {subtitle}
             </ThemedText>
 
+            <View
+              style={[
+                styles.categoryChip,
+                colorScheme === "dark" ? styles.categoryChipDark : styles.categoryChipLight,
+              ]}
+            >
+              <ThemedText
+                style={[
+                  styles.categoryChipText,
+                  colorScheme === "dark" ? styles.categoryChipTextDark : styles.categoryChipTextLight,
+                ]}
+              >
+                {categoryLabel}
+              </ThemedText>
+            </View>
+
             {item.added_by_display_name ? (
               <ThemedText
                 style={[
@@ -304,6 +322,32 @@ const styles = StyleSheet.create({
   },
   subtextDark: {
     opacity: 0.35,
+  },
+  categoryChip: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  categoryChipLight: {
+    backgroundColor: "rgba(255,255,255,0.7)",
+    borderColor: "rgba(17,24,39,0.12)",
+  },
+  categoryChipDark: {
+    backgroundColor: "rgba(15,23,42,0.55)",
+    borderColor: "rgba(255,255,255,0.18)",
+  },
+  categoryChipText: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  categoryChipTextLight: {
+    color: "#1F2937",
+  },
+  categoryChipTextDark: {
+    color: "#E5E7EB",
   },
   addedByText: {
     fontSize: 12,

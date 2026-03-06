@@ -2,18 +2,20 @@
 import { createContext, useContext, useMemo, useState, useEffect, useCallback } from "react";
 import type { Item } from "@/types/item";
 import type { WeeklyStats } from "@/types/stats";
+import type { InventoryCategory } from "@/types/category";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/auth-context";
+import { DEFAULT_CATEGORIES, UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
 
 // Backend Config
 const API_BASE =
   process.env.EXPO_PUBLIC_API_BASE ??
   (() => {
-    // grab host ip from expo manifrest
+    // grab host ip from expo manifest
     const hostUri = Constants.expoConfig?.hostUri ?? (Constants.manifest as any)?.debuggerHost;
     const devHost = hostUri ? hostUri.split(":")[0] : null;
-    
+
     if (Platform.OS === "android") {
       return devHost ? `http://${devHost}:8000` : "http://10.0.2.2:8000";
     }
@@ -21,6 +23,12 @@ const API_BASE =
   })();
 
 export const API_BASE_URL = __DEV__ ? API_BASE : "https://your-production-url.fly.dev";
+
+type CategoryMutationResult = {
+  ok: boolean;
+  message: string;
+  reassignedItems?: number;
+};
 
 type InventoryCtx = {
   householdId: string;
@@ -31,6 +39,12 @@ type InventoryCtx = {
   loading: boolean;
   refreshing: boolean;
   refreshInventory: () => Promise<void>;
+  categories: InventoryCategory[];
+  categoriesLoading: boolean;
+  refreshCategories: () => Promise<void>;
+  createCategory: (name: string) => Promise<CategoryMutationResult>;
+  renameCategory: (categoryId: string, name: string) => Promise<CategoryMutationResult>;
+  deleteCategory: (categoryId: string) => Promise<CategoryMutationResult>;
   /** Bump this when an item is marked consumed/discarded so home refetches weekly insights. */
   statsInvalidationVersion: number;
   invalidateStats: () => void;
@@ -43,17 +57,65 @@ type InventoryCtx = {
 
 const Ctx = createContext<InventoryCtx | null>(null);
 
+function mapItem(it: any): Item {
+  const fallbackCategory =
+    typeof it.category === "string" && it.category.trim().length > 0
+      ? it.category.trim()
+      : UNCATEGORIZED_LABEL;
+  return {
+    ...it,
+    name: it.display_name,
+    category_id: it.category_id ?? null,
+    category: fallbackCategory,
+  };
+}
+
+function mapCategory(raw: any): InventoryCategory {
+  return {
+    id: String(raw.id),
+    household_id: String(raw.household_id),
+    name: String(raw.name),
+    is_default: Boolean(raw.is_default),
+  };
+}
+
+function sortCategories(input: InventoryCategory[]): InventoryCategory[] {
+  const defaultOrder = new Map(DEFAULT_CATEGORIES.map((name, idx) => [name.toLowerCase(), idx]));
+  return [...input].sort((a, b) => {
+    const aDefault = Boolean(a.is_default);
+    const bDefault = Boolean(b.is_default);
+    if (aDefault && bDefault) {
+      const aIdx = defaultOrder.get(a.name.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
+      const bIdx = defaultOrder.get(b.name.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
+      return aIdx - bIdx;
+    }
+    if (aDefault) return -1;
+    if (bDefault) return 1;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  });
+}
+
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const { activeHouseholdId, session } = useAuth();
 
   const householdId = activeHouseholdId ?? "";
   const [items, setItems] = useState<Item[]>([]);
+  const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [statsInvalidationVersion, setStatsInvalidationVersion] = useState(0);
   const [cachedWeeklyStats, setCachedWeeklyStatsState] = useState<WeeklyStats | null>(null);
   const [cachedWeeklyStatsHouseholdId, setCachedWeeklyStatsHouseholdId] = useState<string | null>(null);
   const [cachedWeeklyStatsInvalidationVersion, setCachedWeeklyStatsInvalidationVersion] = useState(-1);
+
+  const authHeaders = useMemo(
+    () =>
+      session?.access_token
+        ? { Authorization: `Bearer ${session.access_token}` }
+        : undefined,
+    [session?.access_token]
+  );
 
   const invalidateStats = useCallback(() => {
     setStatsInvalidationVersion((v) => v + 1);
@@ -68,29 +130,19 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  useEffect(() => {
+  const fetchInventory = useCallback(async () => {
     if (!householdId) {
       setItems([]);
-      setLoading(false);
       return;
     }
-    fetchInventory();
-  }, [householdId, session?.access_token]);
-
-  const fetchInventory = async () => {
     setLoading(true);
     try {
       const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`, {
-        headers: session?.access_token
-          ? { Authorization: `Bearer ${session.access_token}` }
-          : undefined,
+        headers: authHeaders,
       });
       const data = await response.json();
       if (data.ok) {
-        const mappedItems = data.items.map((it: any) => ({
-          ...it,
-          name: it.display_name,
-        }));
+        const mappedItems = (data.items ?? []).map((it: any) => mapItem(it));
         setItems(mappedItems);
       }
     } catch (error) {
@@ -99,22 +151,53 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [authHeaders, householdId]);
 
-  const refreshInventory = async () => {
-    setRefreshing(true);
+  const fetchCategories = useCallback(async () => {
+    if (!householdId) {
+      setCategories([]);
+      return;
+    }
+    setCategoriesLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`, {
-        headers: session?.access_token
-          ? { Authorization: `Bearer ${session.access_token}` }
-          : undefined,
+      const response = await fetch(`${API_BASE_URL}/households/${householdId}/categories`, {
+        headers: authHeaders,
       });
       const data = await response.json();
       if (data.ok) {
-        const mappedItems = data.items.map((it: any) => ({
-          ...it,
-          name: it.display_name,
-        }));
+        const mapped = sortCategories((data.categories ?? []).map((c: any) => mapCategory(c)));
+        setCategories(mapped);
+      }
+    } catch (error) {
+      console.error("Category fetch error:", error);
+      setCategories([]);
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, [authHeaders, householdId]);
+
+  useEffect(() => {
+    if (!householdId) {
+      setItems([]);
+      setCategories([]);
+      setLoading(false);
+      setCategoriesLoading(false);
+      return;
+    }
+    void fetchInventory();
+    void fetchCategories();
+  }, [householdId, fetchCategories, fetchInventory, session?.access_token]);
+
+  const refreshInventory = useCallback(async () => {
+    if (!householdId) return;
+    setRefreshing(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`, {
+        headers: authHeaders,
+      });
+      const data = await response.json();
+      if (data.ok) {
+        const mappedItems = (data.items ?? []).map((it: any) => mapItem(it));
         setItems(mappedItems);
       }
     } catch (error) {
@@ -122,15 +205,135 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [authHeaders, householdId]);
+
+  const refreshCategories = useCallback(async () => {
+    await fetchCategories();
+  }, [fetchCategories]);
+
+  const createCategory = useCallback(
+    async (name: string): Promise<CategoryMutationResult> => {
+      if (!householdId) {
+        return { ok: false, message: "Select a household before managing categories." };
+      }
+      try {
+        const response = await fetch(`${API_BASE_URL}/households/${householdId}/categories`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(authHeaders ?? {}),
+          },
+          body: JSON.stringify({ name }),
+        });
+        const data = await response.json();
+        if (!response.ok || data.ok === false) {
+          return { ok: false, message: data?.message ?? "Failed to create category." };
+        }
+        const created = mapCategory(data.category);
+        setCategories((prev) => sortCategories([...prev, created]));
+        return { ok: true, message: data?.message ?? "Category created." };
+      } catch {
+        return { ok: false, message: "Failed to create category." };
+      }
+    },
+    [authHeaders, householdId]
+  );
+
+  const renameCategory = useCallback(
+    async (categoryId: string, name: string): Promise<CategoryMutationResult> => {
+      if (!householdId) {
+        return { ok: false, message: "Select a household before managing categories." };
+      }
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/households/${householdId}/categories/${categoryId}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              ...(authHeaders ?? {}),
+            },
+            body: JSON.stringify({ name }),
+          }
+        );
+        const data = await response.json();
+        if (!response.ok || data.ok === false) {
+          return { ok: false, message: data?.message ?? "Failed to rename category." };
+        }
+        const updated = mapCategory(data.category);
+        setCategories((prev) => sortCategories(prev.map((c) => (c.id === updated.id ? updated : c))));
+        setItems((prev) =>
+          prev.map((item) =>
+            item.category_id === updated.id
+              ? {
+                  ...item,
+                  category: updated.name,
+                }
+              : item
+          )
+        );
+        return { ok: true, message: data?.message ?? "Category renamed." };
+      } catch {
+        return { ok: false, message: "Failed to rename category." };
+      }
+    },
+    [authHeaders, householdId]
+  );
+
+  const deleteCategory = useCallback(
+    async (categoryId: string): Promise<CategoryMutationResult> => {
+      if (!householdId) {
+        return { ok: false, message: "Select a household before managing categories." };
+      }
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/households/${householdId}/categories/${categoryId}`,
+          {
+            method: "DELETE",
+            headers: authHeaders,
+          }
+        );
+        const data = await response.json();
+        if (!response.ok || data.ok === false) {
+          return { ok: false, message: data?.message ?? "Failed to delete category." };
+        }
+        setCategories((prev) => prev.filter((c) => c.id !== categoryId));
+        setItems((prev) =>
+          prev.map((item) =>
+            item.category_id === categoryId
+              ? {
+                  ...item,
+                  category_id: null,
+                  category: UNCATEGORIZED_LABEL,
+                }
+              : item
+          )
+        );
+        return {
+          ok: true,
+          message: data?.message ?? "Category deleted.",
+          reassignedItems: Number(data?.reassigned_items ?? 0),
+        };
+      } catch {
+        return { ok: false, message: "Failed to delete category." };
+      }
+    },
+    [authHeaders, householdId]
+  );
 
   const value = useMemo<InventoryCtx>(
     () => ({
       householdId,
       items,
+      categories,
+      categoriesLoading,
       loading,
       refreshing,
       refreshInventory,
+      refreshCategories,
+      createCategory,
+      renameCategory,
+      deleteCategory,
       addItem: (item) => setItems((prev) => [...prev, item]),
       updateItem: (next) =>
         setItems((prev) => prev.map((it) => (it.id === next.id ? next : it))),
@@ -145,8 +348,15 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     [
       householdId,
       items,
+      categories,
+      categoriesLoading,
       loading,
       refreshing,
+      refreshInventory,
+      refreshCategories,
+      createCategory,
+      renameCategory,
+      deleteCategory,
       statsInvalidationVersion,
       invalidateStats,
       cachedWeeklyStats,

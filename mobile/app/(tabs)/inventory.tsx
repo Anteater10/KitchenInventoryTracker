@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState, useRef, useEffect } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   FlatList,
@@ -40,9 +40,12 @@ import {
 import { useInventory, API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import { getAllDateAdded } from "@/utils/dateAddedStorage";
-import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
+import { UNCATEGORIZED_LABEL, getCategoryIcon } from "@/utils/categoryMapping";
 import { useToast } from "@/context/toast-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const FILTER_ALL = "ALL";
+const FILTER_UNCATEGORIZED = "UNCATEGORIZED";
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -60,6 +63,7 @@ export default function InventoryScreen() {
     loading,
     refreshing,
     refreshInventory,
+    categories,
     invalidateStats,
   } = useInventory();
   const { session, memberships, activeHouseholdId } = useAuth();
@@ -86,7 +90,6 @@ export default function InventoryScreen() {
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [isSortMenuVisible, setIsSortMenuVisible] = useState(false);
-  const [isProfileMenuVisible, setIsProfileMenuVisible] = useState(false);
   const [isManualAddVisible, setIsManualAddVisible] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("expiration");
   const [searchQuery, setSearchQuery] = useState("");
@@ -112,14 +115,34 @@ export default function InventoryScreen() {
   }, []);
 
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState<string>(FILTER_ALL);
+  const categoryFilters = useMemo(
+    () => [
+      { id: FILTER_ALL, name: "All" },
+      { id: FILTER_UNCATEGORIZED, name: UNCATEGORIZED_LABEL },
+      ...categories.map((c) => ({ id: c.id, name: c.name })),
+    ],
+    [categories]
+  );
+
+  useEffect(() => {
+    if (
+      selectedCategory !== FILTER_ALL &&
+      selectedCategory !== FILTER_UNCATEGORIZED &&
+      !categories.some((c) => c.id === selectedCategory)
+    ) {
+      setSelectedCategory(FILTER_ALL);
+    }
+  }, [categories, selectedCategory]);
 
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
 
     // filter by category
-    if (selectedCategory !== "All") {
-      items = items.filter((item) => item.category === selectedCategory);
+    if (selectedCategory === FILTER_UNCATEGORIZED) {
+      items = items.filter((item) => item.category_id == null);
+    } else if (selectedCategory !== FILTER_ALL) {
+      items = items.filter((item) => item.category_id === selectedCategory);
     }
 
     // filter by search query
@@ -182,7 +205,8 @@ export default function InventoryScreen() {
           id: data.item.id,
           household_id: data.item.household_id,
           name: data.item.display_name,
-          category: data.item.category,
+          category_id: data.item.category_id ?? null,
+          category: data.item.category ?? UNCATEGORIZED_LABEL,
           quantity: data.item.quantity,
           purchase_date: data.item.purchase_date,
           expiration_date: data.item.expiration_date,
@@ -226,7 +250,7 @@ export default function InventoryScreen() {
           id: item.id,
           household_id: item.household_id,
           display_name: item.name,
-          category: item.category,
+          category_id: item.category_id,
           quantity: item.quantity,
           purchase_date: item.purchase_date ?? null,
           expiration_date: item.expiration_date ?? null,
@@ -386,11 +410,11 @@ export default function InventoryScreen() {
     );
   };
 
-  const toggleCategory = (cat: string) => {
-    if (selectedCategory === cat) {
-      setSelectedCategory("All");
+  const toggleCategory = (categoryKey: string) => {
+    if (selectedCategory === categoryKey) {
+      setSelectedCategory(FILTER_ALL);
     } else {
-      setSelectedCategory(cat);
+      setSelectedCategory(categoryKey);
     }
   };
 
@@ -403,16 +427,16 @@ export default function InventoryScreen() {
       />
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar}>
-          {CATEGORIES.map(cat => {
-            const isActive = selectedCategory === cat;
-            const icon = getCategoryIcon(cat);
+          {categoryFilters.map((cat) => {
+            const isActive = selectedCategory === cat.id;
+            const icon = getCategoryIcon(cat.name);
             const activePillForeground =
               colorScheme === "light" ? "#111827" : "white";
 
             return (
               <Pressable
-                key={cat}
-                onPress={() => toggleCategory(cat)}
+                key={cat.id}
+                onPress={() => toggleCategory(cat.id)}
                 style={[
                   styles.filterPill,
                   isActive && styles.filterPillActive,
@@ -433,7 +457,7 @@ export default function InventoryScreen() {
                       isActive && colorScheme === "light" && { color: "#111827" },
                     ]}
                   >
-                    {cat}
+                    {cat.name}
                   </ThemedText>
                   
                   {isActive && (

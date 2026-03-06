@@ -8,6 +8,7 @@ function item(
     id: overrides.id,
     household_id: overrides.household_id ?? "hh1",
     name: overrides.name,
+    category_id: overrides.category_id ?? null,
     category: overrides.category ?? "other",
     purchase_date: overrides.purchase_date ?? "2025-01-01",
     expiration_date: overrides.expiration_date ?? null,

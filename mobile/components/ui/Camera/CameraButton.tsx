@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ScannedItemsList, { ScannedProduct } from "./ScannedItemsList";
 import type { Item } from "@/types/item";
 import ScannedItemEditForm from "./ScannedItemEditForm";
+import { receiptDataToScannedProducts } from "@/utils/receiptToScannedProducts";
 
 
 
@@ -133,8 +134,14 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
             ) : (
               <ReceiptCapture
                 onSuccess={(data) => {
+                  const items = receiptDataToScannedProducts(data);
                   setCameraOpen(false);
-                  onSuccess({ data, mode: "receipt" });
+                  if (items.length > 0) {
+                    setScannedItems(items);
+                    setShowList(true);
+                  } else {
+                    onSuccess({ data, mode: "receipt" });
+                  }
                 }}
                 onError={onError}
                 onCancel={() => {

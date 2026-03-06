@@ -1,4 +1,3 @@
-
 // components/ui/Camera/ScannedItemsList.tsx
 import {
   View,
@@ -10,12 +9,16 @@ import {
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { setDateAdded } from "@/utils/dateAddedStorage";
 import type { Item } from "@/types/item";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors } from "@/constants/theme";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
 
 export type ScannedProduct = {
   scanId: string;
@@ -30,9 +33,7 @@ type Props = {
   items: ScannedProduct[];
   householdId: string;
   onDeleteItem: (scanId: string) => void;
-  //prefills add item form
   onPrefillItem: (item: ScannedProduct) => void;
-  //items all submitted to post
   onAllAdded: (added: Item[]) => void;
   onCancel: () => void;
 };
@@ -46,16 +47,60 @@ export default function ScannedItemsList({
   onCancel,
 }: Props) {
   const { session } = useAuth();
+  const colorScheme = useColorScheme() ?? "light";
+  const theme = Colors[colorScheme];
   const [submitting, setSubmitting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
-  const handleAddAll = async () => {
-    if (items.length === 0 || submitting) return;
+  const itemIdsKey = useMemo(
+    () => items.map((i) => i.scanId).sort().join(","),
+    [items]
+  );
+  // Keep selection in sync with items: retain selected ids that still exist; if none, select all
+  useEffect(() => {
+    const idSet = new Set(items.map((i) => i.scanId));
+    if (idSet.size === 0) {
+      setSelectedIds(new Set());
+      return;
+    }
+    setSelectedIds((prev) => {
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (idSet.has(id)) next.add(id);
+      });
+      return next.size > 0 ? next : idSet;
+    });
+  }, [itemIdsKey]);
+
+  const selectedCount = useMemo(
+    () => items.filter((i) => selectedIds.has(i.scanId)).length,
+    [items, selectedIds]
+  );
+  const selectedItems = useMemo(
+    () => items.filter((i) => selectedIds.has(i.scanId)),
+    [items, selectedIds]
+  );
+
+  const toggleSelection = (scanId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(scanId)) next.delete(scanId);
+      else next.add(scanId);
+      return next;
+    });
+  };
+
+  const selectAll = () => setSelectedIds(new Set(items.map((i) => i.scanId)));
+  const selectNone = () => setSelectedIds(new Set());
+
+  const handleAddSelected = async () => {
+    if (selectedItems.length === 0 || submitting) return;
     setSubmitting(true);
 
     const added: Item[] = [];
     const failed: string[] = [];
 
-    for (const product of items) {
+    for (const product of selectedItems) {
       const payload = {
         household_id: householdId,
         name: product.name.trim(),
@@ -118,124 +163,193 @@ export default function ScannedItemsList({
     }
   };
 
+  const borderColor = colorScheme === "dark" ? "rgba(255,255,255,0.12)" : "#E5E7EB";
+  const cardBg = colorScheme === "dark" ? "rgba(255,255,255,0.06)" : "#fff";
+  const secondaryText = colorScheme === "dark" ? "#9CA3AF" : "#6B7280";
+  const mutedText = colorScheme === "dark" ? "#6B7280" : "#9CA3AF";
+
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Scanned Items</Text>
-        <Text style={styles.subtitle}>{items.length} item{items.length !== 1 ? "s" : ""}</Text>
+    <ThemedView style={styles.container}>
+      <View style={[styles.header, { borderBottomColor: borderColor, backgroundColor: theme.background }]}>
+        <View>
+          <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
+          <ThemedText style={[styles.subtitle, { color: secondaryText }]}>
+            {items.length} item{items.length !== 1 ? "s" : ""}
+            {items.length > 0 && (
+              <> · {selectedCount} selected</>
+            )}
+          </ThemedText>
+        </View>
+        {items.length > 0 && (
+          <View style={styles.selectAllRow}>
+            <Pressable
+              onPress={selectAll}
+              style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
+            >
+              <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
+                Select all
+              </ThemedText>
+            </Pressable>
+            <Text style={[styles.selectAllDot, { color: secondaryText }]}>·</Text>
+            <Pressable
+              onPress={selectNone}
+              style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
+            >
+              <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
+                Select none
+              </ThemedText>
+            </Pressable>
+          </View>
+        )}
       </View>
 
       {items.length === 0 ? (
         <View style={styles.emptyState}>
-          <Ionicons name="barcode-outline" size={48} color="#9CA3AF" />
-          <Text style={styles.emptyText}>No items scanned yet</Text>
+          <Ionicons name="barcode-outline" size={48} color={mutedText} />
+          <ThemedText style={[styles.emptyText, { color: mutedText }]}>
+            No items scanned yet
+          </ThemedText>
         </View>
       ) : (
         <FlatList
           data={items}
           keyExtractor={(item) => item.scanId}
           contentContainerStyle={styles.listContent}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => onPrefillItem(item)}
-              style={({ pressed }) => [
-                styles.itemRow,
-                pressed && styles.itemRowPressed,
-              ]}
-            >
-              <View style={styles.itemInfo}>
-                <Text style={styles.itemName} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <View style={styles.itemMeta}>
-                  <Text style={styles.metaText}>Qty: {item.quantity}</Text>
-                  {item.purchase_date && (
-                    <Text style={styles.metaText}>
-                      Purchased:{" "}
-                      {new Date(item.purchase_date).toLocaleDateString()}
-                    </Text>
-                  )}
-                  {item.expiration_date && (
-                    <Text style={styles.metaText}>
-                      Expires:{" "}
-                      {new Date(item.expiration_date).toLocaleDateString()}
-                    </Text>
-                  )}
-                </View>
-                <Text style={styles.tapHint}>Tap to edit before adding</Text>
+          ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: theme.background }]} />}
+          renderItem={({ item }) => {
+            const isSelected = selectedIds.has(item.scanId);
+            return (
+              <View style={[styles.itemRow, { backgroundColor: cardBg }]}>
+                <Pressable
+                  onPress={() => toggleSelection(item.scanId)}
+                  style={styles.checkboxWrap}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name={isSelected ? "checkbox" : "square-outline"}
+                    size={24}
+                    color={isSelected ? theme.tint : secondaryText}
+                  />
+                </Pressable>
+                <Pressable
+                  onPress={() => onPrefillItem(item)}
+                  style={({ pressed }) => [
+                    styles.itemContent,
+                    pressed && styles.itemRowPressed,
+                  ]}
+                >
+                  <View style={styles.itemInfo}>
+                    <ThemedText style={styles.itemName} numberOfLines={1}>
+                      {item.name}
+                    </ThemedText>
+                    <View style={styles.itemMeta}>
+                      <ThemedText style={[styles.metaText, { color: secondaryText }]}>
+                        Qty: {item.quantity}
+                      </ThemedText>
+                      {item.purchase_date && (
+                        <ThemedText style={[styles.metaText, { color: secondaryText }]}>
+                          Purchased:{" "}
+                          {new Date(item.purchase_date).toLocaleDateString()}
+                        </ThemedText>
+                      )}
+                      {item.expiration_date && (
+                        <ThemedText style={[styles.metaText, { color: secondaryText }]}>
+                          Expires:{" "}
+                          {new Date(item.expiration_date).toLocaleDateString()}
+                        </ThemedText>
+                      )}
+                    </View>
+                    <ThemedText style={[styles.tapHint, { color: mutedText }]}>
+                      Tap to edit before adding
+                    </ThemedText>
+                  </View>
+                </Pressable>
+                <Pressable
+                  onPress={() => onDeleteItem(item.scanId)}
+                  hitSlop={10}
+                  style={styles.deleteBtn}
+                >
+                  <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                </Pressable>
               </View>
-
-              <Pressable
-                onPress={() => onDeleteItem(item.scanId)}
-                hitSlop={10}
-                style={styles.deleteBtn}
-              >
-                <Ionicons name="trash-outline" size={20} color="#EF4444" />
-              </Pressable>
-            </Pressable>
-          )}
+            );
+          }}
         />
       )}
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { borderTopColor: borderColor, backgroundColor: theme.background }]}>
         <Pressable
           onPress={onCancel}
           style={({ pressed }) => [
             styles.btn,
             styles.btnGhost,
-            pressed && styles.btnPressed,
+            { borderColor },
+            pressed && styles.pressed,
           ]}
         >
-          <Text style={[styles.btnText, styles.btnGhostText]}>Cancel</Text>
+          <ThemedText style={styles.btnGhostText}>Cancel</ThemedText>
         </Pressable>
 
         <Pressable
-          onPress={handleAddAll}
-          disabled={items.length === 0 || submitting}
+          onPress={handleAddSelected}
+          disabled={selectedCount === 0 || submitting}
           style={({ pressed }) => [
             styles.btn,
             styles.btnPrimary,
-            (items.length === 0 || submitting) && styles.btnDisabled,
-            pressed && items.length > 0 && styles.btnPressed,
+            { backgroundColor: theme.tint },
+            (selectedCount === 0 || submitting) && styles.btnDisabled,
+            selectedCount > 0 && pressed && styles.pressed,
           ]}
         >
           {submitting ? (
             <ActivityIndicator color="white" size="small" />
           ) : (
             <Text style={styles.btnText}>
-              Add {items.length > 0 ? `${items.length} ` : ""}Item{items.length !== 1 ? "s" : ""}
+              Add {selectedCount > 0 ? `${selectedCount} ` : ""}Item{selectedCount !== 1 ? "s" : ""}
             </Text>
           )}
         </Pressable>
       </View>
-    </View>
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
   },
   header: {
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-    backgroundColor: "white",
   },
   title: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#111827",
   },
   subtitle: {
     fontSize: 13,
-    color: "#6B7280",
     marginTop: 2,
   },
+  selectAllRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 10,
+  },
+  selectAllBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 0,
+  },
+  selectAllText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  selectAllDot: {
+    fontSize: 14,
+    marginHorizontal: 6,
+  },
+  pressed: { opacity: 0.85 },
   listContent: {
     padding: 16,
   },
@@ -245,7 +359,6 @@ const styles = StyleSheet.create({
   itemRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "white",
     borderRadius: 14,
     padding: 14,
     shadowColor: "#000",
@@ -254,17 +367,21 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  checkboxWrap: {
+    paddingRight: 12,
+  },
+  itemContent: {
+    flex: 1,
+  },
   itemRowPressed: {
     opacity: 0.85,
   },
   itemInfo: {
-    flex: 1,
     marginRight: 12,
   },
   itemName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#111827",
     marginBottom: 4,
   },
   itemMeta: {
@@ -274,11 +391,9 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: 12,
-    color: "#6B7280",
   },
   tapHint: {
     fontSize: 11,
-    color: "#9CA3AF",
     marginTop: 4,
     fontStyle: "italic",
   },
@@ -293,7 +408,6 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: "#9CA3AF",
   },
   footer: {
     flexDirection: "row",
@@ -301,8 +415,6 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "white",
   },
   btn: {
     flex: 1,
@@ -311,15 +423,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  btnPrimary: {
-    backgroundColor: "#111827",
-  },
+  btnPrimary: {},
   btnGhost: {
     backgroundColor: "transparent",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
   },
-  btnPressed: { opacity: 0.85 },
   btnDisabled: { opacity: 0.45 },
   btnText: {
     color: "white",
@@ -327,6 +435,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   btnGhostText: {
-    color: "#111827",
+    fontWeight: "700",
+    fontSize: 15,
   },
 });

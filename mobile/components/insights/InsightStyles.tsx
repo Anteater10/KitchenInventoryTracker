@@ -67,6 +67,19 @@ export const styles = StyleSheet.create({
       fontSize: 14,
       opacity: 0.8,
     },
+    dateChip: {
+      marginLeft: 25,
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+      borderRadius: 6,
+      backgroundColor: "rgba(0,122,255,0.1)",
+    },
+    dateChipText: {
+      fontSize: 10,
+      fontWeight: "600",
+      color: "#007AFF",
+      opacity: 0.8,
+    },
     progressBarOuter: {
       flexDirection: "row",
       height: 10,

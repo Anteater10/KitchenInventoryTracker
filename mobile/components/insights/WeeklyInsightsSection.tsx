@@ -51,6 +51,18 @@ export default function WeeklyInsightsSection({
                   style={styles.insightsTitleIcon}
                 />
                 <ThemedText style={styles.insightsTitle}>Weekly insights</ThemedText>
+                <View style={styles.dateChip}>
+                  <ThemedText style={styles.dateChipText}>
+                    {(() => {
+                      const end = new Date();
+                      const start = new Date();
+                      start.setDate(end.getDate() - 7);
+                      const fmt = (d: Date) =>
+                        d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                      return `${fmt(start)} – ${fmt(end)}`;
+                    })()}
+                  </ThemedText>
+                </View>
               </View>
               <Ionicons
                 name={collapsed ? "chevron-down" : "chevron-up"}

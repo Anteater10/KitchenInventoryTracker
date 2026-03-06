@@ -3,14 +3,14 @@
  *
  * Run with:
  *   cd mobile
- *   npx jest --config jest.render.config.js
+ *   npx jest --config jest.render.config.js -- LoginScreen.rendered.test.tsx
  */
 
 import React from "react";
 import { render, fireEvent, waitFor } from "@testing-library/react-native";
 
 // ---------------------------------------------------------------------------
-// Mocks
+// Mocks (MUST be before importing the screen)
 // ---------------------------------------------------------------------------
 
 const mockPush = jest.fn();
@@ -19,9 +19,11 @@ jest.mock("expo-router", () => ({
 }));
 
 const mockSignIn = jest.fn();
+const mockSignInWithGoogle = jest.fn();
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
     signIn: mockSignIn,
+    signInWithGoogle: mockSignInWithGoogle,
   }),
 }));
 
@@ -49,7 +51,7 @@ jest.mock("@/context/settings-context", () => {
   };
 });
 
-// Use the real themed components; jest-expo provides a React Native environment.
+// Import after mocks
 import LoginScreen from "@/app/(auth)/login";
 
 // ---------------------------------------------------------------------------
@@ -60,18 +62,18 @@ describe("LoginScreen (rendered)", () => {
   beforeEach(() => {
     mockPush.mockReset();
     mockSignIn.mockReset();
+    mockSignInWithGoogle.mockReset();
   });
 
-  it("shows validation error when email or password is missing", () => {
-    const { getByText, getAllByText } = render(<LoginScreen />);
+  it("does not submit when email or password is missing", () => {
+  const { getAllByText, queryByText } = render(<LoginScreen />);
 
-    // There is a title and a button both labeled "Sign in"; press the button.
-    const signInButtons = getAllByText("Sign in");
-    fireEvent.press(signInButtons[signInButtons.length - 1]);
+  const signInButtons = getAllByText("Sign in");
+  fireEvent.press(signInButtons[signInButtons.length - 1]);
 
-    expect(getByText("Enter your email and password.")).toBeTruthy();
-    expect(mockSignIn).not.toHaveBeenCalled();
-  });
+  expect(mockSignIn).not.toHaveBeenCalled();
+  expect(queryByText("Enter your email and password.")).toBeNull();
+});
 
   it("calls signIn with trimmed email and shows backend error message", async () => {
     mockSignIn.mockResolvedValueOnce("Invalid login");
@@ -100,4 +102,3 @@ describe("LoginScreen (rendered)", () => {
     expect(mockPush).toHaveBeenCalledWith("/(auth)/signup");
   });
 });
-

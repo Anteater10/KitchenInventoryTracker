@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!updateErr) {
         nextProfile = nextProfile
           ? { ...nextProfile, display_name: metaName }
-          : { user_id: nextSession.user.id, display_name: metaName, default_household_id: null };
+          : { user_id: nextSession.user.id, display_name: metaName, avatar_url: null, default_household_id: null };
       }
     }
 

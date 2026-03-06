@@ -9,6 +9,7 @@ export type Item = {
   expiration_date: string | null; // allow unknown
   quantity: number;
   unit?: string;
+  added_by_display_name?: string | null;
 };
 
 export type ItemPayload = {

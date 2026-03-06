@@ -211,6 +211,17 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
               </ThemedText>
             </View>
 
+            {item.added_by_display_name ? (
+              <ThemedText
+                style={[
+                  styles.addedByText,
+                  colorScheme === "dark" && styles.addedByTextDark,
+                ]}
+              >
+                Added by {item.added_by_display_name}
+              </ThemedText>
+            ) : null}
+
             {showFridgeButton && (
               <Pressable
                 onPress={() => setFridgeModalVisible(true)}
@@ -337,6 +348,13 @@ const styles = StyleSheet.create({
   },
   categoryChipTextDark: {
     color: "#E5E7EB",
+  },
+  addedByText: {
+    fontSize: 12,
+    opacity: 0.5,
+  },
+  addedByTextDark: {
+    opacity: 0.3,
   },
   dateContainer: {
     borderRadius: 8,

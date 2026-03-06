@@ -1,7 +1,7 @@
 """API tests for app.main. External calls (Supabase, Spoonacular) are mocked."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -191,6 +191,51 @@ class TestGetHouseholdInventory:
         assert len(r.json()["items"]) == 1
         assert r.json()["items"][0]["display_name"] == "Milk"
 
+    def test_items_include_added_by_display_name(self, client):
+        mock_inv = MagicMock()
+        mock_inv.status_code = 200
+        mock_inv.json.return_value = [
+            {"id": "i1", "display_name": "Milk", "created_by": "u1"},
+            {"id": "i2", "display_name": "Eggs", "created_by": "u2"},
+            {"id": "i3", "display_name": "Bread", "created_by": None},
+        ]
+        mock_prof = MagicMock()
+        mock_prof.status_code = 200
+        mock_prof.json.return_value = [
+            {"user_id": "u1", "display_name": "Alice"},
+            {"user_id": "u2", "display_name": ""},
+        ]
+        mock_auth_u2 = MagicMock()
+        mock_auth_u2.status_code = 200
+        mock_auth_u2.json.return_value = {"email": "bob@example.com"}
+
+        def side_effect(url, **kwargs):
+            if "inventory_items" in url:
+                return mock_inv
+            if "profiles" in url:
+                return mock_prof
+            if "/admin/users/u2" in url:
+                return mock_auth_u2
+            return MagicMock(status_code=404)
+
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.requests.get", side_effect=side_effect),
+        ):
+            mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            r = client.get(
+                "/households/hh-1/inventory",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        items = r.json()["items"]
+        milk = next(i for i in items if i["id"] == "i1")
+        eggs = next(i for i in items if i["id"] == "i2")
+        bread = next(i for i in items if i["id"] == "i3")
+        assert milk["added_by_display_name"] == "Alice"
+        assert eggs["added_by_display_name"] == "bob"
+        assert bread["added_by_display_name"] is None
+
 
 class TestCreateItem:
     def test_returns_error_when_no_auth(self, client):
@@ -241,6 +286,31 @@ class TestCreateItem:
         # Should include a confirmation message for UI to surface
         assert "message" in r.json()
         assert "milk" in r.json()["message"].lower()
+
+    def test_insert_body_includes_created_by(self, client):
+        with (
+            patch("app.main.get_user_headers") as mheaders,
+            patch("app.main.get_user_id", return_value="user-abc"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.post") as mpost,
+        ):
+            mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
+            mpost.return_value.status_code = 201
+            mpost.return_value.json.return_value = [
+                {"id": "item-1", "display_name": "Eggs", "created_by": "user-abc"}
+            ]
+            client.post(
+                "/items",
+                json={
+                    "household_id": "hh-1",
+                    "name": "Eggs",
+                    "quantity": 12,
+                    "unit": "ea",
+                },
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+            sent_body = mpost.call_args.kwargs.get("json") or mpost.call_args[1].get("json")
+            assert sent_body["created_by"] == "user-abc"
 
 
 class TestCategoryCrud:
@@ -620,6 +690,69 @@ class TestLeaveHousehold:
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert "message" in r.json()
+
+
+class TestGetHouseholdMembers:
+    def test_401_when_no_auth(self, client):
+        r = client.get("/households/hh-1/members")
+        assert r.status_code == 401
+
+    def test_403_when_not_a_member(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value=None),
+        ):
+            r = client.get("/households/hh-1/members", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 403
+
+    def test_200_returns_members(self, client):
+        mock_mem = MagicMock()
+        mock_mem.status_code = 200
+        mock_mem.json.return_value = [
+            {"user_id": "u1", "role": "owner"},
+            {"user_id": "u2", "role": "member"},
+        ]
+        mock_prof = MagicMock()
+        mock_prof.status_code = 200
+        mock_prof.json.return_value = [
+            {"user_id": "u1", "display_name": "Alice"},
+            {"user_id": "u2", "display_name": ""},
+        ]
+        mock_auth_u1 = MagicMock()
+        mock_auth_u1.status_code = 200
+        mock_auth_u1.json.return_value = {"email": "alice@example.com"}
+        mock_auth_u2 = MagicMock()
+        mock_auth_u2.status_code = 200
+        mock_auth_u2.json.return_value = {"email": "bob@example.com"}
+
+        def side_effect(url, **kwargs):
+            if "household_memberships" in url:
+                return mock_mem
+            if "profiles" in url:
+                return mock_prof
+            if "/admin/users/u1" in url:
+                return mock_auth_u1
+            if "/admin/users/u2" in url:
+                return mock_auth_u2
+            return MagicMock(status_code=404)
+
+        with (
+            patch("app.main.get_user_id", return_value="u1"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.main.requests.get", side_effect=side_effect),
+        ):
+            r = client.get("/households/hh-1/members", headers={"Authorization": "Bearer fake-jwt"})
+        assert r.status_code == 200
+        data = r.json()
+        assert data["ok"] is True
+        assert len(data["members"]) == 2
+        alice = next(m for m in data["members"] if m["user_id"] == "u1")
+        bob = next(m for m in data["members"] if m["user_id"] == "u2")
+        assert alice["display_name"] == "Alice"
+        assert alice["email"] == "alice@example.com"
+        assert alice["role"] == "owner"
+        assert bob["display_name"] is None
+        assert bob["email"] == "bob@example.com"
 
 
 class TestRoleEnforcementOnItems:

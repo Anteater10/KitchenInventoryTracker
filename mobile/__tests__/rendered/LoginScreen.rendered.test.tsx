@@ -19,9 +19,11 @@ jest.mock("expo-router", () => ({
 }));
 
 const mockSignIn = jest.fn();
+const mockSignInWithGoogle = jest.fn();
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
     signIn: mockSignIn,
+    signInWithGoogle: mockSignInWithGoogle,
   }),
 }));
 
@@ -49,13 +51,6 @@ jest.mock("@/context/settings-context", () => {
   };
 });
 
-// Key fix: mock your wrapper module so Jest never imports googleAuth.ts,
-// which is what pulls in the native RNGoogleSignin TurboModule.
-const mockSignInWithGoogleToBackend = jest.fn();
-jest.mock("@/lib/googleAuth", () => ({
-  signInWithGoogleToBackend: (...args: any[]) => mockSignInWithGoogleToBackend(...args),
-}));
-
 // Import after mocks
 import LoginScreen from "@/app/(auth)/login";
 
@@ -67,7 +62,7 @@ describe("LoginScreen (rendered)", () => {
   beforeEach(() => {
     mockPush.mockReset();
     mockSignIn.mockReset();
-    mockSignInWithGoogleToBackend.mockReset();
+    mockSignInWithGoogle.mockReset();
   });
 
   it("does not submit when email or password is missing", () => {

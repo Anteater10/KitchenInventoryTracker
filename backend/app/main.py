@@ -1504,5 +1504,81 @@ def get_product(barcode: str):
     }
 
 
+@app.delete("/account")
+def delete_account(request: Request):
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Backend missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY",
+            },
+        )
+
+    user_id = get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+
+    # Block deletion if user still owns any households
+    owner_r = requests.get(
+        f"{SUPABASE_URL}/rest/v1/household_memberships?user_id=eq.{user_id}&role=eq.owner&select=household_id",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+        timeout=8,
+    )
+    if owner_r.status_code == 200 and owner_r.json():
+        return JSONResponse(
+            status_code=403,
+            content={
+                "ok": False,
+                "message": "Transfer ownership or delete your households before deleting your account.",
+            },
+        )
+
+    requests.delete(
+        f"{SUPABASE_URL}/rest/v1/household_memberships?user_id=eq.{user_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
+        timeout=8,
+    )
+    requests.delete(
+        f"{SUPABASE_URL}/rest/v1/profiles?user_id=eq.{user_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "Prefer": "return=minimal",
+        },
+        timeout=8,
+    )
+
+    # Delete the auth user via Supabase Admin API
+    admin_del = requests.delete(
+        f"{SUPABASE_URL}/auth/v1/admin/users/{user_id}",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+        },
+        timeout=8,
+    )
+
+    if admin_del.status_code not in (200, 204):
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to delete auth user",
+                "supabase_status": admin_del.status_code,
+                "supabase_error": admin_del.text,
+            },
+        )
+
+    return {"ok": True, "message": "Account deleted."}
+
+
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

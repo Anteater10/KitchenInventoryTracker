@@ -1,5 +1,5 @@
 // mobile/components/UniversalHeader.tsx
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View, Pressable, StyleSheet, Modal, TouchableWithoutFeedback, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,6 +7,8 @@ import { BlurView } from "expo-blur";
 import { ThemedText } from "./themed-text";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAuth } from "@/context/auth-context";
+import { Image } from "react-native";
+import { supabase } from "@/lib/supabase";
 
 interface Props {
   title?: string;
@@ -27,6 +29,24 @@ export default function UniversalHeader({
   const { signOut } = useAuth();
   const colorScheme = useColorScheme() ?? "light";
   const router = useRouter();
+  const { profile } = useAuth();
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const avatarRenderUrl = useMemo(() => {
+    const v = (profile?.avatar_url ?? "").trim();
+    if (!v) return "";
+
+    const path = v.startsWith("http")
+      ? (v.match(/\/object\/(?:public|sign)\/[^/]+\/(.+?)(\?.*)?$/)?.[1] ?? "")
+      : v;
+
+    if (!path) return "";
+
+    const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+    const url = data.publicUrl;
+
+    return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+  }, [profile?.avatar_url]);
 
   const handleProfilePress = () => {
     setIsMenuVisible(true);
@@ -73,10 +93,22 @@ export default function UniversalHeader({
         {showProfileButton ? (
           <View>
             <Pressable
-              style={[styles.iconButton, styles.profileButton]}
-              onPress={handleProfilePress}
-            >
-              <Ionicons name="person-circle-outline" size={26} color="#2563EB" />
+  style={[
+  styles.iconButton,
+  styles.profileButton,
+  avatarRenderUrl && !avatarFailed && styles.profileButtonWithAvatar,
+]}
+  onPress={handleProfilePress}
+>
+              {avatarRenderUrl && !avatarFailed ? (
+                <Image
+                  source={{ uri: avatarRenderUrl }}
+                  style={styles.avatarImg}
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <Ionicons name="person-circle-outline" size={26} color="#007AFF" />
+              )}
             </Pressable>
 
             {/* Profile Dropdown Modal */}
@@ -93,7 +125,7 @@ export default function UniversalHeader({
                       style={styles.menuItem} 
                       onPress={() => {
                         setIsMenuVisible(false);
-                        // TODO: NAVIGATE TO PROFILE LOGIC HERE
+                        router.push("/profiles");
                       }}
                     >
                       <Ionicons name="person-outline" size={18} color="#4B5563" />
@@ -171,6 +203,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "rgba(0, 122, 255, 0.1)",
     borderRadius: 20,
+    overflow: "hidden",
   },
   profileButton: {
     borderWidth: 1,
@@ -210,5 +243,16 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: "rgba(150,150,150,0.2)",
     marginHorizontal: 12,
+  },
+    avatarImg: {
+    width: 38,
+    height: 38,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: "rgba(0,122,255,0.35)",
+  },
+  profileButtonWithAvatar: {
+    borderWidth: 0,
+    backgroundColor: "transparent",
   },
 });

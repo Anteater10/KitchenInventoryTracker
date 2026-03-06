@@ -8,7 +8,7 @@ import { ThemedText } from "./themed-text";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAuth } from "@/context/auth-context";
 import { Image } from "react-native";
-import { supabase } from "@/lib/supabase";
+import { avatarUrlToRenderUrl } from "@/lib/avatar";
 
 interface Props {
   title?: string;
@@ -32,21 +32,10 @@ export default function UniversalHeader({
   const { profile } = useAuth();
   const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const avatarRenderUrl = useMemo(() => {
-    const v = (profile?.avatar_url ?? "").trim();
-    if (!v) return "";
-
-    const path = v.startsWith("http")
-      ? (v.match(/\/object\/(?:public|sign)\/[^/]+\/(.+?)(\?.*)?$/)?.[1] ?? "")
-      : v;
-
-    if (!path) return "";
-
-    const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-    const url = data.publicUrl;
-
-    return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
-  }, [profile?.avatar_url]);
+  const avatarRenderUrl = useMemo(
+    () => avatarUrlToRenderUrl(profile?.avatar_url ?? ""),
+    [profile?.avatar_url]
+  );
 
   const handleProfilePress = () => {
     setIsMenuVisible(true);
@@ -54,24 +43,16 @@ export default function UniversalHeader({
   };
 
   const handleSignOut = () => {
-  setIsMenuVisible(false);
-
-  Alert.alert(
-    "Sign Out",
-    "Are you sure you want to log out of your account?",
-    [
-      {
-        text: "Cancel",
-        style: "cancel",
-      },
-      {
-        text: "Log Out",
-        style: "destructive",
-        onPress: () => signOut(),
-      },
-    ]
-  );
-};
+    setIsMenuVisible(false);
+    Alert.alert(
+      "Sign Out",
+      "Are you sure you want to log out of your account?",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Log Out", style: "destructive", onPress: () => signOut() },
+      ]
+    );
+  };
 
   return (
     <View style={styles.header}>
@@ -93,13 +74,13 @@ export default function UniversalHeader({
         {showProfileButton ? (
           <View>
             <Pressable
-  style={[
-  styles.iconButton,
-  styles.profileButton,
-  avatarRenderUrl && !avatarFailed && styles.profileButtonWithAvatar,
-]}
-  onPress={handleProfilePress}
->
+              style={[
+                styles.iconButton,
+                styles.profileButton,
+                avatarRenderUrl && !avatarFailed && styles.profileButtonWithAvatar,
+              ]}
+              onPress={handleProfilePress}
+            >
               {avatarRenderUrl && !avatarFailed ? (
                 <Image
                   source={{ uri: avatarRenderUrl }}
@@ -125,7 +106,7 @@ export default function UniversalHeader({
                       style={styles.menuItem}
                       onPress={() => {
                         setIsMenuVisible(false);
-                        router.push("/profile");
+                        router.push("/profiles");
                       }}
                     >
                       <Ionicons name="person-outline" size={18} color="#4B5563" />
@@ -244,7 +225,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.2)",
     marginHorizontal: 12,
   },
-    avatarImg: {
+  avatarImg: {
     width: 38,
     height: 38,
     borderRadius: 18,

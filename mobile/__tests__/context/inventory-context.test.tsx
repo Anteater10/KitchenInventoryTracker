@@ -1,13 +1,12 @@
 /**
  * Logic-level tests for InventoryProvider / useInventory.
  *
- * Uses react-test-renderer under the Node jest preset to exercise context
- * behavior without a full React Native environment.
+ * Uses @testing-library/react-native's renderHook under jest-expo for proper
+ * React act() support. No deprecated react-test-renderer.
  */
 
-import React, { useEffect } from "react";
-// @ts-ignore: react-test-renderer is only used in tests and is treated as any-typed here.
-import TestRenderer, { act } from "react-test-renderer";
+import React from "react";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -35,7 +34,6 @@ jest.mock("@/context/auth-context", () => ({
 }));
 
 // Defer requiring inventory-context until after globals (like __DEV__) are set.
-type InventoryCtxValue = any;
 let InventoryProvider: any;
 let useInventory: any;
 let API_BASE_URL: string;
@@ -49,29 +47,12 @@ beforeAll(() => {
   API_BASE_URL = mod.API_BASE_URL;
 });
 
-async function renderInventoryProvider(): Promise<InventoryCtxValue> {
-  let latest: InventoryCtxValue | null = null;
-
-  function Capture() {
-    const ctx = useInventory();
-    useEffect(() => {
-      latest = ctx;
-    }, [ctx]);
-    return null;
-  }
-
-  await act(async () => {
-    TestRenderer.create(
-      <InventoryProvider>
-        <Capture />
-      </InventoryProvider>,
-    );
-  });
-
-  if (!latest) {
-    throw new Error("Inventory context was not initialized");
-  }
-  return latest;
+function renderInventoryProvider() {
+  let wrapper: React.ComponentType<{ children: React.ReactNode }> = ({
+    children,
+  }) => <InventoryProvider>{children}</InventoryProvider>;
+  const { result } = renderHook(() => useInventory(), { wrapper });
+  return result;
 }
 
 describe("InventoryProvider fetchInventory", () => {
@@ -91,22 +72,27 @@ describe("InventoryProvider fetchInventory", () => {
   });
 
   it("calls backend with auth header and maps display_name to name", async () => {
-    const inventory = await renderInventoryProvider();
+    const result = renderInventoryProvider();
+
+    await waitFor(() => expect(result.current).toBeTruthy());
 
     await act(async () => {
-      await inventory.refreshInventory();
+      await result.current!.refreshInventory();
+    });
+
+    await waitFor(() => {
+      expect(result.current!.items).toHaveLength(2);
     });
 
     expect(global.fetch).toHaveBeenCalledWith(
       `${API_BASE_URL}/households/hh-1/inventory`,
       expect.objectContaining({
         headers: { Authorization: "Bearer token-123" },
-      }),
+      })
     );
 
-    expect(inventory.items).toHaveLength(2);
-    expect(inventory.items[0]).toEqual(
-      expect.objectContaining({ id: "i1", name: "Milk" }),
+    expect(result.current!.items[0]).toEqual(
+      expect.objectContaining({ id: "i1", name: "Milk" })
     );
   });
 
@@ -114,20 +100,26 @@ describe("InventoryProvider fetchInventory", () => {
     mockAuthValue.activeHouseholdId = null as any;
     mockAuthValue.session = null as any;
 
-    const inventory = await renderInventoryProvider();
+    const result = renderInventoryProvider();
 
-    expect(inventory.householdId).toBe("");
-    expect(inventory.items).toEqual([]);
-    expect(inventory.loading).toBe(false);
+    await waitFor(() => expect(result.current).toBeTruthy());
+    await waitFor(() => {
+      expect(result.current!.items).toEqual([]);
+      expect(result.current!.loading).toBe(false);
+    });
+
+    expect(result.current!.householdId).toBe("");
   });
 });
 
 describe("InventoryProvider stats helpers", () => {
   it("exposes usable stats invalidation and caching functions", async () => {
-    const inventory = await renderInventoryProvider();
+    const result = renderInventoryProvider();
 
-    expect(typeof inventory.invalidateStats).toBe("function");
-    expect(typeof inventory.setCachedWeeklyStats).toBe("function");
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    expect(typeof result.current!.invalidateStats).toBe("function");
+    expect(typeof result.current!.setCachedWeeklyStats).toBe("function");
 
     const stats = {
       consumedCount: 1,
@@ -138,10 +130,9 @@ describe("InventoryProvider stats helpers", () => {
       mostWastedCategory: null,
     } as any;
 
-    await act(async () => {
-      inventory.invalidateStats();
-      inventory.setCachedWeeklyStats(stats, "hh-1", 0);
+    act(() => {
+      result.current!.invalidateStats();
+      result.current!.setCachedWeeklyStats(stats, "hh-1", 0);
     });
   });
 });
-

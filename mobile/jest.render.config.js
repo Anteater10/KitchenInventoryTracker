@@ -4,7 +4,11 @@
 // Does NOT affect the existing jest.config.js suite (114 tests).
 module.exports = {
   preset: "jest-expo",
-  testMatch: ["**/__tests__/rendered/**/*.test.tsx"],
+  setupFiles: ["<rootDir>/jest.setup.render.js"],
+  testMatch: [
+    "**/__tests__/rendered/**/*.test.tsx",
+    "**/__tests__/context/**/*.test.tsx",
+  ],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/$1",
   },

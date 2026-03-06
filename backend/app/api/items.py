@@ -7,6 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.services.categories import resolve_item_category
+
 router = APIRouter()
 
 
@@ -20,6 +22,7 @@ class NewItemBody(BaseModel):
     household_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
     category: str = "Other"
+    category_id: Optional[str] = None
     quantity: float = Field(..., gt=0)
     unit: str = Field(..., min_length=1)
     purchase_date: Optional[date] = None
@@ -29,6 +32,7 @@ class NewItemBody(BaseModel):
 class UpdateItemBody(BaseModel):
     display_name: Optional[str] = None
     category: Optional[str] = None
+    category_id: Optional[str] = None
     quantity: Optional[float] = None
     unit: Optional[str] = None
     purchase_date: Optional[date] = None
@@ -69,11 +73,17 @@ def create_item(payload: NewItemBody, request: Request):
         inferred_days = m.infer_default_expiration_days(payload.name.strip().lower())
         if inferred_days is not None:
             expiration = purchase_date + timedelta(days=inferred_days)
+    resolved_category_id, resolved_category_name, cat_error = resolve_item_category(
+        payload.household_id, payload.category_id, payload.category
+    )
+    if cat_error:
+        return cat_error
     insert_body = {
         "household_id": payload.household_id,
         "canonical_name": payload.name.strip().lower(),
         "display_name": payload.name.strip(),
-        "category": payload.category,
+        "category": resolved_category_name,
+        "category_id": resolved_category_id,
         "quantity": payload.quantity,
         "unit": payload.unit,
         "purchase_date": purchase_date.isoformat(),
@@ -233,6 +243,16 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
             status_code=403, content={"ok": False, "message": "Viewers cannot edit items."}
         )
     update_data = payload.model_dump(exclude_unset=True)
+    if "category_id" in update_data or "category" in update_data:
+        resolved_id, resolved_name, cat_error = resolve_item_category(
+            item_household_id,
+            update_data.get("category_id"),
+            update_data.get("category"),
+        )
+        if cat_error:
+            return cat_error
+        update_data["category_id"] = resolved_id
+        update_data["category"] = resolved_name
     for key in ("purchase_date", "expiration_date"):
         val = update_data.get(key)
         if isinstance(val, date):

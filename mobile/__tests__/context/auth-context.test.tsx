@@ -1,14 +1,12 @@
 /**
  * Logic-level tests for AuthProvider / useAuth.
  *
- * These run under the Node jest preset (no React Native environment).
- * We exercise the auth helpers by mounting the provider with react-test-renderer
- * and calling methods off the exposed context.
+ * Uses @testing-library/react-native's renderHook under jest-expo for proper
+ * React act() support. No deprecated react-test-renderer.
  */
 
-import React, { useEffect } from "react";
-// @ts-ignore: react-test-renderer is only used in tests and is treated as any-typed here.
-import TestRenderer, { act } from "react-test-renderer";
+import React from "react";
+import { renderHook, waitFor } from "@testing-library/react-native";
 
 import { AuthProvider, useAuth } from "@/context/auth-context";
 
@@ -64,31 +62,11 @@ const { mockSupabaseAuth } = jest.requireMock("@/lib/supabase") as {
   };
 };
 
-type AuthCtxValue = ReturnType<typeof useAuth>;
-
-function renderAuthProvider(): AuthCtxValue {
-  let latest: AuthCtxValue | null = null;
-
-  function Capture() {
-    const ctx = useAuth();
-    useEffect(() => {
-      latest = ctx;
-    }, [ctx]);
-    return null;
-  }
-
-  act(() => {
-    TestRenderer.create(
-      <AuthProvider>
-        <Capture />
-      </AuthProvider>,
-    );
+function renderAuthProvider() {
+  const { result } = renderHook(() => useAuth(), {
+    wrapper: ({ children }) => <AuthProvider>{children}</AuthProvider>,
   });
-
-  if (!latest) {
-    throw new Error("Auth context was not initialized");
-  }
-  return latest;
+  return result;
 }
 
 describe("AuthProvider signIn", () => {
@@ -102,14 +80,16 @@ describe("AuthProvider signIn", () => {
       error: { message: "Invalid login" },
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.signIn("user@example.com", "password123");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const signInResult = await result.current!.signIn("user@example.com", "password123");
 
     expect(mockSupabaseAuth.signInWithPassword).toHaveBeenCalledWith({
       email: "user@example.com",
       password: "password123",
     });
-    expect(result).toBe("Invalid login");
+    expect(signInResult).toBe("Invalid login");
   });
 
   it("returns null when signInWithPassword succeeds", async () => {
@@ -117,11 +97,13 @@ describe("AuthProvider signIn", () => {
       error: null,
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.signIn("user@example.com", "password123");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const signInResult = await result.current!.signIn("user@example.com", "password123");
 
     expect(mockSupabaseAuth.signInWithPassword).toHaveBeenCalledTimes(1);
-    expect(result).toBeNull();
+    expect(signInResult).toBeNull();
   });
 });
 
@@ -137,15 +119,21 @@ describe("AuthProvider signUp", () => {
       error: { message: "Email already registered" },
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.signUp("user@example.com", "password123", "Jane Doe");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const signUpResult = await result.current!.signUp(
+      "user@example.com",
+      "password123",
+      "Jane Doe"
+    );
 
     expect(mockSupabaseAuth.signUp).toHaveBeenCalledWith({
       email: "user@example.com",
       password: "password123",
       options: { data: { display_name: "Jane Doe" } },
     });
-    expect(result).toEqual({
+    expect(signUpResult).toEqual({
       error: "Email already registered",
       needsEmailConfirm: false,
     });
@@ -157,11 +145,17 @@ describe("AuthProvider signUp", () => {
       error: null,
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.signUp("user@example.com", "password123", "Jane Doe");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const signUpResult = await result.current!.signUp(
+      "user@example.com",
+      "password123",
+      "Jane Doe"
+    );
 
     expect(mockSupabaseAuth.signUp).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({
+    expect(signUpResult).toEqual({
       error: null,
       needsEmailConfirm: true,
     });

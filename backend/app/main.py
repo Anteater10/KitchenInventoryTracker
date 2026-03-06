@@ -2,7 +2,7 @@
 # Config, shared helpers, and core routes. Feature routes live in app.api.* routers.
 
 from pathlib import Path
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 from datetime import date, datetime, timezone, timedelta
 import os
 import random
@@ -150,6 +150,13 @@ def get_user_role_in_household(user_id: str, household_id: str) -> Optional[str]
     return rows[0]["role"] if isinstance(rows, list) and rows else None
 
 
+def get_service_headers() -> Dict[str, str]:
+    return {
+        "apikey": SUPABASE_KEY or "",
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+    }
+
+
 def generate_invite_code() -> str:
     return "KIT-" + "".join(random.choices(INVITE_CODE_CHARS, k=4))
 
@@ -203,12 +210,14 @@ from app.api.auth import router as auth_router
 from app.api.households import router as households_router
 from app.api.items import router as items_router
 from app.api.recipes import router as recipes_router
+from app.api.categories import router as categories_router
 
 app.include_router(account_router, prefix="/account", tags=["account"])
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
 app.include_router(households_router, prefix="/households", tags=["households"])
 app.include_router(items_router, prefix="/items", tags=["items"])
 app.include_router(recipes_router, prefix="/recipes", tags=["recipes"])
+app.include_router(categories_router, prefix="/households", tags=["categories"])
 
 
 @app.get("/")
@@ -282,6 +291,7 @@ OFF_URL = "https://world.openfoodfacts.org/api/v2/product/"
 def get_product(barcode: str):
     response = requests.get(
         f"{OFF_URL}{barcode}.json",
+        params={"lc": "en", "tags_lc": "en"},
         headers={"User-Agent": "KIT/1.0 (timothytwu@ucsb.edu)"},
     )
     if response.status_code != 200:

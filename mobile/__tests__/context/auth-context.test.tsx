@@ -16,9 +16,14 @@ import { AuthProvider, useAuth } from "@/context/auth-context";
 // Mocks
 // ---------------------------------------------------------------------------
 
-jest.mock("@/lib/googleAuth", () => ({
+jest.mock("expo-web-browser", () => ({
   __esModule: true,
-  clearBackendSession: jest.fn().mockResolvedValue(undefined),
+  openAuthSessionAsync: jest.fn(),
+}));
+
+jest.mock("expo-linking", () => ({
+  __esModule: true,
+  createURL: jest.fn(() => "myapp://auth-callback"),
 }));
 
 jest.mock("@/lib/supabase", () => {
@@ -157,3 +162,4 @@ describe("AuthProvider signUp", () => {
     });
   });
 });
+

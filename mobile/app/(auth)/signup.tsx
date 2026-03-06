@@ -20,8 +20,8 @@ type Scheme = "light" | "dark";
 const getColors = (scheme: Scheme) => {
   const dark = scheme === "dark";
   return {
-    bg: dark ? "#0B0B0B" : "#FFFFFF",
-    card: dark ? "#121212" : "#FFFFFF",
+    bg: dark ? "#151718" : "#FFFFFF",
+    card: dark ? "#0f0f0f" : "#FFFFFF",
     border: dark ? "#2A2A2A" : "#E5E7EB",
     text: dark ? "#F5F5F5" : "#111827",
     subtext: dark ? "#9CA3AF" : "#6B7280",
@@ -55,7 +55,7 @@ export default function SignupScreen() {
 
   const canSubmit = useMemo(
     () => !!email.trim() && !!password && !submitting,
-    [email, password, submitting],
+    [email, password, submitting]
   );
 
   const handleSignup = async () => {
@@ -69,7 +69,7 @@ export default function SignupScreen() {
     const result = await signUp(
       email.trim(),
       password,
-      displayName.trim() || undefined,
+      displayName.trim() || undefined
     );
 
     if (result.error) {
@@ -101,7 +101,6 @@ export default function SignupScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
           <View style={styles.header}>
             <View
               style={[
@@ -119,7 +118,6 @@ export default function SignupScreen() {
             </ThemedText>
           </View>
 
-          {/* Card */}
           <View
             style={[
               styles.card,
@@ -130,7 +128,6 @@ export default function SignupScreen() {
               },
             ]}
           >
-            {/* Display name */}
             <View style={styles.field}>
               <ThemedText style={[styles.label, { color: c.text }]}>
                 Display name
@@ -160,7 +157,6 @@ export default function SignupScreen() {
               </ThemedText>
             </View>
 
-            {/* Email */}
             <View style={styles.field}>
               <ThemedText style={[styles.label, { color: c.text }]}>
                 Email *
@@ -189,7 +185,6 @@ export default function SignupScreen() {
               </View>
             </View>
 
-            {/* Password */}
             <View style={styles.field}>
               <ThemedText style={[styles.label, { color: c.text }]}>
                 Password *
@@ -253,9 +248,7 @@ export default function SignupScreen() {
               {submitting ? (
                 <ActivityIndicator color={c.primaryText} />
               ) : (
-                <ThemedText
-                  style={[styles.primaryText, { color: c.primaryText }]}
-                >
+                <ThemedText style={[styles.primaryText, { color: c.primaryText }]}>
                   Sign up
                 </ThemedText>
               )}

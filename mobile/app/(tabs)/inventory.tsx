@@ -42,10 +42,12 @@ import { useAuth } from "@/context/auth-context";
 import { getAllDateAdded } from "@/utils/dateAddedStorage";
 import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
 import { useToast } from "@/context/toast-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ add?: string }>();
   const router = useRouter()
 
@@ -109,6 +111,7 @@ export default function InventoryScreen() {
     };
   }, []);
 
+  const [removingItemId, setRemovingItemId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState("All");
 
   const visibleItems = useMemo(() => {
@@ -209,6 +212,7 @@ export default function InventoryScreen() {
     status: "consumed" | "discarded",
     swipeRef?: Swipeable | null,
   ) => {
+    setRemovingItemId(item.id);
     try {
       const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
         method: "PUT",
@@ -256,6 +260,8 @@ export default function InventoryScreen() {
     } catch (error) {
       swipeRef?.close();
       Alert.alert("Error", "Failed to update item.");
+    } finally {
+      setRemovingItemId(null);
     }
   };
 
@@ -263,6 +269,7 @@ export default function InventoryScreen() {
     item: Item,
     swipeRef?: Swipeable | null,
   ) => {
+    setRemovingItemId(item.id);
     try {
       const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
         method: "DELETE",
@@ -297,6 +304,8 @@ export default function InventoryScreen() {
     } catch (error) {
       swipeRef?.close();
       Alert.alert("Error", "Failed to delete item.");
+    } finally {
+      setRemovingItemId(null);
     }
   };
 
@@ -598,36 +607,71 @@ export default function InventoryScreen() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      <Modal visible={isManualAddVisible} animationType="slide">
-        <ThemedView style={styles.modalPage}>
-          <AddItemForm
-            householdId={householdId}
-            onItemAdded={(item) => {
-              addItem(item);
-              setDateAddedMap((prev) => {
-                const next = new Map(prev);
-                next.set(item.id, new Date().toISOString());
-                return next;
-              });
-              setIsManualAddVisible(false);
-            }}
-            onCancel={() => setIsManualAddVisible(false)}
+      <Modal visible={isManualAddVisible} transparent animationType="fade">
+        <View style={styles.formModalOverlay}>
+          <Pressable
+            style={[styles.formModalBackdrop, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+            onPress={() => setIsManualAddVisible(false)}
           />
-        </ThemedView>
+          <View style={[styles.formModalCard, { backgroundColor: theme.background }]}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.formModalScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <AddItemForm
+                householdId={householdId}
+                onItemAdded={(item) => {
+                  addItem(item);
+                  setDateAddedMap((prev) => {
+                    const next = new Map(prev);
+                    next.set(item.id, new Date().toISOString());
+                    return next;
+                  });
+                  setIsManualAddVisible(false);
+                }}
+                onCancel={() => {
+                  requestAnimationFrame(() => setIsManualAddVisible(false));
+                }}
+              />
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
 
-      <Modal visible={editModalVisible} animationType="slide">
+      <Modal visible={editModalVisible} transparent animationType="fade">
         {editingItem && (
-          <ThemedView style={styles.modalPage}>
-            <EditItemForm
-              item={editingItem}
-              onSubmit={handleItemUpdate}
-              onCancel={closeEditModal}
+          <View style={styles.formModalOverlay}>
+            <Pressable
+              style={[styles.formModalBackdrop, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+              onPress={closeEditModal}
             />
-          </ThemedView>
+            <View style={[styles.formModalCard, { backgroundColor: theme.background }]}>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.formModalScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <EditItemForm
+                  item={editingItem}
+                  onSubmit={handleItemUpdate}
+                  onCancel={closeEditModal}
+                />
+              </ScrollView>
+            </View>
+          </View>
         )}
       </Modal>
 
+
+      {removingItemId !== null && (
+        <View style={styles.removingOverlay}>
+          <View style={styles.removingBox}>
+            <ActivityIndicator size="large" color="#007AFF" />
+            <ThemedText style={styles.removingText}>Removing item…</ThemedText>
+          </View>
+        </View>
+      )}
     </ThemedView>
   );
 }
@@ -736,6 +780,25 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   modalPage: { flex: 1, paddingTop: 60, paddingHorizontal: 20 },
+  formModalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 20,
+  },
+  formModalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  formModalCard: {
+    borderRadius: 16,
+    overflow: "hidden",
+    padding: 20,
+    maxHeight: "72%",
+  },
+  formModalScrollContent: {
+    flexGrow: 1,
+    paddingBottom: 20,
+  },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
   swipeActionsWrap: {
     flex: 1,
@@ -850,8 +913,32 @@ const styles = StyleSheet.create({
     color: "white",
     fontWeight: "600",
   },
-  closeIcon: { 
-    marginLeft: 2, 
-    opacity: 0.8 
+  closeIcon: {
+    marginLeft: 2,
+    opacity: 0.8
+  },
+  removingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 100,
+  },
+  removingBox: {
+    backgroundColor: "white",
+    borderRadius: 16,
+    paddingHorizontal: 32,
+    paddingVertical: 24,
+    alignItems: "center",
+    gap: 12,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  removingText: {
+    fontSize: 16,
+    fontWeight: "600",
   },
 });

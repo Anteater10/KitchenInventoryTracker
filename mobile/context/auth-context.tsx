@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
-import { clearBackendSession } from "@/lib/googleAuth";
+import * as WebBrowser from "expo-web-browser";
+import * as Linking from "expo-linking";
 
 type Profile = {
   user_id: string;
   display_name: string | null;
+  avatar_url: string | null;
   default_household_id: string | null;
 };
 
@@ -22,6 +24,7 @@ type AuthCtx = {
   activeHouseholdId: string | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
+  signInWithGoogle: () => Promise<string | null>;
   signUp: (
     email: string,
     password: string,
@@ -37,7 +40,7 @@ const Ctx = createContext<AuthCtx | null>(null);
 async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("user_id, display_name, default_household_id")
+    .select("user_id, display_name, avatar_url, default_household_id")
     .eq("user_id", userId)
     .single();
 
@@ -100,6 +103,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { data } = await supabase.auth.getSession();
         if (mounted) await hydrateUser(data.session);
       } catch (err: any) {
+        // Stale or invalid refresh token (e.g. signed out elsewhere, server reset).
+        // Clear local session so user can sign in again.
         const isRefreshTokenError =
           err?.message?.includes("Refresh Token") || err?.message?.includes("refresh_token");
         if (isRefreshTokenError) {
@@ -129,6 +134,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return null;
   };
 
+  const signInWithGoogle = async () => {
+    const redirectTo = Linking.createURL("/");
+
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: { prompt: "select_account" },
+      },
+    });
+
+    if (error || !data.url) return error?.message ?? "Failed to start Google sign-in";
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+
+    if (result.type === "success") {
+      const fragment = result.url.split("#")[1];
+      if (fragment) {
+        const params = new URLSearchParams(fragment);
+        const access_token = params.get("access_token");
+        const refresh_token = params.get("refresh_token");
+        if (access_token && refresh_token) {
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token,
+            refresh_token,
+          });
+          if (sessionError) return sessionError.message;
+        }
+      }
+    }
+
+    return null;
+  };
+
   const signUp = async (email: string, password: string, displayName?: string) => {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) return { error: error.message, needsEmailConfirm: false };
@@ -138,10 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    await Promise.allSettled([
-      supabase.auth.signOut(),
-      clearBackendSession(),
-    ]);
+    await supabase.auth.signOut();
   };
 
   const setActiveHouseholdId = async (householdId: string) => {
@@ -179,6 +216,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activeHouseholdId,
       loading,
       signIn,
+      signInWithGoogle,
       signUp,
       signOut,
       setActiveHouseholdId,

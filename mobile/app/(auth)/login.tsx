@@ -11,7 +11,6 @@ import {
   useColorScheme,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { signInWithGoogleToBackend } from "@/lib/googleAuth";
 import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -21,8 +20,8 @@ type Scheme = "light" | "dark";
 const getColors = (scheme: Scheme) => {
   const dark = scheme === "dark";
   return {
-    bg: dark ? "#0B0B0B" : "#FAFAFA",
-    card: dark ? "#121212" : "#FFFFFF",
+    bg: dark ? "#151718" : "#FAFAFA",
+    card: dark ? "#0f0f0f" : "#FFFFFF",
     inputBg: dark ? "#161616" : "#F3F4F6",
     border: dark ? "#2A2A2A" : "#E5E7EB",
     badgeBorder: dark ? "#2A2A2A" : "#E5E7EB",
@@ -46,7 +45,7 @@ const getColors = (scheme: Scheme) => {
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, signInWithGoogle } = useAuth();
 
   const scheme = (useColorScheme() ?? "light") as Scheme;
   const c = getColors(scheme);
@@ -77,7 +76,7 @@ export default function LoginScreen() {
   const handleGoogleLogin = async () => {
     setError(null);
     setGoogleSubmitting(true);
-    const err = await signInWithGoogleToBackend();
+    const err = await signInWithGoogle();
     if (err) setError(err);
     setGoogleSubmitting(false);
   };
@@ -93,7 +92,6 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Header / Brand */}
           <View style={styles.header}>
             <View
               style={[
@@ -111,7 +109,6 @@ export default function LoginScreen() {
             </ThemedText>
           </View>
 
-          {/* Card */}
           <View
             style={[
               styles.card,
@@ -122,11 +119,8 @@ export default function LoginScreen() {
               },
             ]}
           >
-            {/* Email */}
             <View style={styles.field}>
-              <ThemedText style={[styles.label, { color: c.text }]}>
-                Email
-              </ThemedText>
+              <ThemedText style={[styles.label, { color: c.text }]}>Email</ThemedText>
               <View
                 style={[
                   styles.inputWrap,
@@ -151,11 +145,8 @@ export default function LoginScreen() {
               </View>
             </View>
 
-            {/* Password */}
             <View style={styles.field}>
-              <ThemedText style={[styles.label, { color: c.text }]}>
-                Password
-              </ThemedText>
+              <ThemedText style={[styles.label, { color: c.text }]}>Password</ThemedText>
               <View
                 style={[
                   styles.inputWrap,
@@ -192,18 +183,13 @@ export default function LoginScreen() {
 
             {error ? (
               <View style={styles.errorRow}>
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={16}
-                  color={c.danger}
-                />
+                <Ionicons name="alert-circle-outline" size={16} color={c.danger} />
                 <ThemedText style={[styles.errorText, { color: c.danger }]}>
                   {error}
                 </ThemedText>
               </View>
             ) : null}
 
-            {/* Primary */}
             <Pressable
               style={({ pressed }) => [
                 styles.primaryBtn,
@@ -217,28 +203,18 @@ export default function LoginScreen() {
               {submitting ? (
                 <ActivityIndicator color={c.primaryText} />
               ) : (
-                <ThemedText
-                  style={[styles.primaryText, { color: c.primaryText }]}
-                >
+                <ThemedText style={[styles.primaryText, { color: c.primaryText }]}>
                   Sign in
                 </ThemedText>
               )}
             </Pressable>
 
-            {/* Divider */}
             <View style={styles.dividerRow}>
-              <View
-                style={[styles.dividerLine, { backgroundColor: c.border }]}
-              />
-              <ThemedText style={[styles.dividerText, { color: c.subtext }]}>
-                or
-              </ThemedText>
-              <View
-                style={[styles.dividerLine, { backgroundColor: c.border }]}
-              />
+              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+              <ThemedText style={[styles.dividerText, { color: c.subtext }]}>or</ThemedText>
+              <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
             </View>
 
-            {/* Google */}
             <Pressable
               style={({ pressed }) => [
                 styles.googleBtn,
@@ -262,16 +238,13 @@ export default function LoginScreen() {
                     color={c.googleText}
                     style={{ marginRight: 8 }}
                   />
-                  <ThemedText
-                    style={[styles.googleText, { color: c.googleText }]}
-                  >
+                  <ThemedText style={[styles.googleText, { color: c.googleText }]}>
                     Continue with Google
                   </ThemedText>
                 </>
               )}
             </Pressable>
 
-            {/* Footer link */}
             <Pressable
               style={styles.linkBtn}
               onPress={() => router.push("/(auth)/signup")}
@@ -282,7 +255,6 @@ export default function LoginScreen() {
             </Pressable>
           </View>
 
-          {/* Bottom hint */}
           <ThemedText style={[styles.bottomHint, { color: c.subtext }]}>
             A smarter way to reduce food waste.
           </ThemedText>
@@ -337,10 +309,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   leftIcon: { marginRight: 8 },
-  input: {
-    flex: 1,
-    fontSize: 16,
-  },
+  input: { flex: 1, fontSize: 16 },
   rightIconBtn: { paddingLeft: 10 },
 
   errorRow: {
@@ -382,7 +351,7 @@ const styles = StyleSheet.create({
   },
   googleText: { fontWeight: "700" },
 
-  linkBtn: { marginTop: 14, alignItems: "center" },
+  linkBtn: { marginTop: 16, alignItems: "center" },
   linkText: { fontWeight: "700" },
 
   bottomHint: {

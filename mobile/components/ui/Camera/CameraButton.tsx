@@ -161,11 +161,13 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
               }}
               onAllAdded={(added) => {
                 setShowList(false);
+                setEditingItem(null);
                 setScannedItems([]);
                 onItemsAdded(added);
               }}
               onCancel={() => {
                 setShowList(false);
+                setEditingItem(null);
                 setScannedItems([]);
               }}
             />

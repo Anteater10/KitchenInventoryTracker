@@ -2,6 +2,9 @@
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
+    headerWrapper: {
+      padding: 16,
+    },
     insightsSection: {
       marginBottom: 4,
     },

@@ -1,4 +1,4 @@
-// mobile/components/RecipeSuggestionsCard.tsx
+// mobile/components/insights/RecipeSuggestionsCard.tsx
 import { View, StyleSheet, Image, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";

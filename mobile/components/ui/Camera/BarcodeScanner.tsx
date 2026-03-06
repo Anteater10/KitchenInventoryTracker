@@ -26,7 +26,7 @@ export default function BarcodeScanner({
   const [popupMessage, setPopupMessage] = useState<string | null>(null);
   const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
 
-  const SCAN_DELAY = 5000;
+  const SCAN_DELAY = 3500;
 
   const handleScan = async ({ data }: { data: string }) => {
     if (scanLockedRef.current) return;

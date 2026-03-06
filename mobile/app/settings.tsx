@@ -8,6 +8,8 @@ import {
   TouchableWithoutFeedback,
   View,
   useColorScheme as useRNColorScheme,
+  Alert,
+  ScrollView,
 } from "react-native";
 import DateTimePicker, {
   DateTimePickerAndroid,
@@ -20,11 +22,18 @@ import { useSettings } from "@/context/settings-context";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import UniversalHeader from "@/components/UniversalHeader";
+import { useInventory } from "@/context/inventory-context";
+import { useToast } from "@/context/toast-context";
+import { useAuth } from "@/context/auth-context";
+import type { InventoryCategory } from "@/types/category";
+import { DEFAULT_CATEGORIES } from "@/utils/categoryMapping";
 
 const APPEARANCE_SWITCH_TRACK = {
   false: "rgba(120,120,120,0.35)",
   true: "#34C759",
 } as const;
+
+const CATEGORY_NAME_MAX = 40;
 
 function parseTimeStringToDate(time: string): Date {
   const [hStr, mStr] = time.split(":");
@@ -42,6 +51,8 @@ function formatTimeDisplay(time: string): string {
 }
 
 export default function SettingsScreen() {
+  const { showToast } = useToast();
+  const { memberships, activeHouseholdId } = useAuth();
   const {
     warningBuffer,
     setWarningBuffer,
@@ -52,6 +63,13 @@ export default function SettingsScreen() {
     themePreference,
     setThemePreference,
   } = useSettings();
+  const {
+    categories,
+    categoriesLoading,
+    createCategory,
+    renameCategory,
+    deleteCategory,
+  } = useInventory();
 
   const colorScheme = useColorScheme() ?? "light";
   const systemScheme = useRNColorScheme() ?? "light";
@@ -71,6 +89,30 @@ export default function SettingsScreen() {
   const [showTimePickerIOS, setShowTimePickerIOS] = useState(false);
   const [draftTimeIOS, setDraftTimeIOS] = useState<Date>(
     parseTimeStringToDate(notificationTime),
+  );
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<InventoryCategory | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+
+  const activeMembership = memberships.find((m) => m.household_id === activeHouseholdId);
+  const canManageCategories =
+    activeMembership?.role === "owner" || activeMembership?.role === "member";
+  const defaultCategories = useMemo(
+    () =>
+      categories.filter((category) => {
+        if (category.is_default) return true;
+        return DEFAULT_CATEGORIES.some(
+          (name) => name.toLowerCase() === category.name.trim().toLowerCase()
+        );
+      }),
+    [categories]
+  );
+  const customCategories = useMemo(
+    () => categories.filter((category) => !defaultCategories.some((d) => d.id === category.id)),
+    [categories, defaultCategories]
   );
 
   const warningBufferInputRef = useRef<TextInput | null>(null);
@@ -169,6 +211,113 @@ export default function SettingsScreen() {
     setShowTimePickerIOS(false);
   };
 
+  const validateCategoryName = (value: string): string | null => {
+    const trimmed = value.trim();
+    if (!trimmed) return "Category name cannot be empty.";
+    if (trimmed.length > CATEGORY_NAME_MAX) {
+      return `Category name must be ${CATEGORY_NAME_MAX} characters or fewer.`;
+    }
+    return null;
+  };
+
+  const hasCategoryNameConflict = useCallback((value: string, excludeCategoryId?: string): boolean => {
+    const normalized = value.trim().toLowerCase();
+    return categories.some((category) => {
+      if (excludeCategoryId && category.id === excludeCategoryId) return false;
+      return category.name.trim().toLowerCase() === normalized;
+    });
+  }, [categories]);
+
+  const handleCreateCategory = useCallback(async () => {
+    if (!canManageCategories) {
+      setCategoryError("You don't have permission to manage categories.");
+      return;
+    }
+    const validationError = validateCategoryName(newCategoryName);
+    if (validationError) {
+      setCategoryError(validationError);
+      return;
+    }
+    if (hasCategoryNameConflict(newCategoryName)) {
+      setCategoryError("A category with this name already exists.");
+      return;
+    }
+
+    setCategoryBusy(true);
+    setCategoryError(null);
+    const result = await createCategory(newCategoryName.trim());
+    setCategoryBusy(false);
+    if (!result.ok) {
+      setCategoryError(result.message);
+      showToast(result.message, "error");
+      return;
+    }
+    setNewCategoryName("");
+    showToast(result.message, "success");
+  }, [canManageCategories, createCategory, hasCategoryNameConflict, newCategoryName, showToast]);
+
+  const openRenameModal = (category: InventoryCategory) => {
+    setEditingCategory(category);
+    setRenameValue(category.name);
+    setCategoryError(null);
+  };
+
+  const handleRenameCategory = useCallback(async () => {
+    if (!editingCategory) return;
+    if (!canManageCategories) {
+      setCategoryError("You don't have permission to manage categories.");
+      return;
+    }
+    const validationError = validateCategoryName(renameValue);
+    if (validationError) {
+      setCategoryError(validationError);
+      return;
+    }
+    if (hasCategoryNameConflict(renameValue, editingCategory.id)) {
+      setCategoryError("A category with this name already exists.");
+      return;
+    }
+    setRenameBusy(true);
+    setCategoryError(null);
+    const result = await renameCategory(editingCategory.id, renameValue.trim());
+    setRenameBusy(false);
+    if (!result.ok) {
+      setCategoryError(result.message);
+      showToast(result.message, "error");
+      return;
+    }
+    setEditingCategory(null);
+    setRenameValue("");
+    showToast(result.message, "success");
+  }, [canManageCategories, editingCategory, hasCategoryNameConflict, renameCategory, renameValue, showToast]);
+
+  const confirmDeleteCategory = (category: InventoryCategory) => {
+    if (!canManageCategories) {
+      setCategoryError("You don't have permission to manage categories.");
+      return;
+    }
+    Alert.alert(
+      "Delete category?",
+      `Items in "${category.name}" will move to Other.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            const result = await deleteCategory(category.id);
+            if (!result.ok) {
+              setCategoryError(result.message);
+              showToast(result.message, "error");
+              return;
+            }
+            showToast(result.message, "success");
+          },
+        },
+      ]
+    );
+  };
+
   return (
     <TouchableWithoutFeedback
       onPress={dismissKeyboardAndBlur}
@@ -178,9 +327,14 @@ export default function SettingsScreen() {
         <UniversalHeader 
           title="Settings" 
           subtitle="Preferences" 
-          showBackButton={true} 
+          showBackButton={true}
+          showNotificationButton={false}
         />
-        <View style={styles.content}>
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentInner}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.section}>
             <ThemedText style={styles.sectionTitle}>
               Warning buffer (days)
@@ -310,7 +464,195 @@ export default function SettingsScreen() {
               />
             </View>
           </View>
-        </View>
+
+          <View style={styles.section}>
+            <ThemedText style={styles.sectionTitle}>Inventory Categories</ThemedText>
+            <ThemedText style={styles.sectionSubtitle}>
+              Create custom categories for this household. Names must be unique.
+            </ThemedText>
+            {!canManageCategories && (
+              <Text style={styles.helperText}>
+                Viewers cannot create, rename, or delete categories.
+              </Text>
+            )}
+
+            <View style={styles.categoryInputRow}>
+              <TextInput
+                style={[
+                  styles.input,
+                  styles.categoryInput,
+                  {
+                    color: theme.text,
+                    borderColor:
+                      colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+                  },
+                ]}
+                value={newCategoryName}
+                onChangeText={(text) => {
+                  setNewCategoryName(text);
+                  if (categoryError) setCategoryError(null);
+                }}
+                placeholder="New category name"
+                placeholderTextColor={colorScheme === "dark" ? "#9CA3AF" : "#6B7280"}
+                editable={canManageCategories && !categoryBusy}
+                maxLength={CATEGORY_NAME_MAX}
+              />
+              <Pressable
+                style={[
+                  styles.categoryActionButton,
+                  {
+                    backgroundColor:
+                      colorScheme === "dark" ? Colors.light.tint : theme.tint,
+                  },
+                  (!canManageCategories || categoryBusy) && styles.saveButtonDisabled,
+                ]}
+                disabled={!canManageCategories || categoryBusy}
+                onPress={handleCreateCategory}
+              >
+                <Text style={styles.saveButtonText}>
+                  {categoryBusy ? "Adding..." : "Add"}
+                </Text>
+              </Pressable>
+            </View>
+
+            {categoryError && <Text style={styles.errorText}>{categoryError}</Text>}
+
+            {categoriesLoading ? (
+              <Text style={styles.helperText}>Loading categories...</Text>
+            ) : (
+              <>
+                <ThemedText style={styles.categorySubheading}>Default Categories</ThemedText>
+                <View style={styles.categoryList}>
+                  {defaultCategories.map((category) => (
+                    <View
+                      key={category.id}
+                      style={[
+                        styles.categoryRow,
+                        {
+                          borderColor:
+                            colorScheme === "dark" ? "rgba(148,163,184,0.5)" : "#E5E7EB",
+                        },
+                      ]}
+                    >
+                      <ThemedText style={styles.categoryName}>{category.name}</ThemedText>
+                      <Text style={styles.categoryLockedText}>Locked</Text>
+                    </View>
+                  ))}
+                </View>
+
+                <ThemedText style={styles.categorySubheading}>Custom Categories</ThemedText>
+                {customCategories.length === 0 ? (
+                  <View style={styles.categoryEmptyState}>
+                    <Text style={styles.helperText}>
+                      No custom categories yet. Add your first category above.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.categoryList}>
+                    {customCategories.map((category) => (
+                      <View
+                        key={category.id}
+                        style={[
+                          styles.categoryRow,
+                          {
+                            borderColor:
+                              colorScheme === "dark" ? "rgba(148,163,184,0.5)" : "#E5E7EB",
+                          },
+                        ]}
+                      >
+                        <ThemedText style={styles.categoryName}>{category.name}</ThemedText>
+                        <View style={styles.categoryActions}>
+                          <Pressable
+                            onPress={() => openRenameModal(category)}
+                            disabled={!canManageCategories}
+                            style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+                          >
+                            <Text style={styles.categoryEditText}>Rename</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => confirmDeleteCategory(category)}
+                            disabled={!canManageCategories}
+                            style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+                          >
+                            <Text style={styles.categoryDeleteText}>Delete</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </>
+            )}
+          </View>
+        </ScrollView>
+
+        <Modal
+          visible={editingCategory != null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setEditingCategory(null)}
+        >
+          <TouchableWithoutFeedback onPress={() => setEditingCategory(null)}>
+            <View style={styles.modalBackdropCenter}>
+              <TouchableWithoutFeedback>
+                <View
+                  style={[
+                    styles.renameCard,
+                    {
+                      backgroundColor: theme.background,
+                      borderColor:
+                        colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+                    },
+                  ]}
+                >
+                  <ThemedText style={styles.sectionTitle}>Rename Category</ThemedText>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        color: theme.text,
+                        borderColor:
+                          colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+                      },
+                    ]}
+                    value={renameValue}
+                    onChangeText={(text) => {
+                      setRenameValue(text);
+                      if (categoryError) setCategoryError(null);
+                    }}
+                    maxLength={CATEGORY_NAME_MAX}
+                    editable={!renameBusy}
+                    placeholder="Category name"
+                    placeholderTextColor={colorScheme === "dark" ? "#9CA3AF" : "#6B7280"}
+                  />
+                  {categoryError && <Text style={styles.errorText}>{categoryError}</Text>}
+                  <View style={styles.renameActions}>
+                    <Pressable
+                      style={[styles.categorySecondaryButton, styles.categorySecondaryButtonBorder]}
+                      onPress={() => setEditingCategory(null)}
+                      disabled={renameBusy}
+                    >
+                      <Text style={styles.categorySecondaryText}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[
+                        styles.categoryActionButton,
+                        { backgroundColor: colorScheme === "dark" ? Colors.light.tint : theme.tint },
+                        renameBusy && styles.saveButtonDisabled,
+                      ]}
+                      onPress={handleRenameCategory}
+                      disabled={renameBusy}
+                    >
+                      <Text style={styles.saveButtonText}>
+                        {renameBusy ? "Saving..." : "Save"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
 
         {Platform.OS === "ios" && (
           <Modal
@@ -367,9 +709,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
     paddingHorizontal: 20,
     paddingTop: 20,
+  },
+  contentInner: {
+    paddingBottom: 40,
   },
   title: {
     fontSize: 24,
@@ -434,6 +778,66 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 16,
   },
+  categoryInputRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+  },
+  categoryInput: {
+    flex: 1,
+  },
+  categoryActionButton: {
+    minWidth: 86,
+    height: 48,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  categoryList: {
+    marginTop: 12,
+    gap: 8,
+  },
+  categorySubheading: {
+    marginTop: 14,
+    fontSize: 13,
+    fontWeight: "600",
+    opacity: 0.8,
+  },
+  categoryRow: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  categoryName: {
+    fontSize: 15,
+    fontWeight: "500",
+  },
+  categoryActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  categoryEditText: {
+    color: "#2563EB",
+    fontWeight: "600",
+  },
+  categoryDeleteText: {
+    color: "#DC2626",
+    fontWeight: "600",
+  },
+  categoryLockedText: {
+    color: "#6B7280",
+    fontWeight: "600",
+    fontSize: 12,
+  },
+  categoryEmptyState: {
+    marginTop: 8,
+  },
   toggleRow: {
     marginTop: 8,
     flexDirection: "row",
@@ -471,6 +875,40 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.35)",
     justifyContent: "flex-end",
+  },
+  modalBackdropCenter: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+  },
+  renameCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  renameActions: {
+    marginTop: 4,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 10,
+  },
+  categorySecondaryButton: {
+    minWidth: 86,
+    height: 48,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  categorySecondaryButtonBorder: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  categorySecondaryText: {
+    color: "#111827",
+    fontWeight: "600",
   },
   modalSheet: {
     paddingTop: 10,
@@ -512,4 +950,3 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
-

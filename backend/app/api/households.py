@@ -7,6 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.services.categories import decorate_items_with_category_labels, ensure_default_categories
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -403,8 +405,10 @@ def get_household_inventory(household_id: str, request: Request):
     )
     if r.status_code != 200:
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
-
     items = r.json()
+    categories, _ = ensure_default_categories(household_id)
+    if categories:
+        items = decorate_items_with_category_labels(items, categories)
 
     # Resolve created_by → display name (profile name, then email prefix fallback)
     creator_ids = list({it.get("created_by") for it in items if it.get("created_by")})
@@ -438,7 +442,6 @@ def get_household_inventory(household_id: str, request: Request):
         it["added_by_display_name"] = (
             names_by_id.get(it.get("created_by")) if it.get("created_by") else None
         )
-
     return {"ok": True, "household_id": household_id, "items": items}
 
 
@@ -705,6 +708,13 @@ def recipes_using_expiring_inventory(
 
     expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
     if not expiring_items:
+        inventory_items_sorted = sorted(
+            [it for it in inventory_items if it.get("expiration_date")],
+            key=lambda it: it.get("expiration_date", ""),
+        )
+        expiring_items = inventory_items_sorted[:max_seed_ingredients]
+
+    if not expiring_items:
         return {"ok": True, "household_id": household_id, "window_days": window_days, "results": []}
     expiring_items.sort(key=lambda it: it.get("days_left", 10**9))
     seed_names: list[str] = []
@@ -742,7 +752,7 @@ def recipes_using_expiring_inventory(
         for it in expiring_items
         if (it.get("canonical_name") or it.get("display_name"))
     }
-    results = []
+    tier1, tier2, tier3 = [], [], []
     for recipe in candidates:
         used = recipe.get("usedIngredients") or []
         used_names = [(u.get("name") or u.get("original") or "").strip().lower() for u in used]
@@ -751,21 +761,30 @@ def recipes_using_expiring_inventory(
             for uname in used_names
             if (inv_key := find_inventory_key(uname, all_keys)) and inv_key in expiring_keys
         ]
-        if not uses_expiring:
-            continue
-        ok_qty, _ = recipe_has_sufficient_inventory(recipe, inv_totals)
-        if not ok_qty:
-            continue
+
         out = dict(recipe)
         out["kit_expiring"] = {
             "uses_expiring": uses_expiring,
             "seed_ingredients": seed_names,
             "window_days": window_days,
         }
-        results.append(out)
-    results.sort(
-        key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])), reverse=True
-    )
+        ok_qty, _ = recipe_has_sufficient_inventory(recipe, inv_totals)
+        if uses_expiring and ok_qty:
+            tier1.append(out)
+        elif uses_expiring:
+            tier2.append(out)
+        elif ok_qty and recipe.get("usedIngredientCount", 0) > 0:
+            tier3.append(out)
+
+    for tier in (tier1, tier2, tier3):
+        tier.sort(
+            key=lambda x: (
+                len(x["kit_expiring"]["uses_expiring"]),
+                x.get("usedIngredientCount", 0),
+            ),
+            reverse=True,
+        )
+    results = (tier1 + tier2 + tier3)[:number]
     return {
         "ok": True,
         "household_id": household_id,

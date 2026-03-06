@@ -116,6 +116,13 @@ describe("LoginScreen (rendered)", () => {
     expect(mockSendEmailOtp).not.toHaveBeenCalled();
   });
 
+  it("hides one-time code section until code email is requested", () => {
+    const { queryByPlaceholderText, queryByText } = render(<LoginScreen />);
+
+    expect(queryByPlaceholderText("123456")).toBeNull();
+    expect(queryByText("Sign in with code")).toBeNull();
+  });
+
   it("sends one-time code with trimmed address and shows confirmation", async () => {
     mockSendEmailOtp.mockResolvedValueOnce(null);
 
@@ -129,7 +136,19 @@ describe("LoginScreen (rendered)", () => {
       expect(mockSendEmailOtp).toHaveBeenCalledWith("user@example.com");
     });
 
-    expect(await findByText("Check your email for a one-time login code.")).toBeTruthy();
+    expect(await findByText("If that email exists, a one-time code was sent.")).toBeTruthy();
+  });
+
+  it("shows the same confirmation when otp send fails", async () => {
+    mockSendEmailOtp.mockResolvedValueOnce("User not found");
+
+    const { getByPlaceholderText, getByText, findByText, queryByText } = render(<LoginScreen />);
+
+    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "user@example.com");
+    fireEvent.press(getByText("Email me a one-time code"));
+
+    expect(await findByText("If that email exists, a one-time code was sent.")).toBeTruthy();
+    expect(queryByText("User not found")).toBeNull();
   });
 
   it("submits one-time code login with trimmed email and code", async () => {
@@ -138,6 +157,7 @@ describe("LoginScreen (rendered)", () => {
     const { getByPlaceholderText, getByText } = render(<LoginScreen />);
 
     fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
+    fireEvent.press(getByText("Email me a one-time code"));
     fireEvent.changeText(getByPlaceholderText("123456"), " 654321 ");
     fireEvent.press(getByText("Sign in with code"));
 

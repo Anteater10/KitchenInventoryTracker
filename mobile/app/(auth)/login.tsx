@@ -60,6 +60,7 @@ export default function LoginScreen() {
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpSubmitting, setOtpSubmitting] = useState(false);
+  const [showOtpSection, setShowOtpSection] = useState(false);
 
   const canSubmit = useMemo(() => {
     return !!email.trim() && !!password && !submitting && !googleSubmitting;
@@ -94,15 +95,12 @@ export default function LoginScreen() {
       return;
     }
 
+    setShowOtpSection(true);
     setError(null);
     setMessage(null);
     setOtpSending(true);
-    const err = await sendEmailOtp(trimmedEmail);
-    if (err) {
-      setError(err);
-    } else {
-      setMessage("Check your email for a one-time login code.");
-    }
+    await sendEmailOtp(trimmedEmail);
+    setMessage("If the email exists, a one-time code was sent.");
     setOtpSending(false);
   };
 
@@ -129,9 +127,13 @@ export default function LoginScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.container}
+          contentContainerStyle={[
+            styles.container,
+            { paddingTop: showOtpSection ? 70 : 130 },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          scrollEnabled={false}
         >
           <View style={styles.header}>
             <View
@@ -231,30 +233,32 @@ export default function LoginScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.field}>
-              <ThemedText style={[styles.label, { color: c.text }]}>One-time code</ThemedText>
-              <View
-                style={[
-                  styles.inputWrap,
-                  { backgroundColor: c.inputBg, borderColor: c.border },
-                ]}
-              >
-                <Ionicons
-                  name="key-outline"
-                  size={18}
-                  color={c.icon}
-                  style={styles.leftIcon}
-                />
-                <TextInput
-                  value={otpCode}
-                  onChangeText={setOtpCode}
-                  keyboardType="number-pad"
-                  style={[styles.input, { color: c.text }]}
-                  placeholder="123456"
-                  placeholderTextColor={c.placeholder}
-                />
+            {showOtpSection ? (
+              <View style={styles.field}>
+                <ThemedText style={[styles.label, { color: c.text }]}>One-time code</ThemedText>
+                <View
+                  style={[
+                    styles.inputWrap,
+                    { backgroundColor: c.inputBg, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons
+                    name="key-outline"
+                    size={18}
+                    color={c.icon}
+                    style={styles.leftIcon}
+                  />
+                  <TextInput
+                    value={otpCode}
+                    onChangeText={setOtpCode}
+                    keyboardType="number-pad"
+                    style={[styles.input, { color: c.text }]}
+                    placeholder="123456"
+                    placeholderTextColor={c.placeholder}
+                  />
+                </View>
               </View>
-            </View>
+            ) : null}
 
             {error ? (
               <View style={styles.errorRow}>
@@ -273,28 +277,30 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                { borderColor: c.primary },
-                (!email.trim() || !otpCode.trim() || otpSubmitting) && styles.btnDisabled,
-                pressed &&
-                  !!email.trim() &&
-                  !!otpCode.trim() &&
-                  !otpSubmitting &&
-                  styles.btnPressed,
-              ]}
-              onPress={handleOtpLogin}
-              disabled={!email.trim() || !otpCode.trim() || otpSubmitting}
-            >
-              {otpSubmitting ? (
-                <ActivityIndicator color={c.primary} />
-              ) : (
-                <ThemedText style={[styles.secondaryText, { color: c.primary }]}>
-                  Sign in with code
-                </ThemedText>
-              )}
-            </Pressable>
+            {showOtpSection ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  { borderColor: c.primary },
+                  (!email.trim() || !otpCode.trim() || otpSubmitting) && styles.btnDisabled,
+                  pressed &&
+                    !!email.trim() &&
+                    !!otpCode.trim() &&
+                    !otpSubmitting &&
+                    styles.btnPressed,
+                ]}
+                onPress={handleOtpLogin}
+                disabled={!email.trim() || !otpCode.trim() || otpSubmitting}
+              >
+                {otpSubmitting ? (
+                  <ActivityIndicator color={c.primary} />
+                ) : (
+                  <ThemedText style={[styles.secondaryText, { color: c.primary }]}>
+                    Sign in with code
+                  </ThemedText>
+                )}
+              </Pressable>
+            ) : null}
 
             <Pressable
               style={({ pressed }) => [
@@ -374,9 +380,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
 
   container: {
-    paddingTop: 130,
     paddingHorizontal: 20,
-    paddingBottom: 28,
+    paddingBottom: 0,
     flexGrow: 1,
   },
 
@@ -427,7 +432,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  errorText: {},
+  errorText: { fontSize: 15 },
   successRow: {
     marginTop: 6,
     marginBottom: 2,
@@ -435,7 +440,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  successText: {},
+  successText: { fontSize: 15 },
 
   primaryBtn: {
     marginTop: 10,

@@ -12,7 +12,8 @@ type Props = {
 };
 
 export default function RecipeSuggestionsCard({ recipes, loading, error }: Props) {
-  return (
+    if (!loading && !error && recipes.length === 0) return null;
+    return (
     <ThemedView style={styles.card}>
       <View style={styles.titleRow}>
         <Ionicons name="restaurant-outline" size={18} color="#8b5cf6" />

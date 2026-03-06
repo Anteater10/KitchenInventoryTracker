@@ -187,7 +187,7 @@ export default function ScannedItemsList({
               style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
             >
               <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
-                Select all
+                Select All
               </ThemedText>
             </Pressable>
             <Text style={[styles.selectAllDot, { color: secondaryText }]}>·</Text>
@@ -196,7 +196,7 @@ export default function ScannedItemsList({
               style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
             >
               <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
-                Select none
+                Select None
               </ThemedText>
             </Pressable>
           </View>
@@ -302,9 +302,17 @@ export default function ScannedItemsList({
           ]}
         >
           {submitting ? (
-            <ActivityIndicator color="white" size="small" />
+            <ActivityIndicator
+              color={colorScheme === "dark" ? theme.background : "white"}
+              size="small"
+            />
           ) : (
-            <Text style={styles.btnText}>
+            <Text
+              style={[
+                styles.btnText,
+                { color: colorScheme === "dark" ? theme.background : "white" },
+              ]}
+            >
               Add {selectedCount > 0 ? `${selectedCount} ` : ""}Item{selectedCount !== 1 ? "s" : ""}
             </Text>
           )}
@@ -430,7 +438,6 @@ const styles = StyleSheet.create({
   },
   btnDisabled: { opacity: 0.45 },
   btnText: {
-    color: "white",
     fontWeight: "700",
     fontSize: 15,
   },

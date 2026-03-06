@@ -16,6 +16,7 @@ import ReceiptCapture from "./ReceiptCapture";
 import { ThemedText } from "../../themed-text";
 import { Colors } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import ScannedItemsList, { ScannedProduct } from "./ScannedItemsList";
 import type { Item } from "@/types/item";
 import ScannedItemEditForm from "./ScannedItemEditForm";
@@ -40,6 +41,8 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
   function CameraButton(
     { onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
 
+    const colorScheme = useColorScheme() ?? "light";
+    const theme = Colors[colorScheme];
     const [CameraOpen, setCameraOpen] = useState(false);
     const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
     const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
@@ -148,7 +151,7 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
 
         {/* Scanned Items List Modal */}
         <Modal visible={showList} animationType="slide">
-          <View style={{ flex: 1, paddingTop: insets.top }}>
+          <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: theme.background }}>
             <ScannedItemsList
               items={scannedItems}
               householdId={householdId}
@@ -175,7 +178,7 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
         </Modal>
         {/* Edit Item Modal */}
         <Modal visible={editingItem !== null} animationType="slide">
-          <View style={{ flex: 1, justifyContent: "center", padding: 18, paddingTop: insets.top }}>
+          <View style={{ flex: 1, justifyContent: "center", padding: 18, paddingTop: insets.top, backgroundColor: theme.background }}>
             {editingItem && (
               <ScannedItemEditForm
                 item={editingItem}

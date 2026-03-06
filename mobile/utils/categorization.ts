@@ -125,7 +125,7 @@ const CATEGORIES = {
     "peanut butter",
     "almond butter",
   ],
-  Snacks: [
+  Snack: [
     "chickpea",
     "chickpeas",
     "roasted",
@@ -154,7 +154,7 @@ const CATEGORIES = {
     "raisins",
     "fruit snack",
   ],
-  Beverages: [
+  Beverage: [
     "water",
     "coconut water",
     "beverage",

@@ -48,8 +48,8 @@ cross join (
     ('Protein'),
     ('Dairy'),
     ('Pantry'),
-    ('Snacks'),
-    ('Beverages'),
+    ('Snack'),
+    ('Beverage'),
     ('Other')
 ) as d(name)
 on conflict do nothing;

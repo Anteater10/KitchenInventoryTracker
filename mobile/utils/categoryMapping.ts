@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 export const UNCATEGORIZED_LABEL = "Uncategorized";
-export const CATEGORIES = ["Produce", "Protein", "Dairy", "Pantry", "Snacks", "Beverages", "Other"] as const;
+export const CATEGORIES = ["Produce", "Protein", "Dairy", "Pantry", "Snack", "Beverage", "Other"] as const;
 export const DEFAULT_CATEGORIES = CATEGORIES;
 export type AppCategory = (typeof CATEGORIES)[number];
 
@@ -28,8 +28,8 @@ export function mapExternalCategoryToApp(externalCategory: string | null | undef
   if (/\b(dairy|cheese|milk|yogurt|butter|cream)\b/.test(lower)) return "Dairy";
   if (/\b(meat|fish|seafood|poultry|egg|protein)\b/.test(lower)) return "Protein";
   if (/\b(fruit|vegetable|produce|greens)\b/.test(lower)) return "Produce";
-  if (/\b(snack|chickpea|roasted|chips|crackers|popcorn|pretzel)\b/.test(lower)) return "Snacks";
-  if (/\b(beverage|drink|juice|soda|water|coffee|tea)\b/.test(lower)) return "Beverages";
+  if (/\b(snack|chickpea|roasted|chips|crackers|popcorn|pretzel)\b/.test(lower)) return "Snack";
+  if (/\b(beverage|drink|juice|soda|water|coffee|tea)\b/.test(lower)) return "Beverage";
   if (/\b(pantry|grain|cereal|bread|pasta|rice|baking)\b/.test(lower)) return "Pantry";
   return null;
 }
@@ -47,8 +47,10 @@ export const getCategoryIcon = (category: string): string => {
       return "color-fill-outline";
     case "pantry":
       return "archive-outline";
+    case "snack":
     case "snacks":
       return "fast-food-outline";
+    case "beverage":
     case "beverages":
       return "water-outline";
     case "other":

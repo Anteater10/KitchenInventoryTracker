@@ -335,7 +335,7 @@ class TestCategoryCrud:
             patch("app.main.get_user_role_in_household", return_value="member"),
             patch(
                 "app.main.ensure_default_categories",
-                return_value=([{"id": "c1", "name": "Snacks"}], None),
+                return_value=([{"id": "c1", "name": "Snack"}], None),
             ),
         ):
             r = client.get(
@@ -344,7 +344,7 @@ class TestCategoryCrud:
             )
         assert r.status_code == 200
         assert r.json()["ok"] is True
-        assert r.json()["categories"][0]["name"] == "Snacks"
+        assert r.json()["categories"][0]["name"] == "Snack"
 
     def test_create_category_rejects_case_insensitive_duplicates(self, client):
         with (
@@ -352,12 +352,12 @@ class TestCategoryCrud:
             patch("app.main.get_user_role_in_household", return_value="member"),
             patch(
                 "app.main.ensure_default_categories",
-                return_value=([{"id": "c1", "name": "Snacks"}], None),
+                return_value=([{"id": "c1", "name": "Snack"}], None),
             ),
         ):
             r = client.post(
                 "/households/hh-1/categories",
-                json={"name": "snacks"},
+                json={"name": "snack"},
                 headers={"Authorization": "Bearer fake-jwt"},
             )
         assert r.status_code == 409
@@ -428,7 +428,7 @@ class TestCategoryCrud:
         ):
             mget.return_value.status_code = 200
             mget.return_value.json.return_value = [
-                {"id": "cat-1", "household_id": "hh-1", "name": "Snacks"}
+                {"id": "cat-1", "household_id": "hh-1", "name": "Snack"}
             ]
             mpatch.return_value.status_code = 200
             mpatch.return_value.json.return_value = [{"id": "item-1"}, {"id": "item-2"}]

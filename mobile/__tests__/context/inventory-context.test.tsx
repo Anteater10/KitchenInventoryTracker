@@ -114,12 +114,12 @@ describe("InventoryProvider fetchInventory", () => {
 
 describe("InventoryProvider stats helpers", () => {
   it("exposes usable stats invalidation and caching functions", async () => {
-    const { current } = renderInventoryProvider();
+    const result = renderInventoryProvider();
 
-    await waitFor(() => expect(current).toBeTruthy());
+    await waitFor(() => expect(result.current).toBeTruthy());
 
-    expect(typeof current!.invalidateStats).toBe("function");
-    expect(typeof current!.setCachedWeeklyStats).toBe("function");
+    expect(typeof result.current!.invalidateStats).toBe("function");
+    expect(typeof result.current!.setCachedWeeklyStats).toBe("function");
 
     const stats = {
       consumedCount: 1,
@@ -131,8 +131,8 @@ describe("InventoryProvider stats helpers", () => {
     } as any;
 
     act(() => {
-      current!.invalidateStats();
-      current!.setCachedWeeklyStats(stats, "hh-1", 0);
+      result.current!.invalidateStats();
+      result.current!.setCachedWeeklyStats(stats, "hh-1", 0);
     });
   });
 });

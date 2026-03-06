@@ -45,7 +45,7 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
   const categoryLabel =
     typeof item.category === "string" && item.category.trim().length > 0
       ? item.category
-      : "Uncategorized";
+      : "Other";
   const today = new Date();
   const resolvedDateAdded = (() => {
     if (item.expiration_date) return null;

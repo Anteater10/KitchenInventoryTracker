@@ -176,7 +176,7 @@ class TestGetHouseholdInventory:
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.requests.get") as mget,
-            patch("app.main.ensure_default_categories", return_value=([], None)),
+            patch("app.api.households.ensure_default_categories", return_value=([], None)),
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
             mget.return_value.status_code = 200
@@ -256,8 +256,8 @@ class TestCreateItem:
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
             patch(
-                "app.main.resolve_item_category",
-                return_value=(None, "Uncategorized", None),
+                "app.api.items.resolve_item_category",
+                return_value=(None, "Other", None),
             ),
             patch("app.main.requests.post") as mpost,
         ):
@@ -293,8 +293,8 @@ class TestCreateItem:
             patch("app.main.get_user_id", return_value="user-abc"),
             patch("app.main.get_user_role_in_household", return_value="owner"),
             patch(
-                "app.main.resolve_item_category",
-                return_value=(None, "Uncategorized", None),
+                "app.api.items.resolve_item_category",
+                return_value=(None, "Other", None),
             ),
             patch("app.main.requests.post") as mpost,
         ):
@@ -334,8 +334,8 @@ class TestCategoryCrud:
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
             patch(
-                "app.main.ensure_default_categories",
-                return_value=([{"id": "c1", "name": "Snacks"}], None),
+                "app.api.categories.ensure_default_categories",
+                return_value=([{"id": "c1", "name": "Snack"}], None),
             ),
         ):
             r = client.get(
@@ -344,20 +344,21 @@ class TestCategoryCrud:
             )
         assert r.status_code == 200
         assert r.json()["ok"] is True
-        assert r.json()["categories"][0]["name"] == "Snacks"
+        assert r.json()["categories"][0]["name"] == "Snack"
 
     def test_create_category_rejects_case_insensitive_duplicates(self, client):
+        # Use a custom (non-default) category so the duplicate check runs, not the reserved-name check
         with (
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="member"),
             patch(
-                "app.main.ensure_default_categories",
-                return_value=([{"id": "c1", "name": "Snacks"}], None),
+                "app.api.categories.ensure_default_categories",
+                return_value=([{"id": "c1", "name": "Snack Foods"}], None),
             ),
         ):
             r = client.post(
                 "/households/hh-1/categories",
-                json={"name": "snacks"},
+                json={"name": "snack foods"},
                 headers={"Authorization": "Bearer fake-jwt"},
             )
         assert r.status_code == 409
@@ -381,7 +382,7 @@ class TestCategoryCrud:
             patch("app.main.get_user_id", return_value="user-123"),
             patch("app.main.get_user_role_in_household", return_value="owner"),
             patch("app.main.requests.get") as mget,
-            patch("app.main.ensure_default_categories", return_value=([], None)),
+            patch("app.api.categories.ensure_default_categories", return_value=([], None)),
             patch("app.main.requests.patch") as mpatch,
         ):
             mget.return_value.status_code = 200
@@ -428,7 +429,7 @@ class TestCategoryCrud:
         ):
             mget.return_value.status_code = 200
             mget.return_value.json.return_value = [
-                {"id": "cat-1", "household_id": "hh-1", "name": "Snacks"}
+                {"id": "cat-1", "household_id": "hh-1", "name": "Snack Foods"}
             ]
             mpatch.return_value.status_code = 200
             mpatch.return_value.json.return_value = [{"id": "item-1"}, {"id": "item-2"}]

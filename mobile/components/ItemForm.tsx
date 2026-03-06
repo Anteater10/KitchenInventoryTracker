@@ -384,7 +384,13 @@ export default function ItemForm(props: ItemFormProps) {
                     setExpirationTouched(true);
                   }
                 }}
-                onItemsAdded={(items) => items.forEach((item) => props.onItemAdded?.(item))}
+                onItemsAdded={(items) => {
+                  //closes props 
+                  props.onCancel?.();
+                  requestAnimationFrame(() => {
+                    items.forEach((item) => props.onItemAdded?.(item));
+                  });
+                }}
               />
             </View>
           ) : (
@@ -597,7 +603,7 @@ export default function ItemForm(props: ItemFormProps) {
 }
 
 const styles = StyleSheet.create({
-  wrapper: { padding: 0 },
+  wrapper: { flex: 1, padding: 0 },
   card: {
     borderRadius: 16,
     padding: 20,

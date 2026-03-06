@@ -32,6 +32,7 @@ def _make_item(
         "display_name": display_name,
         "expiration_date": exp_date,
         "canonical_name": canonical_name,
+        "days_until_expiration": days_from_today,
     }
 
 
@@ -302,58 +303,52 @@ class TestGetExpiringItemsDateWindow:
 class TestCheckAndNotifyGrouping:
     """check_and_notify_expiring_items groups items by household_id correctly."""
 
-    def _patch_get_expiring(self, items_7, items_3, items_0):
-        """Patch get_expiring_items to return controlled test data per call."""
-        call_results = [items_7, items_3, items_0]
-        call_counter = {"n": 0}
-
-        def side_effect(days_ahead=7):
-            idx = call_counter["n"]
-            call_counter["n"] += 1
-            return call_results[idx]
-
-        return patch("app.services.notifications.get_expiring_items", side_effect=side_effect)
+    def _patch_get_expiring(self, all_items):
+        """Patch get_expiring_items to return a single combined list (called once now)."""
+        return patch(
+            "app.services.notifications.get_expiring_items",
+            return_value=all_items,
+        )
 
     def test_groups_multiple_items_per_household(self):
-        items_7 = [
+        all_items = [
             _make_item("i1", "hh-A", "Milk", 5),
             _make_item("i2", "hh-A", "Eggs", 6),
             _make_item("i3", "hh-B", "Bread", 4),
         ]
-        with self._patch_get_expiring(items_7, [], []):
+        with self._patch_get_expiring(all_items):
             result = check_and_notify_expiring_items()
-        # 2 items for hh-A, 1 for hh-B → only hh-A/hh-B in 7-day bucket
         assert result["expiring_7_days"] == 3
         assert result["expired"] == 0
         assert result["expiring_3_days"] == 0
 
     def test_total_counts_correctly(self):
-        items_7 = [_make_item("i1", "hh-A", "Milk", 5)]
-        items_3 = [_make_item("i2", "hh-B", "Eggs", 2)]
-        items_0 = [_make_item("i3", "hh-C", "Yogurt", 0)]
-        with self._patch_get_expiring(items_7, items_3, items_0):
+        all_items = [
+            _make_item("i1", "hh-A", "Milk", 5),
+            _make_item("i2", "hh-B", "Eggs", 2),
+            _make_item("i3", "hh-C", "Yogurt", 0),
+        ]
+        with self._patch_get_expiring(all_items):
             result = check_and_notify_expiring_items()
-        assert result["expiring_7_days"] == 1
-        assert result["expiring_3_days"] == 1
+        assert result["expiring_7_days"] == 3
+        assert result["expiring_3_days"] == 2  # items with days <= 3
         assert result["expired"] == 1
 
     def test_7day_household_skipped_in_log_if_also_in_3days(self):
         """Household already in 3-day list is not double-counted in total."""
-        items_7 = [_make_item("i1", "hh-A", "Milk", 2)]
-        items_3 = [_make_item("i1", "hh-A", "Milk", 2)]
-        items_0 = []
-        with self._patch_get_expiring(items_7, items_3, items_0):
+        all_items = [_make_item("i1", "hh-A", "Milk", 2)]
+        with self._patch_get_expiring(all_items):
             result = check_and_notify_expiring_items()
-        # total = 1 (expired) + 1 (3-day) + 0 (7-day skipped since hh-A in 3-day)
-        assert result["total"] == 1  # only 3-day count; hh-A excluded from 7-day
+        # item is in both 3-day and 7-day; hh-A in 3-day so skipped in 7-day log
+        assert result["total"] == 1
 
     def test_returns_dict_structure(self):
-        with self._patch_get_expiring([], [], []):
+        with self._patch_get_expiring([]):
             result = check_and_notify_expiring_items()
         assert set(result.keys()) == {"expired", "expiring_3_days", "expiring_7_days", "total"}
         assert result["total"] == 0
 
     def test_empty_run_returns_zeros(self):
-        with self._patch_get_expiring([], [], []):
+        with self._patch_get_expiring([]):
             result = check_and_notify_expiring_items()
         assert result == {"expired": 0, "expiring_3_days": 0, "expiring_7_days": 0, "total": 0}

@@ -10,7 +10,7 @@ if (typeof localStorage === "undefined" || localStorage === null) {
   } as any;
 }
 
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { AuthProvider } from "@/context/auth-context";
 import { InventoryProvider } from "@/context/inventory-context";
@@ -22,6 +22,7 @@ import * as Notifications from "expo-notifications";
 
 function RootLayoutInner() {
   const router = useRouter();
+  const segments = useSegments();
   const { session, loading } = useAuth();
 
   useEffect(() => {
@@ -36,16 +37,17 @@ function RootLayoutInner() {
 
   useEffect(() => {
     if (loading) return;
+    const inAuthGroup = segments[0] === "(auth)";
 
-    // not logged in, go to login page
     if (!session) {
-      router.replace("/(auth)/login");
+      // Unauthenticated users can only stay on auth screens.
+      if (!inAuthGroup) router.replace("/(auth)/login");
       return;
     }
 
-    // logged in: go to home (tabs); user can open Household tab if needed
-    router.replace("/(tabs)");
-  }, [session, loading]);
+    // Authenticated users should not stay on auth screens.
+    if (inAuthGroup) router.replace("/(tabs)");
+  }, [session, loading, segments, router]);
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }

@@ -9,7 +9,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableWithoutFeedback,
   View,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -116,19 +115,20 @@ function ProfilesInner() {
   useFocusEffect(useCallback(() => () => dismiss(), [dismiss]));
 
   return (
-    <TouchableWithoutFeedback onPress={dismiss}>
-      <ThemedView style={styles.container}>
-        <UniversalHeader
-          title="Profile"
-          subtitle="Manage Account"
-          showBackButton={true}
-        />
+    <ThemedView style={styles.container}>
+      <UniversalHeader
+        title="Profile"
+        subtitle="Manage Account"
+        showBackButton={true}
+      />
 
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onScrollBeginDrag={dismiss}
+        showsVerticalScrollIndicator={false}
+      >
           {/* Avatar card */}
           <View
             style={[
@@ -466,9 +466,8 @@ function ProfilesInner() {
             {deleteAccountError ? <Text style={styles.errorText}>{deleteAccountError}</Text> : null}
             {deleteAccountStatus ? <Text style={styles.successText}>{deleteAccountStatus}</Text> : null}
           </View>
-        </ScrollView>
-      </ThemedView>
-    </TouchableWithoutFeedback>
+      </ScrollView>
+    </ThemedView>
   );
 }
 

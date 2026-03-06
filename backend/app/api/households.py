@@ -761,7 +761,7 @@ def recipes_using_expiring_inventory(
             for uname in used_names
             if (inv_key := find_inventory_key(uname, all_keys)) and inv_key in expiring_keys
         ]
-        
+
         out = dict(recipe)
         out["kit_expiring"] = {
             "uses_expiring": uses_expiring,

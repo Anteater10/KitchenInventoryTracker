@@ -238,6 +238,12 @@ export default function HomeScreen() {
           />
         }
       >
+        <View style={styles.row}>
+          <StatCard title="Expired" value={summary.expired} />
+          <StatCard title="Expiring soon" value={summary.warning} />
+          <StatCard title="Other items" value={summary.ok + summary.unknown} />
+        </View>
+        
         <TopPrioritiesCard
           items={nextToExpire}
           onViewAll={() => router.push("/(tabs)/inventory")}
@@ -251,12 +257,6 @@ export default function HomeScreen() {
         />
 
         {renderShopSmarter()}
-
-        <View style={styles.row}>
-          <StatCard title="Expired" value={summary.expired} />
-          <StatCard title="Expiring soon" value={summary.warning} />
-          <StatCard title="Other items" value={summary.ok + summary.unknown} />
-        </View>
 
         <WeeklyInsightsSection
           stats={stats}

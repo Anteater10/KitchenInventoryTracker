@@ -158,7 +158,7 @@ const styles = StyleSheet.create({
   },
 
   recipeName: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     flexShrink: 1,
   },

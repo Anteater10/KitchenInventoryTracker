@@ -19,10 +19,14 @@ jest.mock("expo-router", () => ({
 }));
 
 const mockSignIn = jest.fn();
+const mockSendEmailOtp = jest.fn();
+const mockSignInWithEmailOtp = jest.fn();
 const mockSignInWithGoogle = jest.fn();
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
     signIn: mockSignIn,
+    sendEmailOtp: mockSendEmailOtp,
+    signInWithEmailOtp: mockSignInWithEmailOtp,
     signInWithGoogle: mockSignInWithGoogle,
   }),
 }));
@@ -62,6 +66,8 @@ describe("LoginScreen (rendered)", () => {
   beforeEach(() => {
     mockPush.mockReset();
     mockSignIn.mockReset();
+    mockSendEmailOtp.mockReset();
+    mockSignInWithEmailOtp.mockReset();
     mockSignInWithGoogle.mockReset();
   });
 
@@ -100,5 +106,44 @@ describe("LoginScreen (rendered)", () => {
     fireEvent.press(getByText("Create an account"));
 
     expect(mockPush).toHaveBeenCalledWith("/(auth)/signup");
+  });
+
+  it("does not send one-time code when email is missing", () => {
+    const { getByText } = render(<LoginScreen />);
+
+    fireEvent.press(getByText("Email me a one-time code"));
+
+    expect(mockSendEmailOtp).not.toHaveBeenCalled();
+  });
+
+  it("sends one-time code with trimmed address and shows confirmation", async () => {
+    mockSendEmailOtp.mockResolvedValueOnce(null);
+
+    const { getByPlaceholderText, getByText, findByText } = render(<LoginScreen />);
+
+    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
+    fireEvent.press(getByText("Email me a one-time code"));
+
+    await waitFor(() => {
+      expect(mockSendEmailOtp).toHaveBeenCalledTimes(1);
+      expect(mockSendEmailOtp).toHaveBeenCalledWith("user@example.com");
+    });
+
+    expect(await findByText("Check your email for a one-time login code.")).toBeTruthy();
+  });
+
+  it("submits one-time code login with trimmed email and code", async () => {
+    mockSignInWithEmailOtp.mockResolvedValueOnce(null);
+
+    const { getByPlaceholderText, getByText } = render(<LoginScreen />);
+
+    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
+    fireEvent.changeText(getByPlaceholderText("123456"), " 654321 ");
+    fireEvent.press(getByText("Sign in with code"));
+
+    await waitFor(() => {
+      expect(mockSignInWithEmailOtp).toHaveBeenCalledTimes(1);
+      expect(mockSignInWithEmailOtp).toHaveBeenCalledWith("user@example.com", "654321");
+    });
   });
 });

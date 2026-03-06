@@ -45,17 +45,21 @@ const getColors = (scheme: Scheme) => {
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, sendEmailOtp, signInWithEmailOtp, signInWithGoogle } = useAuth();
 
   const scheme = (useColorScheme() ?? "light") as Scheme;
   const c = getColors(scheme);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [secure, setSecure] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpSubmitting, setOtpSubmitting] = useState(false);
 
   const canSubmit = useMemo(() => {
     return !!email.trim() && !!password && !submitting && !googleSubmitting;
@@ -68,6 +72,7 @@ export default function LoginScreen() {
     }
     setSubmitting(true);
     setError(null);
+    setMessage(null);
     const err = await signIn(email.trim(), password);
     if (err) setError(err);
     setSubmitting(false);
@@ -75,10 +80,46 @@ export default function LoginScreen() {
 
   const handleGoogleLogin = async () => {
     setError(null);
+    setMessage(null);
     setGoogleSubmitting(true);
     const err = await signInWithGoogle();
     if (err) setError(err);
     setGoogleSubmitting(false);
+  };
+
+  const handleSendOtp = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError("Enter your email to receive a one-time code.");
+      return;
+    }
+
+    setError(null);
+    setMessage(null);
+    setOtpSending(true);
+    const err = await sendEmailOtp(trimmedEmail);
+    if (err) {
+      setError(err);
+    } else {
+      setMessage("Check your email for a one-time login code.");
+    }
+    setOtpSending(false);
+  };
+
+  const handleOtpLogin = async () => {
+    const trimmedEmail = email.trim();
+    const trimmedCode = otpCode.trim();
+    if (!trimmedEmail || !trimmedCode) {
+      setError("Enter your email and one-time code.");
+      return;
+    }
+
+    setError(null);
+    setMessage(null);
+    setOtpSubmitting(true);
+    const err = await signInWithEmailOtp(trimmedEmail, trimmedCode);
+    if (err) setError(err);
+    setOtpSubmitting(false);
   };
 
   return (
@@ -179,6 +220,40 @@ export default function LoginScreen() {
                   />
                 </Pressable>
               </View>
+              <Pressable
+                style={[styles.forgotBtn, otpSending && styles.btnDisabled]}
+                onPress={handleSendOtp}
+                disabled={otpSending || otpSubmitting || submitting || googleSubmitting}
+              >
+                <ThemedText style={[styles.forgotText, { color: c.link }]}>
+                  {otpSending ? "Sending one-time code..." : "Email me a one-time code"}
+                </ThemedText>
+              </Pressable>
+            </View>
+
+            <View style={styles.field}>
+              <ThemedText style={[styles.label, { color: c.text }]}>One-time code</ThemedText>
+              <View
+                style={[
+                  styles.inputWrap,
+                  { backgroundColor: c.inputBg, borderColor: c.border },
+                ]}
+              >
+                <Ionicons
+                  name="key-outline"
+                  size={18}
+                  color={c.icon}
+                  style={styles.leftIcon}
+                />
+                <TextInput
+                  value={otpCode}
+                  onChangeText={setOtpCode}
+                  keyboardType="number-pad"
+                  style={[styles.input, { color: c.text }]}
+                  placeholder="123456"
+                  placeholderTextColor={c.placeholder}
+                />
+              </View>
             </View>
 
             {error ? (
@@ -189,6 +264,37 @@ export default function LoginScreen() {
                 </ThemedText>
               </View>
             ) : null}
+            {message ? (
+              <View style={styles.successRow}>
+                <Ionicons name="checkmark-circle-outline" size={16} color={c.primary} />
+                <ThemedText style={[styles.successText, { color: c.primary }]}>
+                  {message}
+                </ThemedText>
+              </View>
+            ) : null}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.secondaryBtn,
+                { borderColor: c.primary },
+                (!email.trim() || !otpCode.trim() || otpSubmitting) && styles.btnDisabled,
+                pressed &&
+                  !!email.trim() &&
+                  !!otpCode.trim() &&
+                  !otpSubmitting &&
+                  styles.btnPressed,
+              ]}
+              onPress={handleOtpLogin}
+              disabled={!email.trim() || !otpCode.trim() || otpSubmitting}
+            >
+              {otpSubmitting ? (
+                <ActivityIndicator color={c.primary} />
+              ) : (
+                <ThemedText style={[styles.secondaryText, { color: c.primary }]}>
+                  Sign in with code
+                </ThemedText>
+              )}
+            </Pressable>
 
             <Pressable
               style={({ pressed }) => [
@@ -311,6 +417,8 @@ const styles = StyleSheet.create({
   leftIcon: { marginRight: 8 },
   input: { flex: 1, fontSize: 16 },
   rightIconBtn: { paddingLeft: 10 },
+  forgotBtn: { alignSelf: "flex-end", marginTop: 8, paddingVertical: 2 },
+  forgotText: { fontSize: 12, fontWeight: "700" },
 
   errorRow: {
     marginTop: 6,
@@ -320,14 +428,30 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   errorText: {},
+  successRow: {
+    marginTop: 6,
+    marginBottom: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  successText: {},
 
   primaryBtn: {
-    marginTop: 14,
+    marginTop: 10,
     paddingVertical: 12,
     borderRadius: 14,
     alignItems: "center",
   },
   primaryText: { fontWeight: "800" },
+  secondaryBtn: {
+    marginTop: 4,
+    paddingVertical: 12,
+    borderRadius: 14,
+    alignItems: "center",
+    borderWidth: 1,
+  },
+  secondaryText: { fontWeight: "800" },
   btnDisabled: { opacity: 0.55 },
   btnPressed: { transform: [{ scale: 0.99 }] },
 

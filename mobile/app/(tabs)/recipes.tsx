@@ -1,24 +1,33 @@
 // app/(tabs)/recipes.tsx
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   FlatList,
   StyleSheet,
   View,
   ActivityIndicator,
+  Pressable,
+  ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import RecipeCard from "@/components/recipeCard";
 import UniversalHeader from "@/components/UniversalHeader";
-import { Recipe } from "@/types/recipe";
+import { Recipe, RecipeIngredient } from "@/types/recipe";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import { Colors } from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Ionicons } from "@expo/vector-icons";
+
+const isHundredPercentMatch = (recipe: Recipe): boolean =>
+  Number(recipe.kit_match?.score ?? recipe.score ?? 0) >= 100;
 
 export default function RecipesScreen() {
+  const colorScheme = useColorScheme() ?? "light";
   const router = useRouter();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [showMakeableOnly, setShowMakeableOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -53,26 +62,53 @@ export default function RecipesScreen() {
 
         let mapped: Recipe[] = (data.results ?? []).map((item: any) => {
           const kitScore = item.kit_match?.score ?? 0;
+          const usedIngredients: RecipeIngredient[] = (item.usedIngredients ?? []).map(
+            (u: any) => ({
+              name: u?.name,
+              original: u?.original,
+              amount:
+                typeof u?.amount === "number"
+                  ? u.amount
+                  : Number.isFinite(Number(u?.amount))
+                    ? Number(u.amount)
+                    : undefined,
+              unit: u?.unit,
+            }),
+          );
+          const missedIngredients: RecipeIngredient[] = (item.missedIngredients ?? []).map(
+            (m: any) => ({
+              name: m?.name,
+              original: m?.original,
+              amount:
+                typeof m?.amount === "number"
+                  ? m.amount
+                  : Number.isFinite(Number(m?.amount))
+                    ? Number(m.amount)
+                    : undefined,
+              unit: m?.unit,
+            }),
+          );
 
           return {
             id: String(item.id),
             title: item.title ?? "Untitled recipe",
+            usedIngredients,
+            missedIngredients,
             kit_match: {
               score: kitScore,
               uses:
                 item.kit_match?.uses ??
-                (item.usedIngredients ?? []).map((u: any) => u.name),
+                usedIngredients.map((u) => u.name).filter(Boolean),
               missing:
                 item.kit_match?.missing ??
-                (item.missedIngredients ?? []).map((m: any) => m.name),
+                missedIngredients.map((m) => m.name).filter(Boolean),
               uses_expiring_soon: item.kit_match?.uses_expiring_soon ?? [],
             },
             score: kitScore,
             readyInMinutes: item.readyInMinutes ?? 0,
             timeMinutes: item.readyInMinutes ?? 0,
             totalIngredients:
-              (item.usedIngredients?.length ?? 0) +
-              (item.missedIngredients?.length ?? 0),
+              usedIngredients.length + missedIngredients.length,
           };
         });
 
@@ -102,6 +138,21 @@ export default function RecipesScreen() {
     fetchByIngredients(names);
   }, [items, fetchByIngredients]);
 
+  const filteredRecipes = useMemo(() => {
+    if (!showMakeableOnly) return recipes;
+    return recipes.filter(isHundredPercentMatch);
+  }, [recipes, showMakeableOnly]);
+
+  const emptyStateMessage = showMakeableOnly
+    ? "No 100% match recipes found. Try turning off this filter to see more options."
+    : errorMessage ?? "Add items close to expiring to generate recipes.";
+
+  const ingredientNames = items
+    .map((it) => it.name)
+    .filter(Boolean)
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
+
   return (
     <ThemedView style={styles.container}>
       <UniversalHeader
@@ -110,6 +161,43 @@ export default function RecipesScreen() {
         showProfileButton
       />
 
+      <View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterBar}
+        >
+          <Pressable
+            onPress={() => setShowMakeableOnly((prev) => !prev)}
+            style={[
+              styles.filterPill,
+              showMakeableOnly && styles.filterPillActive,
+              colorScheme === "light" &&
+                showMakeableOnly && { backgroundColor: "rgba(0, 122, 255, 0.12)" },
+            ]}
+          >
+            <ThemedText
+              style={[
+                styles.pillText,
+                showMakeableOnly && styles.pillTextActive,
+                showMakeableOnly &&
+                  colorScheme === "light" && { color: "#111827" },
+              ]}
+            >
+              Can make now
+            </ThemedText>
+            {showMakeableOnly && (
+              <Ionicons
+                name="close-circle"
+                size={14}
+                color={colorScheme === "light" ? "#111827" : "white"}
+                style={styles.closeIcon}
+              />
+            )}
+          </Pressable>
+        </ScrollView>
+      </View>
+
       {loading && recipes.length === 0 ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={Colors.light.tint} />
@@ -117,7 +205,7 @@ export default function RecipesScreen() {
         </View>
       ) : (
         <FlatList
-          data={recipes}
+          data={filteredRecipes}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
             <RecipeCard
@@ -129,7 +217,7 @@ export default function RecipesScreen() {
             setRefreshing(true);
             try {
               await refreshInventory();
-              await fetchByIngredients(items.map((it) => it.name));
+              await fetchByIngredients(ingredientNames);
             } finally {
               setRefreshing(false);
             }
@@ -137,10 +225,11 @@ export default function RecipesScreen() {
           refreshing={refreshing}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <ThemedText style={styles.emptyTitle}>No recipes yet</ThemedText>
+              <ThemedText style={styles.emptyTitle}>
+                {showMakeableOnly ? "No makeable recipes found" : "No recipes yet"}
+              </ThemedText>
               <ThemedText style={styles.emptySubtitle}>
-                {errorMessage ??
-                  "Add items close to expiring to generate recipes."}
+                {emptyStateMessage}
               </ThemedText>
             </View>
           }
@@ -164,6 +253,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 90,
+  },
+  filterBar: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(150,150,150,0.2)",
+  },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "rgba(150,150,150,0.1)",
+    marginRight: 6,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  filterPillActive: {
+    backgroundColor: "rgba(37,99,235,0.22)",
+    paddingRight: 6,
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  pillTextActive: {
+    color: "white",
+    fontWeight: "600",
+  },
+  closeIcon: {
+    marginLeft: 6,
+    opacity: 0.8,
   },
   loadingContainer: {
     flex: 1,

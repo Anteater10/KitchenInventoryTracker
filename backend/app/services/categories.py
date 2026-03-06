@@ -6,9 +6,11 @@ from typing import Any, Optional
 import requests
 from fastapi.responses import JSONResponse
 
+
 # Import config from main (loaded after dotenv)
 def _config():
     import app.main as m
+
     return m
 
 

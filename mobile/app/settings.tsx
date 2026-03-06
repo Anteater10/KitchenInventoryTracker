@@ -327,7 +327,8 @@ export default function SettingsScreen() {
         <UniversalHeader 
           title="Settings" 
           subtitle="Preferences" 
-          showBackButton={true} 
+          showBackButton={true}
+          showNotificationButton={false}
         />
         <ScrollView
           style={styles.content}

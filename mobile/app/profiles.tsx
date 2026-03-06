@@ -120,6 +120,7 @@ function ProfilesInner() {
         title="Profile"
         subtitle="Manage Account"
         showBackButton={true}
+        showNotificationButton={false}
       />
 
       <ScrollView

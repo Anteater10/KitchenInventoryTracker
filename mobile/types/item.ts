@@ -40,3 +40,14 @@ export const UNIT_OPTIONS = [
 export type Unit = (typeof UNIT_OPTIONS)[number];
 
 export type ExpirationStatus = "EXPIRED" | "IMMEDIATE" | "SOON" | "GOOD_TO_GO";
+
+export type ScannedItem = {
+  temp_id: string;
+  name: string;
+  brand?: string;
+  category: string;
+  quantity: number;
+  unit: Unit;
+  expiration_date: string | null;
+  source: 'ocr' | 'barcode';
+};

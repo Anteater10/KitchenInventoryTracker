@@ -1,11 +1,7 @@
-# team/ngostream – HW04 Evaluation (Testing)
+# team/ngostream
 
-This folder holds Nathan’s Evaluation contribution for HW04: test coverage for auth and inventory flows. Nathan is assessed by Hung Khuu; Nathan assesses William Chung.
+Nathan’s HW04 Evaluation (Testing) contribution lives in the **HW04** subfolder.
 
-- **`HW04.md`** – Full writeup: starting point, scope, affected files, how to run tests, and definition of done.
-- **`HW04-B-answers.md`** – Draft answers for the HW04-B submission form (Q1–Q7); copy into the form as needed.
-- **`backend-tests.png`** – Screenshot of backend test run (new/extended tests).
-- **`mobile-tests.png`** – Screenshot of mobile test run (context + rendered tests).
-- **`ci-before.yml`** – (Optional) Snapshot of CI config before changes.
+- `HW04/` – Starting point, scope, affected folders, how to run tests, and draft form answers. See `HW04/README.md` for the overall structure and full writeup.
 
-New and extended tests live in the main repo under `backend/tests/` and `mobile/__tests__/`; see `HW04.md` for exact paths and commands.
+Assessment: Nathan is assessed by Hung Khuu; Nathan assesses William Chung.

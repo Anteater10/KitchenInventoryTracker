@@ -30,13 +30,17 @@ export default function TopPrioritiesCard({ items, onViewAll }: Props) {
           key={item.id}
           style={[styles.row, idx === items.length - 1 && styles.rowLast]}
         >
-          <View style={styles.rowLeft}>
+          <View style={styles.leftGroup}>
             <ThemedText style={styles.itemName} numberOfLines={1}>
               {item.display_name}
             </ThemedText>
-            <ThemedText style={styles.itemMeta}>
-              {item.quantity} {item.unit}
-            </ThemedText>
+
+            <View style={styles.metaGroup}>
+              <View style={styles.dot} />
+              <ThemedText style={styles.metaText}>
+                {item.quantity} {item.unit}
+              </ThemedText>
+            </View>
           </View>
           <View
             style={[
@@ -46,8 +50,8 @@ export default function TopPrioritiesCard({ items, onViewAll }: Props) {
                   item.days_left === 0
                     ? "#ef444418"
                     : item.days_left <= 2
-                      ? "#f59e0b18"
-                      : "#22c55e18",
+                    ? "#f59e0b18"
+                    : "#22c55e18",
               },
             ]}
           >
@@ -59,8 +63,8 @@ export default function TopPrioritiesCard({ items, onViewAll }: Props) {
                     item.days_left === 0
                       ? "#ef4444"
                       : item.days_left <= 2
-                        ? "#f59e0b"
-                        : "#22c55e",
+                      ? "#f59e0b"
+                      : "#22c55e",
                 },
               ]}
             >
@@ -92,25 +96,65 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 7,
   },
-  title: { fontSize: 15, fontWeight: "700" },
+  title: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
   viewAllBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
   },
-  viewAllText: { fontSize: 13, color: "#007AFF", fontWeight: "600" },
+  viewAllText: {
+    fontSize: 13,
+    color: "#007AFF",
+    fontWeight: "600",
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 7,
+    paddingVertical: 5,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(150,150,150,0.08)",
   },
-  rowLast: { borderBottomWidth: 0, paddingBottom: 0 },
-  rowLeft: { flex: 1, marginRight: 10 },
-  itemName: { fontSize: 14, fontWeight: "600" },
-  itemMeta: { fontSize: 12, opacity: 0.6, marginTop: 1 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  badgeText: { fontSize: 12, fontWeight: "700" },
+  rowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 0,
+  },
+  leftGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+    gap: 6,
+    marginRight: 10,
+  },
+  itemName: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  metaGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  dot: {
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: "rgba(150,150,150,0.6)",
+  },
+  metaText: {
+    fontSize: 12,
+    opacity: 0.6,
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 14,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
 });

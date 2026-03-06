@@ -209,10 +209,9 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
                   />
                   <View style={[styles.formModalCard, { backgroundColor: theme.background }]}>
                     <ScrollView
-                      style={styles.formModalScroll}
                       keyboardShouldPersistTaps="handled"
                       contentContainerStyle={styles.formModalScrollContent}
-                      showsVerticalScrollIndicator={true}
+                      showsVerticalScrollIndicator={false}
                     >
                       <ScannedItemEditForm
                         item={editingItem}
@@ -286,15 +285,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: "hidden",
     padding: 20,
-    height: "85%",
-    maxHeight: "85%",
-  },
-  formModalScroll: {
-    flex: 1,
+    maxHeight: "72%",
   },
   formModalScrollContent: {
     flexGrow: 1,
-    paddingBottom: 32,
+    paddingBottom: 20,
   },
 });
 

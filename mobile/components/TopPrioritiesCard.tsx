@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 7,
   },
-  title: { fontSize: 18, fontWeight: "700" },
+  title: { fontSize: 15, fontWeight: "700" },
   viewAllBtn: {
     flexDirection: "row",
     alignItems: "center",

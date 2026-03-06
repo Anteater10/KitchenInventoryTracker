@@ -173,14 +173,16 @@ describe("AuthProvider email OTP", () => {
       error: { message: "Unable to send one-time code" },
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.sendEmailOtp("user@example.com");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.sendEmailOtp("user@example.com");
 
     expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledWith({
       email: "user@example.com",
       options: { shouldCreateUser: false },
     });
-    expect(result).toBe("Unable to send one-time code");
+    expect(otpResult).toBe("Unable to send one-time code");
   });
 
   it("returns null when signInWithOtp succeeds", async () => {
@@ -188,11 +190,13 @@ describe("AuthProvider email OTP", () => {
       error: null,
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.sendEmailOtp("user@example.com");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.sendEmailOtp("user@example.com");
 
     expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledTimes(1);
-    expect(result).toBeNull();
+    expect(otpResult).toBeNull();
   });
 
   it("returns error message when verifyOtp fails", async () => {
@@ -200,15 +204,17 @@ describe("AuthProvider email OTP", () => {
       error: { message: "Invalid one-time code" },
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.signInWithEmailOtp("user@example.com", "123456");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.signInWithEmailOtp("user@example.com", "12345678");
 
     expect(mockSupabaseAuth.verifyOtp).toHaveBeenCalledWith({
       email: "user@example.com",
-      token: "123456",
+      token: "12345678",
       type: "email",
     });
-    expect(result).toBe("Invalid one-time code");
+    expect(otpResult).toBe("Invalid one-time code");
   });
 
   it("returns null when verifyOtp succeeds", async () => {
@@ -216,10 +222,12 @@ describe("AuthProvider email OTP", () => {
       error: null,
     });
 
-    const auth = renderAuthProvider();
-    const result = await auth.signInWithEmailOtp("user@example.com", "123456");
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.signInWithEmailOtp("user@example.com", "12345678");
 
     expect(mockSupabaseAuth.verifyOtp).toHaveBeenCalledTimes(1);
-    expect(result).toBeNull();
+    expect(otpResult).toBeNull();
   });
 });

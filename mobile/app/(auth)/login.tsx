@@ -278,7 +278,7 @@ export default function LoginScreen() {
                     onChangeText={setOtpCode}
                     keyboardType="number-pad"
                     style={[styles.input, { color: c.text }]}
-                    placeholder="123456"
+                    placeholder="12345678"
                     placeholderTextColor={c.placeholder}
                   />
                 </View>

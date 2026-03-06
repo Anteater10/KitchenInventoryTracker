@@ -27,6 +27,8 @@ export type CameraMode = "barcode" | "receipt";
 
 export type CameraButtonHandle = {
   openCamera: () => Promise<void>;
+  /** Open the scan-review list with these items (e.g. from file upload). */
+  openScanReview: (items: ScannedProduct[]) => void;
 };
 
 type Props = {
@@ -52,10 +54,14 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
       setMode("barcode");
       setScannedItems([]);
       setCameraOpen(true);
-
     }, []);
 
-    useImperativeHandle(ref, () => ({ openCamera }));
+    const openScanReview = useCallback((items: ScannedProduct[]) => {
+      setScannedItems(items);
+      setShowList(true);
+    }, []);
+
+    useImperativeHandle(ref, () => ({ openCamera, openScanReview }), [openCamera, openScanReview]);
 
     const handleBarcodeDone = (items: ScannedProduct[]) => {
       setCameraOpen(false);

@@ -1,6 +1,6 @@
 // mobile/components/ItemForm.tsx
 // Unified Add/Edit item form — single component for consistent UI and logic.
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -27,7 +27,8 @@ import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
-import CameraButton from "./ui/Camera/CameraButton";
+import CameraButton, { type CameraButtonHandle } from "./ui/Camera/CameraButton";
+import { receiptDataToScannedProducts } from "@/utils/receiptToScannedProducts";
 import ScanHelpTooltip from "./ScanHelpTooltip";
 import DateLabelTooltip from "./DateLabelTooltip";
 import { setDateAdded } from "@/utils/dateAddedStorage";
@@ -98,6 +99,7 @@ export default function ItemForm(props: ItemFormProps) {
   const [categoryTouched, setCategoryTouched] = useState(false);
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const cameraButtonRef = useRef<CameraButtonHandle>(null);
 
   const prefillData = isAdd ? props.prefillData : undefined;
   useEffect(() => {
@@ -361,10 +363,18 @@ export default function ItemForm(props: ItemFormProps) {
             <View style={styles.headerActions}>
               <ScanHelpTooltip />
               <FileUploadButton
-                onSuccess={(data) => console.log("scan result:", data)}
-                onError={(err) => console.log("scan error:", err)}
+                onSuccess={(data) => {
+                  const items = receiptDataToScannedProducts(data);
+                  if (items.length > 0) {
+                    cameraButtonRef.current?.openScanReview(items);
+                  } else {
+                    showToast("No items detected on receipt");
+                  }
+                }}
+                onError={(err) => showToast(err)}
               />
               <CameraButton
+                ref={cameraButtonRef}
                 householdId={props.householdId}
                 onSuccess={(data) => console.log("scan result:", data)}
                 onError={(err) => console.log("scan error:", err)}

@@ -176,6 +176,7 @@ class TestGetHouseholdInventory:
         with (
             patch("app.main.get_user_headers") as mheaders,
             patch("app.main.requests.get") as mget,
+            patch("app.main.ensure_default_categories", return_value=([], None)),
         ):
             mheaders.return_value = ({"apikey": "x", "Authorization": "Bearer x"}, None)
             mget.return_value.status_code = 200

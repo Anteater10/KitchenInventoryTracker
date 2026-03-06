@@ -18,6 +18,8 @@ import { Colors } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ScannedItemsList, { ScannedProduct } from "./ScannedItemsList";
 import type { Item } from "@/types/item";
+import ScannedItemEditForm from "./ScannedItemEditForm";
+
 
 
 export type CameraMode = "barcode" | "receipt";
@@ -36,114 +38,115 @@ type Props = {
 
 const CameraButton = forwardRef<CameraButtonHandle, Props>(
   function CameraButton(
-  { onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
+    { onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
 
-  const [CameraOpen, setCameraOpen] = useState(false);
-  const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
-  const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
-  const [showList, setShowList] = useState(false);
-  const insets = useSafeAreaInsets();
+    const [CameraOpen, setCameraOpen] = useState(false);
+    const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
+    const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
+    const [showList, setShowList] = useState(false);
+    const insets = useSafeAreaInsets();
+    const [editingItem, setEditingItem] = useState<ScannedProduct | null>(null);
 
-  const openCamera = useCallback(async () => {
-    setMode("barcode");
-    setScannedItems([]);
-    setCameraOpen(true);
+    const openCamera = useCallback(async () => {
+      setMode("barcode");
+      setScannedItems([]);
+      setCameraOpen(true);
 
-  }, []);
+    }, []);
 
-  useImperativeHandle(ref, () => ({ openCamera }));
+    useImperativeHandle(ref, () => ({ openCamera }));
 
-  const handleBarcodeDone = (items: ScannedProduct[]) => {
-    setCameraOpen(false);
-    if(items.length > 0){
-      setScannedItems(items);
-      setShowList(true);
-    }
-    
-  };
+    const handleBarcodeDone = (items: ScannedProduct[]) => {
+      setCameraOpen(false);
+      if (items.length > 0) {
+        setScannedItems(items);
+        setShowList(true);
+      }
 
-  return (
-    <>
-      <Pressable
-        onPress={openCamera}
-        style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
-        accessibilityLabel="Open camera"
-      >
-        <Ionicons name="camera-outline" size={24} color="#fff" />
-      </Pressable>
+    };
 
-      <Modal visible={CameraOpen} animationType="slide">
-        <View style={{ flex: 1, backgroundColor: "black" }}>
+    return (
+      <>
+        <Pressable
+          onPress={openCamera}
+          style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
+          accessibilityLabel="Open camera"
+        >
+          <Ionicons name="camera-outline" size={24} color="#fff" />
+        </Pressable>
 
-          {/* Segmented Toggle */}
-          <View style={[styles.segmentedToggleContainer, { marginTop: insets.top + 10 }]}>
-            <Pressable
-              style={[
-                styles.segmentedToggleOption,
-                mode === "barcode" && styles.segmentedToggleOptionActive,
-                { borderTopLeftRadius: 20, borderBottomLeftRadius: 20 }, // left rounded
-              ]}
-              onPress={() => setMode("barcode")}
-            >
-              <ThemedText
+        <Modal visible={CameraOpen} animationType="slide">
+          <View style={{ flex: 1, backgroundColor: "black" }}>
+
+            {/* Segmented Toggle */}
+            <View style={[styles.segmentedToggleContainer, { marginTop: insets.top + 10 }]}>
+              <Pressable
                 style={[
-                  styles.segmentedToggleText,
-                  mode === "barcode" && styles.segmentedToggleTextActive,
+                  styles.segmentedToggleOption,
+                  mode === "barcode" && styles.segmentedToggleOptionActive,
+                  { borderTopLeftRadius: 20, borderBottomLeftRadius: 20 }, // left rounded
                 ]}
+                onPress={() => setMode("barcode")}
               >
-                Barcode Scanner
-              </ThemedText>
-            </Pressable>
+                <ThemedText
+                  style={[
+                    styles.segmentedToggleText,
+                    mode === "barcode" && styles.segmentedToggleTextActive,
+                  ]}
+                >
+                  Barcode Scanner
+                </ThemedText>
+              </Pressable>
 
-            <Pressable
-              style={[
-                styles.segmentedToggleOption,
-                mode === "receipt" && styles.segmentedToggleOptionActive,
-                { borderTopRightRadius: 20, borderBottomRightRadius: 20 }, // right rounded
-              ]}
-              onPress={() => setMode("receipt")}
-            >
-              <ThemedText
+              <Pressable
                 style={[
-                  styles.segmentedToggleText,
-                  mode === "receipt" && styles.segmentedToggleTextActive,
+                  styles.segmentedToggleOption,
+                  mode === "receipt" && styles.segmentedToggleOptionActive,
+                  { borderTopRightRadius: 20, borderBottomRightRadius: 20 }, // right rounded
                 ]}
+                onPress={() => setMode("receipt")}
               >
-                Receipt Scan
-              </ThemedText>
-            </Pressable>
+                <ThemedText
+                  style={[
+                    styles.segmentedToggleText,
+                    mode === "receipt" && styles.segmentedToggleTextActive,
+                  ]}
+                >
+                  Receipt Scan
+                </ThemedText>
+              </Pressable>
+            </View>
+
+            {mode === "barcode" ? (
+              <BarcodeScanner
+                onSuccess={(data) => {
+                  onSuccess({ data, mode: "barcode" });
+                }}
+                onError={onError}
+                onDone={(items) => {
+                  handleBarcodeDone(items);
+                }}
+                onCancel={() => {
+                  setCameraOpen(false);
+                }}
+              />
+            ) : (
+              <ReceiptCapture
+                onSuccess={(data) => {
+                  setCameraOpen(false);
+                  onSuccess({ data, mode: "receipt" });
+                }}
+                onError={onError}
+                onCancel={() => {
+                  setCameraOpen(false);
+                }}
+              />
+            )}
+
           </View>
+        </Modal>
 
-          {mode === "barcode" ? (
-            <BarcodeScanner
-              onSuccess={(data) => {
-                onSuccess({data, mode: "barcode"}); 
-              }}
-              onError={onError}
-              onDone={(items) => {
-                handleBarcodeDone(items);
-              }}
-              onCancel={() => {
-                setCameraOpen(false);
-              }}
-            />
-          ) : (
-             <ReceiptCapture
-              onSuccess={(data) => {
-                setCameraOpen(false);
-                onSuccess({data, mode: "receipt"});
-              }}
-              onError={onError}
-              onCancel={() => {
-                setCameraOpen(false);
-              }}
-            />
-          )}
-
-        </View>
-      </Modal>
-
-      {/* Scanned Items List Modal */}
+        {/* Scanned Items List Modal */}
         <Modal visible={showList} animationType="slide">
           <View style={{ flex: 1, paddingTop: insets.top }}>
             <ScannedItemsList
@@ -154,23 +157,46 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
               }
               onPrefillItem={(item) => {
                 setShowList(false);
-                onPrefillItem(item);
+                setEditingItem(item);
               }}
               onAllAdded={(added) => {
                 setShowList(false);
+                setEditingItem(null);
                 setScannedItems([]);
                 onItemsAdded(added);
               }}
               onCancel={() => {
                 setShowList(false);
+                setEditingItem(null);
                 setScannedItems([]);
               }}
             />
           </View>
         </Modal>
-    </>
-  );
-});
+        {/* Edit Item Modal */}
+        <Modal visible={editingItem !== null} animationType="slide">
+          <View style={{ flex: 1, justifyContent: "center", padding: 18, paddingTop: insets.top }}>
+            {editingItem && (
+              <ScannedItemEditForm
+                item={editingItem}
+                onSave={(updated) => {
+                  setScannedItems((prev) =>
+                    prev.map((i) => (i.scanId === updated.scanId ? updated : i))
+                  );
+                  setEditingItem(null);
+                  setShowList(true);
+                }}
+                onCancel={() => {
+                  setEditingItem(null);
+                  setShowList(true);
+                }}
+              />
+            )}
+          </View>
+        </Modal>
+      </>
+    );
+  });
 
 const styles = StyleSheet.create({
   pill: {

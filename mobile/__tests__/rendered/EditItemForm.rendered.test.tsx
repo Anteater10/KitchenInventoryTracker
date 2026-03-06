@@ -60,11 +60,14 @@ jest.mock("@/constants/dateGuidance", () => ({
 // ---------------------------------------------------------------------------
 
 import EditItemForm from "@/components/EditItemForm";
+import { ToastProvider } from "@/context/toast-context";
 
 function renderWithProviders(ui: React.ReactElement) {
   return render(
     <SettingsProvider>
-      {ui}
+      <ToastProvider>
+        {ui}
+      </ToastProvider>
     </SettingsProvider>
   );
 }

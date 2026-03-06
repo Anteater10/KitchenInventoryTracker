@@ -3,7 +3,7 @@ import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
     headerWrapper: {
-      padding: 16,
+      marginBottom: 16,
     },
     insightsSection: {
       marginBottom: 4,
@@ -15,7 +15,7 @@ export const styles = StyleSheet.create({
       paddingHorizontal: 16,
       paddingBottom: 10,
       borderWidth: 1,
-      borderColor: "#2563EB",
+      borderColor: "rgba(150,150,150,0.12)",
     },
     insightsSectionBlockCollapsed: {
       paddingVertical: 14,

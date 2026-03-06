@@ -285,11 +285,15 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: "hidden",
     padding: 20,
-    maxHeight: "72%",
+    height: "74%",
+    maxHeight: "74%",
+  },
+  formModalScroll: {
+    flex: 1,
   },
   formModalScrollContent: {
     flexGrow: 1,
-    paddingBottom: 20,
+    paddingBottom: 32,
   },
 });
 

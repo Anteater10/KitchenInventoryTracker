@@ -120,7 +120,7 @@ describe("LoginScreen (rendered)", () => {
   it("hides one-time code section until code email is requested", () => {
     const { queryByPlaceholderText, queryByText } = render(<LoginScreen />);
 
-    expect(queryByPlaceholderText("123456")).toBeNull();
+    expect(queryByPlaceholderText("12345678")).toBeNull();
     expect(queryByText("Sign in with code")).toBeNull();
   });
 
@@ -159,7 +159,7 @@ describe("LoginScreen (rendered)", () => {
 
     fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
     fireEvent.press(getByText("Forgot password?"));
-    fireEvent.changeText(getByPlaceholderText("123456"), " 654321 ");
+    fireEvent.changeText(getByPlaceholderText("12345678"), " 654321 ");
     fireEvent.press(getByText("Sign in with code"));
 
     await waitFor(() => {

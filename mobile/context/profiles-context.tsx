@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { File } from "expo-file-system";
 import { supabase } from "@/lib/supabase";
+import { avatarUrlToRenderUrl } from "@/lib/avatar";
 import { useAuth } from "@/context/auth-context";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -85,21 +86,6 @@ const extAndType = (uri: string, mime?: string | null) => {
   return { ext: "jpg", contentType: "image/jpeg" };
 };
 
-const toPath = (v: string) => {
-  if (!v) return "";
-  if (!v.startsWith("http")) return v;
-  const m = v.match(/\/object\/(?:public|sign)\/[^/]+\/(.+?)(\?.*)?$/);
-  return m?.[1] ?? "";
-};
-
-const resolveAvatarUrl = (avatarValue: string) => {
-  const path = toPath(avatarValue);
-  if (!path) return "";
-  const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-  const url = data.publicUrl;
-  return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
-};
-
 export function ProfilesProvider({ children }: { children: React.ReactNode }) {
   const { user, profile, refreshProfile } = useAuth();
 
@@ -139,7 +125,7 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
   }, [user?.email]);
 
   useEffect(() => {
-    setAvatarRenderUrl(resolveAvatarUrl(avatarUrl));
+    setAvatarRenderUrl(avatarUrlToRenderUrl(avatarUrl));
   }, [avatarUrl]);
 
   const clearAccountMessages = useCallback(() => {

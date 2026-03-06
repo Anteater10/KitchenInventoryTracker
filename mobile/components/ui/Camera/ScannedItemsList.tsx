@@ -19,6 +19,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
 
 export type ScannedProduct = {
   scanId: string;
@@ -106,7 +107,7 @@ export default function ScannedItemsList({
       const payload = {
         household_id: householdId,
         name: product.name.trim(),
-        category: product.raw?.category ?? "Other",
+        category_id: null,
         quantity: product.quantity,
         unit: product.raw?.unit ?? "ea",
         purchase_date: product.purchase_date,
@@ -136,7 +137,8 @@ export default function ScannedItemsList({
           id: data.item.id,
           household_id: data.item.household_id,
           name: data.item.display_name,
-          category: data.item.category,
+          category_id: data.item.category_id ?? null,
+          category: data.item.category ?? UNCATEGORIZED_LABEL,
           quantity: data.item.quantity,
           purchase_date: data.item.purchase_date,
           expiration_date: data.item.expiration_date ?? null,

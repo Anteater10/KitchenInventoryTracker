@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 
-export const CATEGORIES = ["Produce", "Protein", "Dairy", "Pantry", "Snacks", "Beverages", "Other"] as const;
+export const UNCATEGORIZED_LABEL = "Uncategorized";
+export const CATEGORIES = ["Produce", "Protein", "Dairy", "Pantry", "Other"] as const;
+export const DEFAULT_CATEGORIES = CATEGORIES;
 export type AppCategory = (typeof CATEGORIES)[number];
 
 /**
@@ -26,27 +28,31 @@ export function mapExternalCategoryToApp(externalCategory: string | null | undef
   if (/\b(dairy|cheese|milk|yogurt|butter|cream)\b/.test(lower)) return "Dairy";
   if (/\b(meat|fish|seafood|poultry|egg|protein)\b/.test(lower)) return "Protein";
   if (/\b(fruit|vegetable|produce|greens)\b/.test(lower)) return "Produce";
-  if (/\b(snack|chickpea|roasted|chips|crackers|popcorn|pretzel)\b/.test(lower)) return "Snacks";
-  if (/\b(beverage|drink|juice|soda|water|coffee|tea)\b/.test(lower)) return "Beverages";
+  if (/\b(snack|chickpea|roasted|chips|crackers|popcorn|pretzel)\b/.test(lower)) return "Other";
+  if (/\b(beverage|drink|juice|soda|water|coffee|tea)\b/.test(lower)) return "Other";
   if (/\b(pantry|grain|cereal|bread|pasta|rice|baking)\b/.test(lower)) return "Pantry";
   return null;
 }
 
 export const getCategoryIcon = (category: string): string => {
-  switch (category) {
-    case "Produce":
+  const normalized = category.trim().toLowerCase();
+
+  switch (normalized) {
+    case "produce":
       return "leaf-outline";
-    case "Protein":
+    case "protein":
+    case "meat":
       return "restaurant-outline";
-    case "Dairy":
+    case "dairy":
       return "color-fill-outline";
-    case "Pantry":
+    case "pantry":
+    case "snacks":
       return "archive-outline";
-    case "Snacks":
-      return "fast-food-outline";
-    case "Beverages":
+    case "beverages":
       return "water-outline";
-    default:
+    case "other":
       return "help-circle-outline";
+    default:
+      return Platform.OS === "ios" ? "pricetag-outline" : "pricetag-outline";
   }
 };

@@ -1,6 +1,6 @@
 // mobile/components/ItemForm.tsx
 // Unified Add/Edit item form — single component for consistent UI and logic.
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -11,7 +11,6 @@ import {
   Modal,
   KeyboardAvoidingView,
   ScrollView,
-  Keyboard,
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -24,7 +23,7 @@ import {
 } from "@/types/item";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
-import { API_BASE_URL } from "@/context/inventory-context";
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
 import CameraButton from "./ui/Camera/CameraButton";
@@ -34,7 +33,7 @@ import { setDateAdded } from "@/utils/dateAddedStorage";
 import type { ScannedProduct } from "./ui/Camera/ScannedItemsList";
 import { Ionicons } from "@expo/vector-icons";
 import { getGuessedCategory } from "@/utils/categorization";
-import { CATEGORIES, getCategoryIcon } from "@/utils/categoryMapping";
+import { DEFAULT_CATEGORIES, UNCATEGORIZED_LABEL, getCategoryIcon } from "@/utils/categoryMapping";
 import { useToast } from "@/context/toast-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
@@ -79,6 +78,7 @@ export default function ItemForm(props: ItemFormProps) {
   const isAdd = props.mode === "add";
   const isScanEdit = props.mode === "scan-edit";
   const { session } = useAuth();
+  const { categories } = useInventory();
   const { showToast } = useToast();
   const colorScheme = useColorScheme() ?? "light";
   const isDark = colorScheme === "dark";
@@ -95,14 +95,21 @@ export default function ItemForm(props: ItemFormProps) {
     !rawCat.includes(",") &&
     rawCat.length < 80;
   const scanEditCategory = isOurSavedCategory ? String(rawCat).trim() : null;
-  const initialCategory = isAdd ? "Other" : (isScanEdit ? (scanEditCategory ?? getGuessedCategory(props.item.name)) : (props.item as Item).category || "Other");
+  const initialCategoryId = isAdd ? null : (props.mode === "edit" ? (props.item as Item).category_id ?? null : null);
   const initialQuantity = isAdd ? 1 : props.item.quantity;
   const initialUnit = (isAdd ? "ea" : (isScanEdit ? ((props.item.raw?.unit as Unit) ?? "ea") : ((props.item as Item).unit as Unit) || "ea")) as Unit;
   const initialPurchase = isAdd ? null : (props.item.purchase_date ? new Date(props.item.purchase_date) : null);
   const initialExpiration = isAdd ? null : (props.item.expiration_date ? new Date(props.item.expiration_date) : null);
 
+  const findCategoryIdByName = useCallback((rawName: string): string | null => {
+    const normalized = rawName.trim().toLowerCase();
+    if (!normalized) return null;
+    const match = categories.find((c) => c.name.trim().toLowerCase() === normalized);
+    return match?.id ?? null;
+  }, [categories]);
+
   const [name, setName] = useState(initialName);
-  const [category, setCategory] = useState(initialCategory);
+  const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
   const [quantity, setQuantity] = useState<number>(initialQuantity);
   const [unit, setUnit] = useState<Unit>(initialUnit);
   const [unitOpen, setUnitOpen] = useState(false);
@@ -120,7 +127,8 @@ export default function ItemForm(props: ItemFormProps) {
   useEffect(() => {
     if (!isAdd || !prefillData) return;
     setName(prefillData.name);
-    setCategory(getGuessedCategory(prefillData.name));
+    const guessedName = getGuessedCategory(prefillData.name);
+    setCategoryId(findCategoryIdByName(guessedName));
     setQuantity(prefillData.quantity ?? 1);
     if (prefillData.purchase_date) {
       const d = new Date(prefillData.purchase_date);
@@ -134,7 +142,19 @@ export default function ItemForm(props: ItemFormProps) {
       setExpirationTouched(true);
     }
     props.onPrefillConsumed?.();
-  }, [isAdd, prefillData]);
+  }, [isAdd, prefillData, categories, findCategoryIdByName]);
+
+  // Scan-edit: set initial categoryId from raw category or guessed name when categories load
+  useEffect(() => {
+    if (!isScanEdit || !categories.length || categoryId !== null) return;
+    const scanItem = (props as ItemFormScanEditProps).item;
+    const nameToResolve = scanEditCategory ?? getGuessedCategory(scanItem.name);
+    const id = findCategoryIdByName(nameToResolve);
+    if (id) setCategoryId(id);
+  }, [isScanEdit, categories, categoryId, scanEditCategory, props, findCategoryIdByName]);
+
+  const selectedCategoryName =
+    categories.find((c) => c.id === categoryId)?.name ?? UNCATEGORIZED_LABEL;
 
   const applySmartExpiration = (nextName: string, baseDate: Date) => {
     if ((!isAdd && !isScanEdit) || expirationTouched) return;
@@ -147,7 +167,10 @@ export default function ItemForm(props: ItemFormProps) {
 
   const handleNameChange = (t: string) => {
     setName(t);
-    if ((isAdd || isScanEdit) && !categoryTouched) setCategory(getGuessedCategory(t));
+    if ((isAdd || isScanEdit) && !categoryTouched) {
+      const guessed = getGuessedCategory(t);
+      setCategoryId(findCategoryIdByName(guessed));
+    }
     if (isAdd || isScanEdit) applySmartExpiration(t, purchaseDate ?? new Date());
   };
 
@@ -161,29 +184,40 @@ export default function ItemForm(props: ItemFormProps) {
       return (
         name.trim() !== editItem.name ||
         quantity !== editItem.quantity ||
-        category !== editItem.category ||
+        categoryId !== (editItem.category_id ?? null) ||
         unit !== ((editItem.unit as Unit) || "ea") ||
         purchaseIso !== (editItem.purchase_date ?? null) ||
         expIso !== (editItem.expiration_date ?? null)
       );
     }
     if (scanEditItem) {
-      const rawCat = scanEditItem.raw?.category;
-      const isOurSaved =
-        rawCat && typeof rawCat === "string" && !rawCat.includes(",") && rawCat.length < 80;
-      const baseCat = isOurSaved ? String(rawCat).trim() : getGuessedCategory(scanEditItem.name);
+      const baseCategoryId = findCategoryIdByName(
+        scanEditCategory ?? getGuessedCategory(scanEditItem.name)
+      );
       const baseUnit = (scanEditItem.raw?.unit as Unit) ?? "ea";
       return (
         name.trim() !== scanEditItem.name ||
         quantity !== scanEditItem.quantity ||
-        category !== baseCat ||
+        categoryId !== baseCategoryId ||
         unit !== baseUnit ||
         purchaseIso !== (scanEditItem.purchase_date ?? null) ||
         expIso !== (scanEditItem.expiration_date ?? null)
       );
     }
     return true;
-  }, [isAdd, editItem, scanEditItem, name, quantity, category, unit, purchaseDate, expirationDate]);
+  }, [
+    isAdd,
+    editItem,
+    scanEditItem,
+    name,
+    quantity,
+    categoryId,
+    unit,
+    purchaseDate,
+    expirationDate,
+    scanEditCategory,
+    findCategoryIdByName,
+  ]);
 
   const canSave =
     name.trim().length > 0 &&
@@ -261,7 +295,7 @@ export default function ItemForm(props: ItemFormProps) {
     setExpirationDate(null);
     setDraftExpirationDate(now);
     setExpirationTouched(false);
-    setCategory("Other");
+    setCategoryId(null);
     setCategoryTouched(false);
     setActivePicker(null);
   };
@@ -273,7 +307,7 @@ export default function ItemForm(props: ItemFormProps) {
       const payload = {
         household_id: props.householdId,
         name: name.trim(),
-        category,
+        category_id: categoryId,
         quantity,
         unit,
         purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
@@ -300,7 +334,11 @@ export default function ItemForm(props: ItemFormProps) {
         id: data.item.id,
         household_id: data.item.household_id,
         name: data.item.display_name,
-        category: data.item.category,
+        category_id: data.item.category_id ?? null,
+        category:
+          typeof data.item.category === "string" && data.item.category.trim().length > 0
+            ? data.item.category
+            : UNCATEGORIZED_LABEL,
         quantity: data.item.quantity,
         purchase_date: data.item.purchase_date,
         expiration_date: data.item.expiration_date ?? null,
@@ -320,7 +358,7 @@ export default function ItemForm(props: ItemFormProps) {
         quantity,
         purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
         expiration_date: expirationDate ? expirationDate.toISOString().slice(0, 10) : null,
-        raw: { ...scanned.raw, category, unit },
+        raw: { ...scanned.raw, category: selectedCategoryName, unit },
       };
       (props as ItemFormScanEditProps).onSave(updated);
       (props as ItemFormScanEditProps).onCancel();
@@ -329,7 +367,7 @@ export default function ItemForm(props: ItemFormProps) {
         id: (props.item as Item).id,
         household_id: (props.item as Item).household_id,
         display_name: name.trim(),
-        category,
+        category_id: categoryId,
         quantity,
         unit,
         purchase_date: purchaseDate ? toISODate(purchaseDate) : null,
@@ -420,7 +458,8 @@ export default function ItemForm(props: ItemFormProps) {
                 onError={(err) => console.log("scan error:", err)}
                 onPrefillItem={(item) => {
                   setName(item.name);
-                  setCategory(getGuessedCategory(item.name));
+                  const guessedName = getGuessedCategory(item.name);
+                  setCategoryId(findCategoryIdByName(guessedName));
                   setQuantity(item.quantity ?? 1);
                   if (item.purchase_date) {
                     const d = new Date(item.purchase_date);
@@ -466,35 +505,36 @@ export default function ItemForm(props: ItemFormProps) {
           style={styles.categoryScroll}
           contentContainerStyle={styles.categoryScrollContent}
         >
-          {CATEGORIES.map((cat) => {
-            const isActive = category === cat;
-            const icon = getCategoryIcon(cat);
+          {[{ id: null, name: UNCATEGORIZED_LABEL }, ...categories].map((cat) => {
+            const isActive = categoryId === cat.id;
+            const icon = getCategoryIcon(cat.name);
             return (
               <Pressable
-                key={cat}
+                key={cat.id ?? "uncategorized"}
                 onPress={() => {
-                  setCategory(cat);
+                  setCategoryId(cat.id);
                   if (isAdd || isScanEdit) setCategoryTouched(true);
                 }}
                 style={filterPillStyle(isActive)}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <Ionicons name={icon as any} size={14} color={pillIconColor(isActive)} />
-                  <Text style={pillTextStyle(isActive)}>{cat}</Text>
+                  <Text style={pillTextStyle(isActive)}>{cat.name}</Text>
                 </View>
               </Pressable>
             );
           })}
         </ScrollView>
-        {!CATEGORIES.includes(category as (typeof CATEGORIES)[number]) && (
+        {!DEFAULT_CATEGORIES.includes(selectedCategoryName as (typeof DEFAULT_CATEGORIES)[number]) && (
           <View style={styles.customCategoryRow}>
             <Text style={[styles.customCategoryLabel, { color: isDark ? placeholderDark : placeholderLight }]}>
               Custom / from API
             </Text>
             <TextInput
-              value={category}
+              value={selectedCategoryName}
               onChangeText={(t) => {
-                setCategory(t.trim() || "Other");
+                const id = findCategoryIdByName(t.trim()) ?? null;
+                setCategoryId(id);
                 if (isAdd || isScanEdit) setCategoryTouched(true);
               }}
               onFocus={() => setActivePicker(null)}

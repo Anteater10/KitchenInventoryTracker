@@ -3,18 +3,21 @@ export type Item = {
   id: string;
   household_id: string;
   name: string;
+  category_id: string | null;
   category: string;
   purchase_date: string; // ISO format
   expiration_date: string | null; // allow unknown
   quantity: number;
   unit?: string;
+  added_by_display_name?: string | null;
 };
 
 export type ItemPayload = {
   id: string;
   household_id: string;
   display_name: string;
-  category: string;
+  category_id?: string | null;
+  category?: string;
   purchase_date: string | null;
   expiration_date: string | null;
   quantity: number;

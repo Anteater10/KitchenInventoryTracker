@@ -318,6 +318,78 @@ def leave_household(household_id: str, request: Request):
     return {"ok": True, "message": "You have left the household."}
 
 
+@router.get("/{household_id}/members")
+def get_household_members(household_id: str, request: Request):
+    """Return members of a household with display names and emails."""
+    m = _main()
+    user_id = m.get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+    if not m.SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+
+    role = m.get_user_role_in_household(user_id, household_id)
+    if role is None:
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Not a member of this household"},
+        )
+
+    mem_r = requests.get(
+        f"{m.SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&select=user_id,role",
+        headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+        timeout=5,
+    )
+    if mem_r.status_code != 200:
+        return JSONResponse(
+            status_code=502,
+            content={"ok": False, "message": "Failed to fetch members"},
+        )
+
+    memberships = mem_r.json()
+    user_ids = [mem["user_id"] for mem in memberships]
+
+    profiles_by_id: dict = {}
+    if user_ids:
+        ids_param = ",".join(user_ids)
+        prof_r = requests.get(
+            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name",
+            headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+            timeout=5,
+        )
+        if prof_r.status_code == 200:
+            for p in prof_r.json():
+                profiles_by_id[p["user_id"]] = (p.get("display_name") or "").strip() or None
+
+    emails_by_id: dict = {}
+    for uid in user_ids:
+        auth_r = requests.get(
+            f"{m.SUPABASE_URL}/auth/v1/admin/users/{uid}",
+            headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+            timeout=5,
+        )
+        if auth_r.status_code == 200:
+            emails_by_id[uid] = auth_r.json().get("email")
+
+    members = [
+        {
+            "user_id": uid,
+            "display_name": profiles_by_id.get(uid),
+            "email": emails_by_id.get(uid),
+            "role": mem["role"],
+        }
+        for mem, uid in zip(memberships, user_ids)
+    ]
+
+    return {"ok": True, "members": members}
+
+
 @router.get("/{household_id}/inventory")
 def get_household_inventory(household_id: str, request: Request):
     m = _main()
@@ -331,7 +403,44 @@ def get_household_inventory(household_id: str, request: Request):
     )
     if r.status_code != 200:
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
-    return {"ok": True, "household_id": household_id, "items": r.json()}
+    items = r.json()
+    categories, _ = m.ensure_default_categories(household_id)
+    if categories:
+        items = m.decorate_items_with_category_labels(items, categories)
+
+    # Resolve created_by → display name (profile name, then email prefix fallback)
+    creator_ids = list({it.get("created_by") for it in items if it.get("created_by")})
+    names_by_id: dict = {}
+    if creator_ids and m.SUPABASE_KEY:
+        ids_param = ",".join(creator_ids)
+        prof_r = requests.get(
+            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name",
+            headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+            timeout=5,
+        )
+        if prof_r.status_code == 200:
+            for p in prof_r.json():
+                name = (p.get("display_name") or "").strip()
+                if name:
+                    names_by_id[p["user_id"]] = name
+
+        missing = [uid for uid in creator_ids if uid not in names_by_id]
+        for uid in missing:
+            auth_r = requests.get(
+                f"{m.SUPABASE_URL}/auth/v1/admin/users/{uid}",
+                headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+                timeout=5,
+            )
+            if auth_r.status_code == 200:
+                email = auth_r.json().get("email") or ""
+                if email:
+                    names_by_id[uid] = email.split("@")[0]
+
+    for it in items:
+        it["added_by_display_name"] = (
+            names_by_id.get(it.get("created_by")) if it.get("created_by") else None
+        )
+    return {"ok": True, "household_id": household_id, "items": items}
 
 
 @router.get("/{household_id}/stats/last-7-days")

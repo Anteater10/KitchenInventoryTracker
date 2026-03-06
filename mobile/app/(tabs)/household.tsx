@@ -24,7 +24,7 @@ import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 
 type Household = { id: string; name: string; invite_code: string | null };
-type MemberRow = { user_id: string; display_name: string | null; role: string };
+type MemberRow = { user_id: string; display_name: string | null; email: string | null; role: string };
 
 export default function HouseholdTabScreen() {
   const {
@@ -103,48 +103,37 @@ export default function HouseholdTabScreen() {
   }, [memberships]);
 
   const loadMembers = useCallback(async () => {
-    if (!activeHouseholdId) {
+    if (!activeHouseholdId || !session?.access_token) {
       setMembers([]);
       return;
     }
 
-    const { data: memData, error: memError } = await supabase
-      .from("household_memberships")
-      .select("user_id, role")
-      .eq("household_id", activeHouseholdId);
-    if (memError || !memData?.length) {
-      if (memError)
-        console.error("Failed to fetch household members:", memError);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/households/${activeHouseholdId}/members`,
+        {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        console.error("Failed to fetch household members:", data?.message);
+        setMembers([]);
+        return;
+      }
+      setMembers(
+        (data.members ?? []).map((m: any) => ({
+          user_id: m.user_id,
+          display_name: (m.display_name ?? "").trim() || null,
+          email: m.email ?? null,
+          role: m.role,
+        })),
+      );
+    } catch (err) {
+      console.error("Failed to fetch household members:", err);
       setMembers([]);
-      return;
     }
-
-    const userIds = memData.map((m) => m.user_id);
-    const { data: profiles, error: profileError } = await supabase
-      .from("profiles")
-      .select("user_id, display_name")
-      .in("user_id", userIds);
-    if (profileError) {
-      console.error("Failed to fetch member profiles:", profileError);
-    }
-
-    const byId = (profiles ?? []).reduce<Record<string, string | null>>(
-      (acc, p) => {
-        const trimmed = (p.display_name ?? "").trim();
-        acc[p.user_id] = trimmed.length > 0 ? trimmed : null;
-        return acc;
-      },
-      {},
-    );
-
-    setMembers(
-      memData.map((m) => ({
-        user_id: m.user_id,
-        display_name: byId[m.user_id] ?? null,
-        role: m.role,
-      })),
-    );
-  }, [activeHouseholdId]);
+  }, [activeHouseholdId, session?.access_token]);
 
   useEffect(() => {
     loadHouseholds();
@@ -603,7 +592,7 @@ export default function HouseholdTabScreen() {
               members.map((member) => (
                 <View key={member.user_id} style={styles.memberRow}>
                   <ThemedText style={styles.memberName}>
-                    {member.display_name ?? "Member"}
+                    {member.display_name ?? member.email?.split("@")[0] ?? "Member"}
                   </ThemedText>
                   <ThemedText style={styles.memberRole}>
                     {member.role}

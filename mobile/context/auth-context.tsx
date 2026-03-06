@@ -7,6 +7,7 @@ import * as Linking from "expo-linking";
 type Profile = {
   user_id: string;
   display_name: string | null;
+  avatar_url: string | null;
   default_household_id: string | null;
 };
 
@@ -41,7 +42,7 @@ const Ctx = createContext<AuthCtx | null>(null);
 async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("user_id, display_name, default_household_id")
+    .select("user_id, display_name, avatar_url, default_household_id")
     .eq("user_id", userId)
     .single();
 
@@ -87,8 +88,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const nextProfile = await ensureProfile(nextSession.user.id);
+    let nextProfile = await ensureProfile(nextSession.user.id);
     const nextMemberships = await fetchMemberships(nextSession.user.id);
+
+    // Sync display_name from auth metadata to profile if profile has none
+    const metaName = (nextSession.user.user_metadata?.display_name ?? "").trim();
+    if (metaName && !nextProfile?.display_name?.trim()) {
+      const { error: updateErr } = await supabase
+        .from("profiles")
+        .update({ display_name: metaName })
+        .eq("user_id", nextSession.user.id);
+      if (!updateErr) {
+        nextProfile = nextProfile
+          ? { ...nextProfile, display_name: metaName }
+          : { user_id: nextSession.user.id, display_name: metaName, avatar_url: null, default_household_id: null };
+      }
+    }
+
     setProfile(nextProfile);
     setMemberships(nextMemberships);
 
@@ -190,7 +206,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signUp = async (email: string, password: string, displayName?: string) => {
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    const trimmedName = (displayName ?? "").trim() || undefined;
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: trimmedName ? { data: { display_name: trimmedName } } : undefined,
+    });
     if (error) return { error: error.message, needsEmailConfirm: false };
 
     const needsEmailConfirm = !data.session;

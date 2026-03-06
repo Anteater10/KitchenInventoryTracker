@@ -1,5 +1,5 @@
 // mobile/components/UniversalHeader.tsx
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View, Pressable, StyleSheet, Modal, TouchableWithoutFeedback, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,6 +7,8 @@ import { BlurView } from "expo-blur";
 import { ThemedText } from "./themed-text";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAuth } from "@/context/auth-context";
+import { Image } from "react-native";
+import { avatarUrlToRenderUrl } from "@/lib/avatar";
 
 interface Props {
   title?: string;
@@ -27,6 +29,13 @@ export default function UniversalHeader({
   const { signOut } = useAuth();
   const colorScheme = useColorScheme() ?? "light";
   const router = useRouter();
+  const { profile } = useAuth();
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const avatarRenderUrl = useMemo(
+    () => avatarUrlToRenderUrl(profile?.avatar_url ?? ""),
+    [profile?.avatar_url]
+  );
 
   const handleProfilePress = () => {
     setIsMenuVisible(true);
@@ -34,24 +43,16 @@ export default function UniversalHeader({
   };
 
   const handleSignOut = () => {
-  setIsMenuVisible(false);
-
-  Alert.alert(
-    "Sign Out",
-    "Are you sure you want to log out of your account?",
-    [
-      {
-        text: "Cancel",
-        style: "cancel",
-      },
-      {
-        text: "Log Out",
-        style: "destructive",
-        onPress: () => signOut(),
-      },
-    ]
-  );
-};
+    setIsMenuVisible(false);
+    Alert.alert(
+      "Sign Out",
+      "Are you sure you want to log out of your account?",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Log Out", style: "destructive", onPress: () => signOut() },
+      ]
+    );
+  };
 
   return (
     <View style={styles.header}>
@@ -73,10 +74,22 @@ export default function UniversalHeader({
         {showProfileButton ? (
           <View>
             <Pressable
-              style={[styles.iconButton, styles.profileButton]}
+              style={[
+                styles.iconButton,
+                styles.profileButton,
+                avatarRenderUrl && !avatarFailed && styles.profileButtonWithAvatar,
+              ]}
               onPress={handleProfilePress}
             >
-              <Ionicons name="person-circle-outline" size={26} color="#2563EB" />
+              {avatarRenderUrl && !avatarFailed ? (
+                <Image
+                  source={{ uri: avatarRenderUrl }}
+                  style={styles.avatarImg}
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <Ionicons name="person-circle-outline" size={26} color="#007AFF" />
+              )}
             </Pressable>
 
             {/* Profile Dropdown Modal */}
@@ -89,11 +102,11 @@ export default function UniversalHeader({
                       tint={colorScheme === "dark" ? "dark" : "light"}
                       style={StyleSheet.absoluteFill}
                     />
-                    <Pressable 
-                      style={styles.menuItem} 
+                    <Pressable
+                      style={styles.menuItem}
                       onPress={() => {
                         setIsMenuVisible(false);
-                        // TODO: NAVIGATE TO PROFILE LOGIC HERE
+                        router.push("/profiles");
                       }}
                     >
                       <Ionicons name="person-outline" size={18} color="#4B5563" />
@@ -171,6 +184,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "rgba(0, 122, 255, 0.1)",
     borderRadius: 20,
+    overflow: "hidden",
   },
   profileButton: {
     borderWidth: 1,
@@ -210,5 +224,16 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: "rgba(150,150,150,0.2)",
     marginHorizontal: 12,
+  },
+  avatarImg: {
+    width: 38,
+    height: 38,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: "rgba(0,122,255,0.35)",
+  },
+  profileButtonWithAvatar: {
+    borderWidth: 0,
+    backgroundColor: "transparent",
   },
 });

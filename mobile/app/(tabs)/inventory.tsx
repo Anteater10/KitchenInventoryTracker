@@ -630,7 +630,9 @@ export default function InventoryScreen() {
                   });
                   setIsManualAddVisible(false);
                 }}
-                onCancel={() => setIsManualAddVisible(false)}
+                onCancel={() => {
+                  requestAnimationFrame(() => setIsManualAddVisible(false));
+                }}
               />
             </ScrollView>
           </View>

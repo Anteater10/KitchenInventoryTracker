@@ -9,7 +9,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 // Small helper so we can test the haptic mapping without needing React Native machinery
 export function fireAddButtonHaptic() {
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+   
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 }
 

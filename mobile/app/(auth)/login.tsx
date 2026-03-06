@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -54,13 +54,42 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [secure, setSecure] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [alert, setAlert] = useState<{
+    type: "error" | "success";
+    text: string;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpSubmitting, setOtpSubmitting] = useState(false);
   const [showOtpSection, setShowOtpSection] = useState(false);
+  const alertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearAlert = () => {
+    if (alertTimerRef.current) {
+      clearTimeout(alertTimerRef.current);
+      alertTimerRef.current = null;
+    }
+    setAlert(null);
+  };
+
+  const showAlert = (type: "error" | "success", text: string) => {
+    if (alertTimerRef.current) {
+      clearTimeout(alertTimerRef.current);
+    }
+    setAlert({ type, text });
+    alertTimerRef.current = setTimeout(() => {
+      setAlert(null);
+      alertTimerRef.current = null;
+    }, 5000);
+  };
+
+  useEffect(
+    () => () => {
+      if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+    },
+    []
+  );
 
   const canSubmit = useMemo(() => {
     return !!email.trim() && !!password && !submitting && !googleSubmitting;
@@ -68,39 +97,36 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      setError("Enter your email and password.");
+      showAlert("error", "Enter your email and password.");
       return;
     }
     setSubmitting(true);
-    setError(null);
-    setMessage(null);
+    clearAlert();
     const err = await signIn(email.trim(), password);
-    if (err) setError(err);
+    if (err) showAlert("error", err);
     setSubmitting(false);
   };
 
   const handleGoogleLogin = async () => {
-    setError(null);
-    setMessage(null);
+    clearAlert();
     setGoogleSubmitting(true);
     const err = await signInWithGoogle();
-    if (err) setError(err);
+    if (err) showAlert("error", err);
     setGoogleSubmitting(false);
   };
 
   const handleSendOtp = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError("Enter your email to receive a one-time code.");
+      showAlert("error", "Enter your email to receive a one-time code.");
       return;
     }
 
     setShowOtpSection(true);
-    setError(null);
-    setMessage(null);
+    clearAlert();
     setOtpSending(true);
     await sendEmailOtp(trimmedEmail);
-    setMessage("If the email exists, a one-time code was sent.");
+    showAlert("success", "If the email exists, a one-time code was sent.");
     setOtpSending(false);
   };
 
@@ -108,15 +134,14 @@ export default function LoginScreen() {
     const trimmedEmail = email.trim();
     const trimmedCode = otpCode.trim();
     if (!trimmedEmail || !trimmedCode) {
-      setError("Enter your email and one-time code.");
+      showAlert("error", "Enter your email and one-time code.");
       return;
     }
 
-    setError(null);
-    setMessage(null);
+    clearAlert();
     setOtpSubmitting(true);
     const err = await signInWithEmailOtp(trimmedEmail, trimmedCode);
-    if (err) setError(err);
+    if (err) showAlert("error", err);
     setOtpSubmitting(false);
   };
 
@@ -129,7 +154,7 @@ export default function LoginScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.container,
-            { paddingTop: showOtpSection ? 70 : 130 },
+            { paddingTop: showOtpSection ? 60 : 130 },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -260,19 +285,19 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
-            {error ? (
+            {alert?.type === "error" ? (
               <View style={styles.errorRow}>
                 <Ionicons name="alert-circle-outline" size={16} color={c.danger} />
                 <ThemedText style={[styles.errorText, { color: c.danger }]}>
-                  {error}
+                  {alert.text}
                 </ThemedText>
               </View>
             ) : null}
-            {message ? (
+            {alert?.type === "success" ? (
               <View style={styles.successRow}>
                 <Ionicons name="checkmark-circle-outline" size={16} color={c.primary} />
                 <ThemedText style={[styles.successText, { color: c.primary }]}>
-                  {message}
+                  {alert.text}
                 </ThemedText>
               </View>
             ) : null}
@@ -440,7 +465,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  successText: { fontSize: 15 },
+  successText: { fontSize: 14 },
 
   primaryBtn: {
     marginTop: 10,

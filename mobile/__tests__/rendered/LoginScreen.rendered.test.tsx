@@ -7,7 +7,7 @@
  */
 
 import React from "react";
-import { render, fireEvent, waitFor } from "@testing-library/react-native";
+import { render, fireEvent, waitFor, act } from "@testing-library/react-native";
 
 // ---------------------------------------------------------------------------
 // Mocks (MUST be before importing the screen)
@@ -64,6 +64,7 @@ import LoginScreen from "@/app/(auth)/login";
 
 describe("LoginScreen (rendered)", () => {
   beforeEach(() => {
+    jest.useRealTimers();
     mockPush.mockReset();
     mockSignIn.mockReset();
     mockSendEmailOtp.mockReset();
@@ -164,6 +165,25 @@ describe("LoginScreen (rendered)", () => {
     await waitFor(() => {
       expect(mockSignInWithEmailOtp).toHaveBeenCalledTimes(1);
       expect(mockSignInWithEmailOtp).toHaveBeenCalledWith("user@example.com", "654321");
+    });
+  });
+
+  it("auto-dismisses alert after 5 seconds", async () => {
+    jest.useFakeTimers();
+    mockSendEmailOtp.mockResolvedValueOnce(null);
+
+    const { getByPlaceholderText, getByText, findByText, queryByText } = render(<LoginScreen />);
+
+    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "user@example.com");
+    fireEvent.press(getByText("Forgot password?"));
+    expect(await findByText("If the email exists, a one-time code was sent.")).toBeTruthy();
+
+    act(() => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    await waitFor(() => {
+      expect(queryByText("If the email exists, a one-time code was sent.")).toBeNull();
     });
   });
 });

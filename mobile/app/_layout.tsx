@@ -19,6 +19,7 @@ import { initializeNotifications, weeklySummaryNotification } from "@/utils/noti
 import { useAuth } from "@/context/auth-context";
 import { ToastProvider } from "@/context/toast-context";
 import * as Notifications from "expo-notifications";
+import { addNotificationToHistory } from "@/utils/notification-history";
 
 function RootLayoutInner() {
   const router = useRouter();
@@ -26,13 +27,22 @@ function RootLayoutInner() {
   const { session, loading } = useAuth();
 
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      void addNotificationToHistory(response.notification);
       const data = response.notification.request.content.data;
       if (data?.type === "weekly_summary") {
         router.replace("/(tabs)");
       }
     });
-    return () => sub.remove();
+
+    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+      void addNotificationToHistory(notification);
+    });
+
+    return () => {
+      responseSub.remove();
+      receivedSub.remove();
+    };
   }, [router]);
 
   useEffect(() => {

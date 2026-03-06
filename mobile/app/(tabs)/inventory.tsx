@@ -487,6 +487,9 @@ export default function InventoryScreen() {
           data={visibleItems}
           keyExtractor={(item) => item.id}
           stickyHeaderIndices={[0]}
+          initialNumToRender={15}
+          maxToRenderPerBatch={10}
+          windowSize={5}
           renderItem={({ item }) => {
             if (!canEdit) {
               return (

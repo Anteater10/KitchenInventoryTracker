@@ -2,7 +2,7 @@
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator, RefreshControl } from "react-native";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import UniversalHeader from "@/components/UniversalHeader";
@@ -44,48 +44,57 @@ export default function HomeScreen() {
   const [insightsCollapsed, setInsightsCollapsed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const summary = items.reduce(
-    (acc, it) => {
-      const daysLeft = calculateDaysToExpiration(it.expiration_date);
-      if (daysLeft === null) {
-        acc.unknown += 1;
-      } else if (daysLeft < 0) {
-        acc.expired += 1;
-      } else if (isWithinWarningBuffer(daysLeft, warningBuffer ?? 3)) {
-        acc.warning += 1;
-      } else {
-        acc.ok += 1;
-      }
-      return acc;
-    },
-    { expired: 0, warning: 0, ok: 0, unknown: 0 },
+  const summary = useMemo(
+    () =>
+      items.reduce(
+        (acc, it) => {
+          const daysLeft = calculateDaysToExpiration(it.expiration_date);
+          if (daysLeft === null) {
+            acc.unknown += 1;
+          } else if (daysLeft < 0) {
+            acc.expired += 1;
+          } else if (isWithinWarningBuffer(daysLeft, warningBuffer ?? 3)) {
+            acc.warning += 1;
+          } else {
+            acc.ok += 1;
+          }
+          return acc;
+        },
+        { expired: 0, warning: 0, ok: 0, unknown: 0 },
+      ),
+    [items, warningBuffer],
   );
 
-  const nextToExpire: NextToExpireItem[] = items
-  .filter((it) => {
-    const d = calculateDaysToExpiration(it.expiration_date);
-    return d !== null && d >= 0;
-  })
-  .map((it) => ({
-    id: it.id,
-    display_name: it.name,
-    expiration_date: it.expiration_date ?? "",
-    days_left: calculateDaysToExpiration(it.expiration_date) ?? 0,
-    quantity: it.quantity,
-    unit: (it as any).unit ?? "ea",
-  }))
-  .sort((a, b) => a.days_left - b.days_left)
-  .slice(0, 5);
+  const nextToExpire: NextToExpireItem[] = useMemo(
+    () =>
+      items
+        .filter((it) => {
+          const d = calculateDaysToExpiration(it.expiration_date);
+          return d !== null && d >= 0;
+        })
+        .map((it) => ({
+          id: it.id,
+          display_name: it.name,
+          expiration_date: it.expiration_date ?? "",
+          days_left: calculateDaysToExpiration(it.expiration_date) ?? 0,
+          quantity: it.quantity,
+          unit: (it as any).unit ?? "ea",
+        }))
+        .sort((a, b) => a.days_left - b.days_left)
+        .slice(0, 5),
+    [items],
+  );
 
-  const totalRemoved =
-    stats != null
-      ? stats.by_status.consumed.total_quantity +
-        stats.by_status.discarded.total_quantity
-      : 0;
-  const savedRatio =
-    totalRemoved > 0 && stats != null
+  const savedRatio = useMemo(() => {
+    const totalRemoved =
+      stats != null
+        ? stats.by_status.consumed.total_quantity +
+          stats.by_status.discarded.total_quantity
+        : 0;
+    return totalRemoved > 0 && stats != null
       ? stats.by_status.consumed.total_quantity / totalRemoved
       : 0.5;
+  }, [stats]);
 
   const hasDiscarded =
     (stats?.top_discarded_items?.length ?? 0) > 0 ||

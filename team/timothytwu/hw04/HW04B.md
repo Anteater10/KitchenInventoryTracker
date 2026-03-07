@@ -3,8 +3,8 @@
 ## Q3 GitHub Folder(s)
 
 Primary HW04 folder:
-- `team/timothytwu`
-- `team/timothytwu/HW04B.md` explains the overall structure of this HW04 submission folder.
+- `team/timothytwu/HW04`
+- `team/timothytwu/HW04/HW04B.md` explains the overall structure of this HW04 submission folder.
 
 Main folders containing implementation contributions:
 - `mobile/app/(tabs)/`
@@ -23,7 +23,7 @@ Related Pull Requests:
 - https://github.com/ucsb-cs184-w26/team12-KIT/pull/289
 
 Pull Requests contain videos of improved user flow and screenshots of new components and features.
-Before and after folders (`team/timothytwu/before` and `team/timothytwu/after`) contain screenshots of said flows and features.
+Before and after folders (`team/timothytwu/HW04/before` and `team/timothytwu/HW04/after`) contain screenshots of said flows and features.
 
 ## Q4 Scope and Purpose
 

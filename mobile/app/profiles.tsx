@@ -4,6 +4,8 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -123,6 +125,10 @@ function ProfilesInner() {
         showNotificationButton={false}
       />
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -468,6 +474,7 @@ function ProfilesInner() {
             {deleteAccountStatus ? <Text style={styles.successText}>{deleteAccountStatus}</Text> : null}
           </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </ThemedView>
   );
 }

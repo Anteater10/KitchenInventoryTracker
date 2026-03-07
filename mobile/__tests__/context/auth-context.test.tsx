@@ -28,6 +28,8 @@ jest.mock("@/lib/supabase", () => {
   const mockSupabaseAuth = {
     getSession: jest.fn().mockResolvedValue({ data: { session: null } }),
     signInWithPassword: jest.fn(),
+    signInWithOtp: jest.fn(),
+    verifyOtp: jest.fn(),
     signUp: jest.fn(),
     signOut: jest.fn(),
     onAuthStateChange: jest.fn().mockReturnValue({
@@ -52,6 +54,8 @@ const { mockSupabaseAuth } = jest.requireMock("@/lib/supabase") as {
   mockSupabaseAuth: {
     getSession: jest.Mock;
     signInWithPassword: jest.Mock;
+    signInWithOtp: jest.Mock;
+    verifyOtp: jest.Mock;
     signUp: jest.Mock;
     signOut: jest.Mock;
     onAuthStateChange: jest.Mock;
@@ -155,5 +159,75 @@ describe("AuthProvider signUp", () => {
       error: null,
       needsEmailConfirm: true,
     });
+  });
+});
+
+describe("AuthProvider email OTP", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSupabaseAuth.getSession.mockResolvedValue({ data: { session: null } });
+  });
+
+  it("returns error message when signInWithOtp fails", async () => {
+    mockSupabaseAuth.signInWithOtp.mockResolvedValueOnce({
+      error: { message: "Unable to send one-time code" },
+    });
+
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.sendEmailOtp("user@example.com");
+
+    expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledWith({
+      email: "user@example.com",
+      options: { shouldCreateUser: false },
+    });
+    expect(otpResult).toBe("Unable to send one-time code");
+  });
+
+  it("returns null when signInWithOtp succeeds", async () => {
+    mockSupabaseAuth.signInWithOtp.mockResolvedValueOnce({
+      error: null,
+    });
+
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.sendEmailOtp("user@example.com");
+
+    expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(otpResult).toBeNull();
+  });
+
+  it("returns error message when verifyOtp fails", async () => {
+    mockSupabaseAuth.verifyOtp.mockResolvedValueOnce({
+      error: { message: "Invalid one-time code" },
+    });
+
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.signInWithEmailOtp("user@example.com", "12345678");
+
+    expect(mockSupabaseAuth.verifyOtp).toHaveBeenCalledWith({
+      email: "user@example.com",
+      token: "12345678",
+      type: "email",
+    });
+    expect(otpResult).toBe("Invalid one-time code");
+  });
+
+  it("returns null when verifyOtp succeeds", async () => {
+    mockSupabaseAuth.verifyOtp.mockResolvedValueOnce({
+      error: null,
+    });
+
+    const result = renderAuthProvider();
+    await waitFor(() => expect(result.current).toBeTruthy());
+
+    const otpResult = await result.current!.signInWithEmailOtp("user@example.com", "12345678");
+
+    expect(mockSupabaseAuth.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(otpResult).toBeNull();
   });
 });

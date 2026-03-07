@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -45,17 +45,51 @@ const getColors = (scheme: Scheme) => {
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, sendEmailOtp, signInWithEmailOtp, signInWithGoogle } = useAuth();
 
   const scheme = (useColorScheme() ?? "light") as Scheme;
   const c = getColors(scheme);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [secure, setSecure] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [alert, setAlert] = useState<{
+    type: "error" | "success";
+    text: string;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpSubmitting, setOtpSubmitting] = useState(false);
+  const [showOtpSection, setShowOtpSection] = useState(false);
+  const alertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearAlert = () => {
+    if (alertTimerRef.current) {
+      clearTimeout(alertTimerRef.current);
+      alertTimerRef.current = null;
+    }
+    setAlert(null);
+  };
+
+  const showAlert = (type: "error" | "success", text: string) => {
+    if (alertTimerRef.current) {
+      clearTimeout(alertTimerRef.current);
+    }
+    setAlert({ type, text });
+    alertTimerRef.current = setTimeout(() => {
+      setAlert(null);
+      alertTimerRef.current = null;
+    }, 5000);
+  };
+
+  useEffect(
+    () => () => {
+      if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+    },
+    []
+  );
 
   const canSubmit = useMemo(() => {
     return !!email.trim() && !!password && !submitting && !googleSubmitting;
@@ -63,22 +97,52 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      setError("Enter your email and password.");
+      showAlert("error", "Enter your email and password.");
       return;
     }
     setSubmitting(true);
-    setError(null);
+    clearAlert();
     const err = await signIn(email.trim(), password);
-    if (err) setError(err);
+    if (err) showAlert("error", err);
     setSubmitting(false);
   };
 
   const handleGoogleLogin = async () => {
-    setError(null);
+    clearAlert();
     setGoogleSubmitting(true);
     const err = await signInWithGoogle();
-    if (err) setError(err);
+    if (err) showAlert("error", err);
     setGoogleSubmitting(false);
+  };
+
+  const handleSendOtp = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      showAlert("error", "Enter your email to receive a one-time code.");
+      return;
+    }
+
+    setShowOtpSection(true);
+    clearAlert();
+    setOtpSending(true);
+    await sendEmailOtp(trimmedEmail);
+    showAlert("success", "If the email exists, a one-time code was sent.");
+    setOtpSending(false);
+  };
+
+  const handleOtpLogin = async () => {
+    const trimmedEmail = email.trim();
+    const trimmedCode = otpCode.trim();
+    if (!trimmedEmail || !trimmedCode) {
+      showAlert("error", "Enter your email and one-time code.");
+      return;
+    }
+
+    clearAlert();
+    setOtpSubmitting(true);
+    const err = await signInWithEmailOtp(trimmedEmail, trimmedCode);
+    if (err) showAlert("error", err);
+    setOtpSubmitting(false);
   };
 
   return (
@@ -88,9 +152,13 @@ export default function LoginScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.container}
+          contentContainerStyle={[
+            styles.container,
+            { paddingTop: showOtpSection ? 60 : 130 },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          scrollEnabled={false}
         >
           <View style={styles.header}>
             <View
@@ -179,15 +247,84 @@ export default function LoginScreen() {
                   />
                 </Pressable>
               </View>
+              <Pressable
+                style={[styles.forgotBtn, otpSending && styles.btnDisabled]}
+                onPress={handleSendOtp}
+                disabled={otpSending || otpSubmitting || submitting || googleSubmitting}
+              >
+                <ThemedText style={[styles.forgotText, { color: c.link }]}>
+                  {otpSending ? "Sending one-time code..." : "Forgot password?"}
+                </ThemedText>
+              </Pressable>
             </View>
 
-            {error ? (
+            {showOtpSection ? (
+              <View style={styles.field}>
+                <ThemedText style={[styles.label, { color: c.text }]}>One-time code</ThemedText>
+                <View
+                  style={[
+                    styles.inputWrap,
+                    { backgroundColor: c.inputBg, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons
+                    name="key-outline"
+                    size={18}
+                    color={c.icon}
+                    style={styles.leftIcon}
+                  />
+                  <TextInput
+                    value={otpCode}
+                    onChangeText={setOtpCode}
+                    keyboardType="number-pad"
+                    style={[styles.input, { color: c.text }]}
+                    placeholder="12345678"
+                    placeholderTextColor={c.placeholder}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {alert?.type === "error" ? (
               <View style={styles.errorRow}>
                 <Ionicons name="alert-circle-outline" size={16} color={c.danger} />
                 <ThemedText style={[styles.errorText, { color: c.danger }]}>
-                  {error}
+                  {alert.text}
                 </ThemedText>
               </View>
+            ) : null}
+            {alert?.type === "success" ? (
+              <View style={styles.successRow}>
+                <Ionicons name="checkmark-circle-outline" size={16} color={c.primary} />
+                <ThemedText style={[styles.successText, { color: c.primary }]}>
+                  {alert.text}
+                </ThemedText>
+              </View>
+            ) : null}
+
+            {showOtpSection ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  { borderColor: c.primary },
+                  (!email.trim() || !otpCode.trim() || otpSubmitting) && styles.btnDisabled,
+                  pressed &&
+                    !!email.trim() &&
+                    !!otpCode.trim() &&
+                    !otpSubmitting &&
+                    styles.btnPressed,
+                ]}
+                onPress={handleOtpLogin}
+                disabled={!email.trim() || !otpCode.trim() || otpSubmitting}
+              >
+                {otpSubmitting ? (
+                  <ActivityIndicator color={c.primary} />
+                ) : (
+                  <ThemedText style={[styles.secondaryText, { color: c.primary }]}>
+                    Sign in with code
+                  </ThemedText>
+                )}
+              </Pressable>
             ) : null}
 
             <Pressable
@@ -268,9 +405,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
 
   container: {
-    paddingTop: 130,
     paddingHorizontal: 20,
-    paddingBottom: 28,
+    paddingBottom: 0,
     flexGrow: 1,
   },
 
@@ -311,6 +447,8 @@ const styles = StyleSheet.create({
   leftIcon: { marginRight: 8 },
   input: { flex: 1, fontSize: 16 },
   rightIconBtn: { paddingLeft: 10 },
+  forgotBtn: { alignSelf: "flex-end", marginTop: 8, paddingVertical: 2 },
+  forgotText: { fontSize: 12, fontWeight: "700" },
 
   errorRow: {
     marginTop: 6,
@@ -319,15 +457,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  errorText: {},
+  errorText: { fontSize: 15 },
+  successRow: {
+    marginTop: 6,
+    marginBottom: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  successText: { fontSize: 14 },
 
   primaryBtn: {
-    marginTop: 14,
+    marginTop: 10,
     paddingVertical: 12,
     borderRadius: 14,
     alignItems: "center",
   },
   primaryText: { fontWeight: "800" },
+  secondaryBtn: {
+    marginTop: 4,
+    paddingVertical: 12,
+    borderRadius: 14,
+    alignItems: "center",
+    borderWidth: 1,
+  },
+  secondaryText: { fontWeight: "800" },
   btnDisabled: { opacity: 0.55 },
   btnPressed: { transform: [{ scale: 0.99 }] },
 

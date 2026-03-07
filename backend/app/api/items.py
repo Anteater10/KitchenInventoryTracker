@@ -91,9 +91,10 @@ def create_item(payload: NewItemBody, request: Request):
         "status": "active",
         "created_by": user_id,
     }
+    svc = m.get_service_headers()
     r = requests.post(
         f"{m.SUPABASE_URL}/rest/v1/inventory_items",
-        headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
+        headers={**svc, "Content-Type": "application/json", "Prefer": "return=representation"},
         json=insert_body,
         timeout=8,
     )
@@ -196,9 +197,10 @@ def delete_item(item_id: str, request: Request):
         return JSONResponse(
             status_code=403, content={"ok": False, "message": "Viewers cannot delete items."}
         )
+    svc = m.get_service_headers()
     r = requests.delete(
         f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
-        headers={**headers, "Prefer": "return=minimal"},
+        headers={**svc, "Prefer": "return=minimal"},
         timeout=5,
     )
     if r.status_code not in (200, 204):
@@ -257,9 +259,10 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         val = update_data.get(key)
         if isinstance(val, date):
             update_data[key] = val.isoformat()
+    svc = m.get_service_headers()
     r = requests.patch(
-        f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
-        headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
+        f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id,display_name,canonical_name,quantity,unit,purchase_date,expiration_date,category,category_id,status",
+        headers={**svc, "Content-Type": "application/json", "Prefer": "return=representation"},
         json=update_data,
         timeout=5,
     )

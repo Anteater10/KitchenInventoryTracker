@@ -399,7 +399,7 @@ def get_household_inventory(household_id: str, request: Request):
     if error:
         return error
     r = requests.get(
-        f"{m.SUPABASE_URL}/rest/v1/inventory_items?household_id=eq.{household_id}&status=eq.active",
+        f"{m.SUPABASE_URL}/rest/v1/inventory_items?household_id=eq.{household_id}&status=eq.active&select=id,household_id,display_name,canonical_name,quantity,unit,purchase_date,expiration_date,category,category_id,status,created_by,created_at",
         headers=headers,
         timeout=5,
     )
@@ -426,17 +426,9 @@ def get_household_inventory(household_id: str, request: Request):
                 if name:
                     names_by_id[p["user_id"]] = name
 
-        missing = [uid for uid in creator_ids if uid not in names_by_id]
-        for uid in missing:
-            auth_r = requests.get(
-                f"{m.SUPABASE_URL}/auth/v1/admin/users/{uid}",
-                headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
-                timeout=5,
-            )
-            if auth_r.status_code == 200:
-                email = auth_r.json().get("email") or ""
-                if email:
-                    names_by_id[uid] = email.split("@")[0]
+        # Creators without a profile display_name remain unnamed.
+        # Previously this made N individual auth API calls to get email prefixes —
+        # that N+1 pattern is removed in favor of the batch profiles fetch above.
 
     for it in items:
         it["added_by_display_name"] = (
@@ -704,6 +696,7 @@ def recipes_using_expiring_inventory(
         build_inventory_totals,
         recipe_has_sufficient_inventory,
         find_inventory_key,
+        normalize_ingredient_name,
     )
 
     expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
@@ -748,7 +741,7 @@ def recipes_using_expiring_inventory(
     inv_totals = build_inventory_totals(inventory_items)
     all_keys = list(inv_totals.keys())
     expiring_keys = {
-        ((it.get("canonical_name") or it.get("display_name") or "").strip().lower())
+        normalize_ingredient_name(it.get("canonical_name") or it.get("display_name"))
         for it in expiring_items
         if (it.get("canonical_name") or it.get("display_name"))
     }

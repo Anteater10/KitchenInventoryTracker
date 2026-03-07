@@ -127,6 +127,11 @@ export default function ItemForm(props: ItemFormProps) {
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const applyUnitChange = (nextUnit: Unit) => {
+    setDraftUnit(nextUnit);
+    setUnit(nextUnit);
+  };
+
   const prefillData = isAdd ? props.prefillData : undefined;
   useEffect(() => {
     if (!isAdd || !prefillData) return;
@@ -345,6 +350,7 @@ export default function ItemForm(props: ItemFormProps) {
             ? data.item.category
             : UNCATEGORIZED_LABEL,
         quantity: data.item.quantity,
+        unit: data.item.unit,
         purchase_date: data.item.purchase_date,
         expiration_date: data.item.expiration_date ?? null,
       };
@@ -395,7 +401,8 @@ export default function ItemForm(props: ItemFormProps) {
   };
 
   const wrapperStyle = [styles.wrapper, { backgroundColor: "transparent" }];
-  const cardStyle = [styles.card, { backgroundColor: theme.background }];
+  const cardScrollStyle = [styles.cardScroll, { backgroundColor: theme.background }];
+  const cardContentStyle = [styles.cardContent];
   const titleStyle = [styles.title, { color: theme.text }];
   const labelStyle = [styles.label, { color: isDark ? labelColorDark : labelColorLight }];
   const inputStyle = [
@@ -447,7 +454,7 @@ export default function ItemForm(props: ItemFormProps) {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={wrapperStyle}>
-      <View style={cardStyle}>
+      <ScrollView style={cardScrollStyle} contentContainerStyle={cardContentStyle} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
           <Text style={titleStyle}>{isAdd ? "Add Item" : "Edit Item"}</Text>
           {isAdd && !isScanEdit ? (
@@ -604,8 +611,8 @@ export default function ItemForm(props: ItemFormProps) {
           ) : (
             <View style={styles.unitPickerWrap}>
               <Picker
-                selectedValue={draftUnit}
-                onValueChange={(val) => setDraftUnit(val as Unit)}
+                selectedValue={unit}
+                onValueChange={(val) => applyUnitChange(val as Unit)}
                 style={{ height: 216, backgroundColor: theme.background }}
                 itemStyle={{ color: theme.text }}
               >
@@ -710,15 +717,17 @@ export default function ItemForm(props: ItemFormProps) {
             </Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1, padding: 0 },
-  card: {
+  cardScroll: {
     borderRadius: 16,
+  },
+  cardContent: {
     padding: 20,
     gap: 12,
   },

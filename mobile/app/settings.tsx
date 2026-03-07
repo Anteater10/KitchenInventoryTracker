@@ -15,7 +15,7 @@ import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
 import { useFocusEffect } from "@react-navigation/native";
-import { Switch, Platform, Modal } from "react-native";
+import { Switch, Platform, Modal, KeyboardAvoidingView } from "react-native";
 import { ThemedView } from "@/components/themed-view";
 import { ThemedText } from "@/components/themed-text";
 import { useSettings } from "@/context/settings-context";
@@ -319,21 +319,28 @@ export default function SettingsScreen() {
   };
 
   return (
+  <TouchableWithoutFeedback
+    onPress={dismissKeyboardAndBlur}
+    testID="settings-screen-touch-dismiss"
+  >
     <ThemedView style={styles.container}>
-      <UniversalHeader 
-        title="Settings" 
-        subtitle="Preferences" 
+      <UniversalHeader
+        title="Settings"
+        subtitle="Preferences"
         showBackButton={true}
         showNotificationButton={false}
       />
-      <ScrollView
-        style={styles.content}
-        contentContainerStyle={styles.contentInner}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        onScrollBeginDrag={dismissKeyboardAndBlur}
-        testID="settings-screen-touch-dismiss"
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentInner}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onScrollBeginDrag={dismissKeyboardAndBlur}
+        >
           <View style={styles.section}>
             <ThemedText style={styles.sectionTitle}>
               Warning buffer (days)
@@ -379,7 +386,7 @@ export default function SettingsScreen() {
                 onPress={isSaving ? undefined : handleSave}
                 testID="save-warning-buffer-button"
               >
-                 <Text style={styles.saveButtonText}>
+                <Text style={styles.saveButtonText}>
                   {isSaving ? "Saving..." : "Save"}
                 </Text>
               </Pressable>
@@ -585,7 +592,8 @@ export default function SettingsScreen() {
               </>
             )}
           </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <Modal
         visible={editingCategory != null}
@@ -701,8 +709,8 @@ export default function SettingsScreen() {
         </Modal>
       )}
     </ThemedView>
-  );
-}
+  </TouchableWithoutFeedback>
+);
 
 const styles = StyleSheet.create({
   container: {

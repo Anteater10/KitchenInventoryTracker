@@ -6,7 +6,7 @@ Checks daily for items expiring soon and logs notifications.
 
 import os
 import requests
-from datetime import date, timedelta
+from datetime import date
 from typing import List, Dict
 import logging
 
@@ -31,7 +31,6 @@ def get_expiring_items(days_ahead: int = 7) -> List[Dict]:
         return []
 
     today = date.today()
-    threshold_date = today + timedelta(days=days_ahead)
 
     # Query Supabase for items expiring between today and threshold_date
     # Using PostgreSQL date range query
@@ -95,37 +94,26 @@ def check_and_notify_expiring_items():
     """
     logger.info("Starting daily expiration check...")
 
-    # Check items expiring in 7 days (early warning)
-    items_7_days = get_expiring_items(days_ahead=7)
+    # Single query for all items expiring within 7 days, then bucket by urgency
+    all_expiring = get_expiring_items(days_ahead=7)
 
-    # Check items expiring in 3 days (urgent)
-    items_3_days = get_expiring_items(days_ahead=3)
-
-    # Check items expiring today or already expired
-    items_expired = get_expiring_items(days_ahead=0)
+    items_expired = [it for it in all_expiring if it["days_until_expiration"] == 0]
+    items_3_days = [it for it in all_expiring if it["days_until_expiration"] <= 3]
+    items_7_days = all_expiring  # all are within 7 days
 
     # Group by household for better notification batching
-    households_7_days = {}
-    households_3_days = {}
-    households_expired = {}
+    households_7_days: dict = {}
+    households_3_days: dict = {}
+    households_expired: dict = {}
 
     for item in items_7_days:
-        h_id = item["household_id"]
-        if h_id not in households_7_days:
-            households_7_days[h_id] = []
-        households_7_days[h_id].append(item)
+        households_7_days.setdefault(item["household_id"], []).append(item)
 
     for item in items_3_days:
-        h_id = item["household_id"]
-        if h_id not in households_3_days:
-            households_3_days[h_id] = []
-        households_3_days[h_id].append(item)
+        households_3_days.setdefault(item["household_id"], []).append(item)
 
     for item in items_expired:
-        h_id = item["household_id"]
-        if h_id not in households_expired:
-            households_expired[h_id] = []
-        households_expired[h_id].append(item)
+        households_expired.setdefault(item["household_id"], []).append(item)
 
     # Log notifications (in production, you'd send push notifications here)
     total_notifications = 0

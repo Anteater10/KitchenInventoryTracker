@@ -33,6 +33,10 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => mockAuthValue,
 }));
 
+jest.mock("@/hooks/use-inventory-realtime", () => ({
+  useInventoryRealtime: jest.fn(),
+}));
+
 // Defer requiring inventory-context until after globals (like __DEV__) are set.
 let InventoryProvider: any;
 let useInventory: any;
@@ -114,12 +118,12 @@ describe("InventoryProvider fetchInventory", () => {
 
 describe("InventoryProvider stats helpers", () => {
   it("exposes usable stats invalidation and caching functions", async () => {
-    const { current } = renderInventoryProvider();
+    const result = renderInventoryProvider();
 
-    await waitFor(() => expect(current).toBeTruthy());
+    await waitFor(() => expect(result.current).toBeTruthy());
 
-    expect(typeof current!.invalidateStats).toBe("function");
-    expect(typeof current!.setCachedWeeklyStats).toBe("function");
+    expect(typeof result.current!.invalidateStats).toBe("function");
+    expect(typeof result.current!.setCachedWeeklyStats).toBe("function");
 
     const stats = {
       consumedCount: 1,
@@ -131,8 +135,8 @@ describe("InventoryProvider stats helpers", () => {
     } as any;
 
     act(() => {
-      current!.invalidateStats();
-      current!.setCachedWeeklyStats(stats, "hh-1", 0);
+      result.current!.invalidateStats();
+      result.current!.setCachedWeeklyStats(stats, "hh-1", 0);
     });
   });
 });

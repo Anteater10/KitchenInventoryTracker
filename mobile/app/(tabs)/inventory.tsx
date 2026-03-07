@@ -45,7 +45,14 @@ import { useToast } from "@/context/toast-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const FILTER_ALL = "ALL";
-const FILTER_UNCATEGORIZED = "UNCATEGORIZED";
+const FILTER_OTHER = "OTHER"; // Catch-all: items with category_id null or Other
+
+const formatNaturalList = (values: string[]): string => {
+  if (values.length === 0) return "";
+  if (values.length === 1) return values[0];
+  if (values.length === 2) return `${values[0]} and ${values[1]}`;
+  return `${values.slice(0, -1).join(", ")}, and ${values[values.length - 1]}`;
+};
 
 export default function InventoryScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -115,34 +122,41 @@ export default function InventoryScreen() {
   }, []);
 
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string>(FILTER_ALL);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([
+    FILTER_ALL,
+  ]);
+  const otherCategoryId = categories.find((c) => c.name === "Other")?.id ?? null;
   const categoryFilters = useMemo(
     () => [
       { id: FILTER_ALL, name: "All" },
-      { id: FILTER_UNCATEGORIZED, name: UNCATEGORIZED_LABEL },
-      ...categories.map((c) => ({ id: c.id, name: c.name })),
+      { id: FILTER_OTHER, name: "Other" },
+      ...categories.filter((c) => c.name !== "Other").map((c) => ({ id: c.id, name: c.name })),
     ],
     [categories]
   );
 
   useEffect(() => {
-    if (
-      selectedCategory !== FILTER_ALL &&
-      selectedCategory !== FILTER_UNCATEGORIZED &&
-      !categories.some((c) => c.id === selectedCategory)
-    ) {
-      setSelectedCategory(FILTER_ALL);
-    }
-  }, [categories, selectedCategory]);
+    setSelectedCategories((prev) => {
+      const validIds = new Set(categories.map((c) => c.id));
+      const next = prev.filter(
+        (id) => id === FILTER_ALL || id === FILTER_OTHER || validIds.has(id),
+      );
+      return next.length > 0 ? next : [FILTER_ALL];
+    });
+  }, [categories]);
 
   const visibleItems = useMemo(() => {
     let items = [...inventoryItems];
 
-    // filter by category
-    if (selectedCategory === FILTER_UNCATEGORIZED) {
-      items = items.filter((item) => item.category_id == null);
-    } else if (selectedCategory !== FILTER_ALL) {
-      items = items.filter((item) => item.category_id === selectedCategory);
+    // filter by selected categories
+    if (!selectedCategories.includes(FILTER_ALL)) {
+      items = items.filter((item) => {
+        const matchesOther =
+          selectedCategories.includes(FILTER_OTHER) &&
+          (item.category_id == null || item.category_id === otherCategoryId);
+        const matchesExact = selectedCategories.includes(item.category_id ?? "");
+        return matchesOther || matchesExact;
+      });
     }
 
     // filter by search query
@@ -167,14 +181,45 @@ export default function InventoryScreen() {
     }
 
     return sortItems(items, sortKey);
-  }, [inventoryItems, sortKey, searchQuery, dateAddedMap, selectedCategory]);
+  }, [inventoryItems, sortKey, searchQuery, dateAddedMap, selectedCategories, otherCategoryId]);
+
+  const emptyStateText = useMemo(() => {
+    if (inventoryItems.length === 0) {
+      return {
+        title: "Your kitchen is empty!",
+        subtitle: "Add some items to start tracking!",
+      };
+    }
+
+    const activeCategoryIds = selectedCategories.filter((id) => id !== FILTER_ALL);
+    if (activeCategoryIds.length > 0) {
+      const selectedNames = activeCategoryIds.map((id) => {
+        const categoryName = categoryFilters.find((category) => category.id === id)?.name ?? "Category";
+        return categoryName === "Other" ? "other items" : categoryName.toLowerCase();
+      });
+
+      const categoryList = formatNaturalList(selectedNames);
+      const usesSingularVerb =
+        selectedNames.length === 1 && selectedNames[0] !== "other items";
+
+      return {
+        title: `Your ${categoryList} ${usesSingularVerb ? "is" : "are"} empty!`,
+        subtitle: "Try another category or add items to your kitchen.",
+      };
+    }
+
+    return {
+      title: "No items match your current filters.",
+      subtitle: "Try adjusting your search or category filters.",
+    };
+  }, [inventoryItems.length, selectedCategories, categoryFilters]);
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
-      <ThemedText style={styles.emptyTitle}>Your kitchen is empty!</ThemedText>
-      <ThemedText style={styles.emptySubtitle}>
-        Add some items to start tracking!
+      <ThemedText style={[styles.emptyTitle, styles.emptyTitleCentered]}>
+        {emptyStateText.title}
       </ThemedText>
+      <ThemedText style={styles.emptySubtitle}>{emptyStateText.subtitle}</ThemedText>
     </View>
   );
 
@@ -208,6 +253,7 @@ export default function InventoryScreen() {
           category_id: data.item.category_id ?? null,
           category: data.item.category ?? UNCATEGORIZED_LABEL,
           quantity: data.item.quantity,
+          unit: data.item.unit,
           purchase_date: data.item.purchase_date,
           expiration_date: data.item.expiration_date,
         };
@@ -410,12 +456,26 @@ export default function InventoryScreen() {
     );
   };
 
-  const toggleCategory = (categoryKey: string) => {
-    if (selectedCategory === categoryKey) {
-      setSelectedCategory(FILTER_ALL);
-    } else {
-      setSelectedCategory(categoryKey);
+  const selectCategory = (categoryKey: string) => {
+    if (categoryKey === FILTER_ALL) {
+      setSelectedCategories([FILTER_ALL]);
+      return;
     }
+
+    setSelectedCategories((prev) => {
+      const withoutAll = prev.filter((id) => id !== FILTER_ALL);
+      if (withoutAll.includes(categoryKey)) {
+        return withoutAll;
+      }
+      return [...withoutAll, categoryKey];
+    });
+  };
+
+  const removeCategory = (categoryKey: string) => {
+    setSelectedCategories((prev) => {
+      const next = prev.filter((id) => id !== categoryKey && id !== FILTER_ALL);
+      return next.length > 0 ? next : [FILTER_ALL];
+    });
   };
 
   return (
@@ -428,7 +488,7 @@ export default function InventoryScreen() {
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar}>
           {categoryFilters.map((cat) => {
-            const isActive = selectedCategory === cat.id;
+            const isActive = selectedCategories.includes(cat.id);
             const icon = getCategoryIcon(cat.name);
             const activePillForeground =
               colorScheme === "light" ? "#111827" : "white";
@@ -436,7 +496,7 @@ export default function InventoryScreen() {
             return (
               <Pressable
                 key={cat.id}
-                onPress={() => toggleCategory(cat.id)}
+                onPress={() => selectCategory(cat.id)}
                 style={[
                   styles.filterPill,
                   isActive && styles.filterPillActive,
@@ -460,13 +520,21 @@ export default function InventoryScreen() {
                     {cat.name}
                   </ThemedText>
                   
-                  {isActive && (
-                    <Ionicons 
-                      name="close-circle" 
-                      size={14} 
-                      color={activePillForeground} 
-                      style={styles.closeIcon} 
-                    />
+                  {isActive && cat.id !== FILTER_ALL && (
+                    <Pressable
+                      onPress={(event) => {
+                        event.stopPropagation();
+                        removeCategory(cat.id);
+                      }}
+                      hitSlop={6}
+                    >
+                      <Ionicons
+                        name="close-circle"
+                        size={14}
+                        color={activePillForeground}
+                        style={styles.closeIcon}
+                      />
+                    </Pressable>
                   )}
                 </View>
               </Pressable>
@@ -484,6 +552,9 @@ export default function InventoryScreen() {
           data={visibleItems}
           keyExtractor={(item) => item.id}
           stickyHeaderIndices={[0]}
+          initialNumToRender={15}
+          maxToRenderPerBatch={10}
+          windowSize={5}
           renderItem={({ item }) => {
             if (!canEdit) {
               return (
@@ -758,6 +829,7 @@ const styles = StyleSheet.create({
   },
   emptyContainer: { marginTop: 100, alignItems: "center" },
   emptyTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 8 },
+  emptyTitleCentered: { textAlign: "center" },
   emptySubtitle: { fontSize: 14, opacity: 0.6, textAlign: "center" },
   sheetHeader: {
     flexDirection: "row",

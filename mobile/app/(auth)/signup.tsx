@@ -100,6 +100,7 @@ export default function SignupScreen() {
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          scrollEnabled={false}
         >
           <View style={styles.header}>
             <View

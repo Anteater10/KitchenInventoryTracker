@@ -7,6 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.services.categories import resolve_item_category
+
 router = APIRouter()
 
 
@@ -71,7 +73,7 @@ def create_item(payload: NewItemBody, request: Request):
         inferred_days = m.infer_default_expiration_days(payload.name.strip().lower())
         if inferred_days is not None:
             expiration = purchase_date + timedelta(days=inferred_days)
-    resolved_category_id, resolved_category_name, cat_error = m.resolve_item_category(
+    resolved_category_id, resolved_category_name, cat_error = resolve_item_category(
         payload.household_id, payload.category_id, payload.category
     )
     if cat_error:
@@ -89,9 +91,10 @@ def create_item(payload: NewItemBody, request: Request):
         "status": "active",
         "created_by": user_id,
     }
+    svc = m.get_service_headers()
     r = requests.post(
         f"{m.SUPABASE_URL}/rest/v1/inventory_items",
-        headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
+        headers={**svc, "Content-Type": "application/json", "Prefer": "return=representation"},
         json=insert_body,
         timeout=8,
     )
@@ -194,9 +197,10 @@ def delete_item(item_id: str, request: Request):
         return JSONResponse(
             status_code=403, content={"ok": False, "message": "Viewers cannot delete items."}
         )
+    svc = m.get_service_headers()
     r = requests.delete(
         f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
-        headers={**headers, "Prefer": "return=minimal"},
+        headers={**svc, "Prefer": "return=minimal"},
         timeout=5,
     )
     if r.status_code not in (200, 204):
@@ -242,7 +246,7 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         )
     update_data = payload.model_dump(exclude_unset=True)
     if "category_id" in update_data or "category" in update_data:
-        resolved_id, resolved_name, cat_error = m.resolve_item_category(
+        resolved_id, resolved_name, cat_error = resolve_item_category(
             item_household_id,
             update_data.get("category_id"),
             update_data.get("category"),
@@ -255,9 +259,10 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
         val = update_data.get(key)
         if isinstance(val, date):
             update_data[key] = val.isoformat()
+    svc = m.get_service_headers()
     r = requests.patch(
-        f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}",
-        headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
+        f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{item_id}&select=id,display_name,canonical_name,quantity,unit,purchase_date,expiration_date,category,category_id,status",
+        headers={**svc, "Content-Type": "application/json", "Prefer": "return=representation"},
         json=update_data,
         timeout=5,
     )

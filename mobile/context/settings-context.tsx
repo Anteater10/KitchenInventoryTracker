@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { useColorScheme as useRNColorScheme } from "react-native";
@@ -100,17 +101,30 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const value: SettingsContextValue = {
-    warningBuffer,
-    setWarningBuffer: handleSetWarningBuffer,
-    notificationsEnabled,
-    setNotificationsEnabled: handleSetNotificationsEnabled,
-    notificationTime,
-    setNotificationTime: handleSetNotificationTime,
-    themePreference,
-    setThemePreference: handleSetThemePreference,
-    refreshSettings,
-  };
+  const value = useMemo<SettingsContextValue>(
+    () => ({
+      warningBuffer,
+      setWarningBuffer: handleSetWarningBuffer,
+      notificationsEnabled,
+      setNotificationsEnabled: handleSetNotificationsEnabled,
+      notificationTime,
+      setNotificationTime: handleSetNotificationTime,
+      themePreference,
+      setThemePreference: handleSetThemePreference,
+      refreshSettings,
+    }),
+    [
+      warningBuffer,
+      notificationsEnabled,
+      notificationTime,
+      themePreference,
+      handleSetWarningBuffer,
+      handleSetNotificationsEnabled,
+      handleSetNotificationTime,
+      handleSetThemePreference,
+      refreshSettings,
+    ],
+  );
 
   return (
     <SettingsContext.Provider value={value}>

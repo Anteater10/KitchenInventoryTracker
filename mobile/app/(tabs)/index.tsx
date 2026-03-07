@@ -2,12 +2,12 @@
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator, RefreshControl } from "react-native";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import UniversalHeader from "@/components/UniversalHeader";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
-import type { NextToExpireItem, WeeklyStats } from "@/types/stats";
+import type { NextToExpireItem, WeeklyStats, RecipeSuggestion } from "@/types/stats";
 import {
   calculateDaysToExpiration,
   isWithinWarningBuffer,
@@ -15,10 +15,10 @@ import {
 import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 import WeeklyInsightsSection from "@/components/insights/WeeklyInsightsSection";
 import TopPrioritiesCard from "@/components/TopPrioritiesCard";
+import RecipeSuggestionsCard from "@/components/insights/RecipeSuggestionsCard";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -33,107 +33,172 @@ export default function HomeScreen() {
     cachedWeeklyStatsInvalidationVersion,
     setCachedWeeklyStats,
   } = useInventory();
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const { warningBuffer } = useSettings();
-  const colorScheme = useColorScheme() ?? "light";
-  // const colors = Colors[colorScheme];
+
   const [stats, setStats] = useState<WeeklyStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
-  const { session } = useAuth();
   const [insightsCollapsed, setInsightsCollapsed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [recipes, setRecipes] = useState<RecipeSuggestion[]>([]);
+  const [recipesLoading, setRecipesLoading] = useState(false);
+  const [recipesError, setRecipesError] = useState<string | null>(null);
 
-  const summary = items.reduce(
-    (acc, it) => {
-      const daysLeft = calculateDaysToExpiration(it.expiration_date);
-      if (daysLeft === null) {
-        acc.unknown += 1;
-      } else if (daysLeft < 0) {
-        acc.expired += 1;
-      } else if (isWithinWarningBuffer(daysLeft, warningBuffer ?? 3)) {
-        acc.warning += 1;
-      } else {
-        acc.ok += 1;
-      }
-      return acc;
-    },
-    { expired: 0, warning: 0, ok: 0, unknown: 0 },
+  const summary = useMemo(
+    () =>
+      items.reduce(
+        (acc, it) => {
+          const daysLeft = calculateDaysToExpiration(it.expiration_date);
+          if (daysLeft === null) {
+            acc.unknown += 1;
+          } else if (daysLeft < 0) {
+            acc.expired += 1;
+          } else if (isWithinWarningBuffer(daysLeft, warningBuffer ?? 3)) {
+            acc.warning += 1;
+          } else {
+            acc.ok += 1;
+          }
+          return acc;
+        },
+        { expired: 0, warning: 0, ok: 0, unknown: 0 },
+      ),
+    [items, warningBuffer],
   );
 
-  const nextToExpire: NextToExpireItem[] = items
-  .filter((it) => {
-    const d = calculateDaysToExpiration(it.expiration_date);
-    return d !== null && d >= 0;
-  })
-  .map((it) => ({
-    id: it.id,
-    display_name: it.name,
-    expiration_date: it.expiration_date ?? "",
-    days_left: calculateDaysToExpiration(it.expiration_date) ?? 0,
-    quantity: it.quantity,
-    unit: (it as any).unit ?? "ea",
-  }))
-  .sort((a, b) => a.days_left - b.days_left)
-  .slice(0, 5);
+  const nextToExpire: NextToExpireItem[] = useMemo(
+    () =>
+      items
+        .filter((it) => {
+          const d = calculateDaysToExpiration(it.expiration_date);
+          return d !== null && d >= 0;
+        })
+        .map((it) => ({
+          id: it.id,
+          display_name: it.name,
+          expiration_date: it.expiration_date ?? "",
+          days_left: calculateDaysToExpiration(it.expiration_date) ?? 0,
+          quantity: it.quantity,
+          unit: (it as any).unit ?? "ea",
+        }))
+        .sort((a, b) => a.days_left - b.days_left)
+        .slice(0, 5),
+    [items],
+  );
 
-  const totalRemoved =
-    stats != null
-      ? stats.by_status.consumed.total_quantity +
-        stats.by_status.discarded.total_quantity
-      : 0;
-  const savedRatio =
-    totalRemoved > 0 && stats != null
+  const savedRatio = useMemo(() => {
+    const totalRemoved =
+      stats != null
+        ? stats.by_status.consumed.total_quantity +
+          stats.by_status.discarded.total_quantity
+        : 0;
+    return totalRemoved > 0 && stats != null
       ? stats.by_status.consumed.total_quantity / totalRemoved
       : 0.5;
+  }, [stats]);
 
   const hasDiscarded =
-    (stats?.top_discarded_items?.length ?? 0) > 0 ||
-    stats?.most_wasted_category != null;
-  const hasQuicklyConsumed =
-    (stats?.quickly_consumed_items?.length ?? 0) > 0;
+    (stats?.top_discarded_items?.length ?? 0) > 0 || stats?.most_wasted_category != null;
+  const hasQuicklyConsumed = (stats?.quickly_consumed_items?.length ?? 0) > 0;
   const showShopSmarter = hasDiscarded || hasQuicklyConsumed;
 
+  // ── Fetch functions ───────────────────────────────────────────────────────
+  const fetchStats = useCallback(async () => {
+    if (!householdId || !session?.access_token) { setStats(null); return; }
+    setStatsLoading(true);
+    setStatsError(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/households/${encodeURIComponent(householdId)}/stats/last-7-days`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } },
+      );
+      const text = await res.text();
+      let data: unknown;
+      try { data = text ? JSON.parse(text) : {}; } catch {
+        throw new Error(res.ok ? "Invalid response from server" : text || `Request failed (${res.status})`);
+      }
+      if (!res.ok || (data && typeof data === "object" && "ok" in data && !(data as { ok?: boolean }).ok)) {
+        const msg =
+          data && typeof data === "object" && "message" in data
+            ? String((data as { message?: string }).message)
+            : data && typeof data === "object" && "error" in data
+              ? String((data as { error?: string }).error)
+              : text || "Failed to load stats";
+        throw new Error(msg);
+      }
+      const weeklyData = data as WeeklyStats;
+      setStats(weeklyData);
+      setCachedWeeklyStats(weeklyData, householdId, statsInvalidationVersion);
+    } catch (err: any) {
+      setStatsError(err?.message ?? "Couldn't load insights");
+      setStats(null);
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [householdId, session?.access_token, statsInvalidationVersion, setCachedWeeklyStats]);
+
+  const fetchRecipes = useCallback(async () => {
+    if (!householdId || !session?.access_token) return;
+    setRecipesLoading(true);
+    setRecipesError(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/households/${encodeURIComponent(householdId)}/recipes/expiring?window_days=7&number=10`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } },
+      );
+      const data = await res.json();
+      if (data.ok) setRecipes(data.results ?? []);
+      else setRecipesError(data.message ?? "Couldn't load recipes");
+    } catch {
+      setRecipesError("Couldn't load recipe suggestions");
+    } finally {
+      setRecipesLoading(false);
+    }
+  }, [householdId, session?.access_token]);
+
+  // ── Cache + focus logic ───────────────────────────────────────────────────
+  const hasValidCache =
+    cachedWeeklyStats != null &&
+    cachedWeeklyStatsHouseholdId === householdId &&
+    cachedWeeklyStatsInvalidationVersion === statsInvalidationVersion;
+
+  useEffect(() => {
+    if (!householdId || !session?.access_token) return;
+    if (hasValidCache) { setStats(cachedWeeklyStats); setStatsError(null); }
+  }, [householdId, session?.access_token, hasValidCache, cachedWeeklyStats]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!householdId || !session?.access_token) return;
+      if (hasValidCache) { setStats(cachedWeeklyStats); setStatsError(null); }
+      else fetchStats();
+      fetchRecipes();
+    }, [fetchStats, fetchRecipes, householdId, session?.access_token, hasValidCache, cachedWeeklyStats]),
+  );
+
+  // ── Shop smarter render ───────────────────────────────────────────────────
   const renderShopSmarter = () => {
     if (!stats || !showShopSmarter) return null;
     const discardedList =
       (stats.top_discarded_items?.length ?? 0) > 0
         ? stats.top_discarded_items!
         : stats.most_wasted_category
-          ? [
-              {
-                display_name: stats.most_wasted_category.display_name,
-                quantity: stats.most_wasted_category.quantity,
-                unit: stats.most_wasted_category.unit,
-              },
-            ]
+          ? [{ display_name: stats.most_wasted_category.display_name, quantity: stats.most_wasted_category.quantity, unit: stats.most_wasted_category.unit }]
           : [];
     return (
       <ThemedView style={styles.shopSmarterCard}>
         <View style={styles.shopSmarterTitleRow}>
-          <Ionicons
-            name="cart-outline"
-            size={20}
-            color={Colors.light.tint}
-            style={styles.shopSmarterIcon}
-          />
+          <Ionicons name="cart-outline" size={20} color={Colors.light.tint} style={styles.shopSmarterIcon} />
           <ThemedText style={styles.shopSmarterTitle}>Shop Smarter</ThemedText>
         </View>
-        <ThemedText style={styles.shopSmarterSubtitle}>
-          Recommendations from your recent usage
-        </ThemedText>
+        <ThemedText style={styles.shopSmarterSubtitle}>Recommendations from your recent usage</ThemedText>
         {discardedList.length > 0 && (
           <View style={styles.shopSmarterBlock}>
-            <ThemedText style={styles.shopSmarterLabel}>
-              Avoid overbuying
-            </ThemedText>
+            <ThemedText style={styles.shopSmarterLabel}>Avoid overbuying</ThemedText>
             {discardedList.map((entry, idx) => (
               <View key={idx} style={styles.shopSmarterBulletRow}>
                 <ThemedText style={styles.shopSmarterBullet}>•</ThemedText>
-                <ThemedText
-                  style={styles.shopSmarterBulletText}
-                  numberOfLines={2}
-                >
+                <ThemedText style={styles.shopSmarterBulletText} numberOfLines={2}>
                   {entry.unit === "ea"
                     ? `You discarded ${entry.quantity} ${entry.display_name}.`
                     : `You discarded ${entry.quantity} ${entry.unit} of ${entry.display_name}.`}
@@ -144,16 +209,11 @@ export default function HomeScreen() {
         )}
         {(stats.quickly_consumed_items?.length ?? 0) > 0 && (
           <View style={styles.shopSmarterBlock}>
-            <ThemedText style={styles.shopSmarterLabel}>
-              Consider buying more
-            </ThemedText>
+            <ThemedText style={styles.shopSmarterLabel}>Consider buying more</ThemedText>
             {stats.quickly_consumed_items!.map((entry, idx) => (
               <View key={idx} style={styles.shopSmarterBulletRow}>
                 <ThemedText style={styles.shopSmarterBullet}>•</ThemedText>
-                <ThemedText
-                  style={styles.shopSmarterBulletText}
-                  numberOfLines={2}
-                >
+                <ThemedText style={styles.shopSmarterBulletText} numberOfLines={2}>
                   {entry.unit === "ea"
                     ? `You used ${entry.quantity} ${entry.display_name} quickly.`
                     : `You used ${entry.quantity} ${entry.unit} of ${entry.display_name} quickly.`}
@@ -166,101 +226,13 @@ export default function HomeScreen() {
     );
   };
 
-  const fetchStats = useCallback(async () => {
-      if (!householdId || !session?.access_token) {
-        setStats(null);
-        return;
-      }
-      setStatsLoading(true);
-      setStatsError(null);
-      try {
-        const res = await fetch(
-          `${API_BASE_URL}/households/${encodeURIComponent(householdId)}/stats/last-7-days`,
-          {
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          },
-        );
-        const text = await res.text();
-        let data: unknown;
-        try {
-          data = text ? JSON.parse(text) : {};
-        } catch {
-          throw new Error(
-            res.ok
-              ? "Invalid response from server"
-              : text || `Request failed (${res.status})`,
-          );
-        }
-        if (
-          !res.ok ||
-          (data &&
-            typeof data === "object" &&
-            "ok" in data &&
-            !(data as { ok?: boolean }).ok)
-        ) {
-          const msg =
-            data && typeof data === "object" && "message" in data
-              ? String((data as { message?: string }).message)
-              : data && typeof data === "object" && "error" in data
-                ? String((data as { error?: string }).error)
-                : text || "Failed to load stats";
-          throw new Error(msg);
-        }
-        const weeklyData = data as WeeklyStats;
-        setStats(weeklyData);
-        setCachedWeeklyStats(weeklyData, householdId, statsInvalidationVersion);
-      } catch (err: any) {
-        setStatsError(err?.message ?? "Couldn't load insights");
-        setStats(null);
-      } finally {
-        setStatsLoading(false);
-      }
-    }, [householdId, session?.access_token, statsInvalidationVersion, setCachedWeeklyStats]);
-
-  // When we have valid context cache (same household, version matches), restore it so we don't refetch
-  const hasValidCache =
-    cachedWeeklyStats != null &&
-    cachedWeeklyStatsHouseholdId === householdId &&
-    cachedWeeklyStatsInvalidationVersion === statsInvalidationVersion;
-
-  // On mount: only restore from context cache (no fetch here to avoid duplicate with focus)
-  useEffect(() => {
-    if (!householdId || !session?.access_token) return;
-    if (hasValidCache) {
-      setStats(cachedWeeklyStats);
-      setStatsError(null);
-    }
-  }, [householdId, session?.access_token, hasValidCache, cachedWeeklyStats]);
-
-  // Single source of fetch: on focus only (covers initial load and returning to tab)
-  useFocusEffect(
-    useCallback(() => {
-      if (!householdId || !session?.access_token) return;
-      if (hasValidCache) {
-        setStats(cachedWeeklyStats);
-        setStatsError(null);
-        return;
-      }
-      fetchStats();
-    }, [
-      fetchStats,
-      householdId,
-      session?.access_token,
-      hasValidCache,
-      cachedWeeklyStats,
-    ]),
-  );
-
   return (
     <ThemedView style={styles.container}>
       <UniversalHeader
         title="Dashboard"
-        subtitle={
-          profile?.display_name ? `Hi, ${profile.display_name}` : "Welcome back"
-        }
+        subtitle={profile?.display_name ? `Hi, ${profile.display_name}` : "Welcome back"}
         showProfileButton={true}
       />
-
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -272,7 +244,7 @@ export default function HomeScreen() {
               setRefreshing(true);
               try {
                 invalidateStats();
-                await Promise.all([refreshInventory(), fetchStats()]);
+                await Promise.all([refreshInventory(), fetchStats(), fetchRecipes()]);
               } finally {
                 setRefreshing(false);
               }
@@ -280,18 +252,25 @@ export default function HomeScreen() {
           />
         }
       >
-        <TopPrioritiesCard
-          items={nextToExpire}
-          onViewAll={() => router.push("/(tabs)/inventory")}
-        />
-        
-        {renderShopSmarter()}
-
         <View style={styles.row}>
           <StatCard title="Expired" value={summary.expired} />
           <StatCard title="Expiring soon" value={summary.warning} />
           <StatCard title="Other items" value={summary.ok + summary.unknown} />
         </View>
+        
+        <TopPrioritiesCard
+          items={nextToExpire}
+          onViewAll={() => router.push("/(tabs)/inventory")}
+        />
+
+        <RecipeSuggestionsCard
+          recipes={recipes}
+          loading={recipesLoading}
+          error={recipesError}
+          onViewAll={() => router.push("/(tabs)/recipes")}
+        />
+
+        {renderShopSmarter()}
 
         <WeeklyInsightsSection
           stats={stats}
@@ -324,18 +303,8 @@ const styles = StyleSheet.create({
     paddingBottom: 95,
     gap: 15,
   },
-  headerTitle: {
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  headerRow: {
-    alignItems: "center",
-  },
-  subtitle: { textAlign: "center", opacity: 0.7, marginBottom: 6 },
   placeholder: { textAlign: "center", marginTop: 12, opacity: 0.7 },
-
-  row: { flexDirection: "row", gap: 10},
-
+  row: { flexDirection: "row", gap: 10 },
   stat: {
     flex: 1,
     borderRadius: 16,
@@ -346,131 +315,6 @@ const styles = StyleSheet.create({
   },
   statValue: { fontSize: 22, fontWeight: "800" },
   statLabel: { fontSize: 12, opacity: 0.7, marginTop: 4 },
-
-  card: {
-    marginTop: 16,
-    borderRadius: 18,
-    padding: 16,
-    backgroundColor: "rgba(150,150,150,0.08)",
-  },
-  cardTitle: { fontSize: 16, fontWeight: "800", marginBottom: 8 },
-  itemLine: { opacity: 0.85, marginTop: 2 },
-
-  cta: {
-    marginTop: 12,
-    alignSelf: "flex-start",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: Colors.light.tint,
-  },
-  ctaText: { fontWeight: "700", color: "white" },
-
-  insightsSectionBlock: {
-    backgroundColor: "rgba(37,99,235,0.08)",
-    borderRadius: 16,
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-    borderWidth: 1,
-    borderColor: "#2563EB",
-  },
-  insightsSectionBlockCollapsed: {
-    paddingVertical: 14,
-    paddingTop: 14,
-    paddingBottom: 14,
-  },
-  insightsHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 14,
-  },
-  insightsHeaderRowCollapsed: {
-    marginBottom: 0,
-  },
-  insightsTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  insightsTitleIcon: {
-    marginRight: 8,
-  },
-  insightsTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-  },
-  insightCard: {
-    backgroundColor: "rgba(150,150,150,0.06)",
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "rgba(150,150,150,0.12)",
-  },
-  insightCardTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 8,
-  },
-  insightCardTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  insightLoader: {
-    marginTop: 4,
-  },
-  insightPlaceholder: {
-    fontSize: 14,
-    opacity: 0.8,
-  },
-  progressBarOuter: {
-    flexDirection: "row",
-    height: 10,
-    borderRadius: 5,
-    overflow: "hidden",
-    marginBottom: 8,
-  },
-  progressBarSaved: {
-    minWidth: 4,
-  },
-  progressBarWaste: {
-    minWidth: 4,
-  },
-  progressLegend: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  progressLegendText: {
-    fontSize: 12,
-    opacity: 0.8,
-  },
-  topSavedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 4,
-    gap: 6,
-  },
-  topSavedRank: {
-    fontSize: 14,
-    fontWeight: "600",
-    opacity: 0.8,
-    minWidth: 18,
-  },
-  topSavedText: {
-    fontSize: 14,
-    flex: 1,
-    opacity: 0.9,
-  },
-  moneySavedText: {
-    fontSize: 16,
-    fontWeight: "600",
-    opacity: 0.9,
-  },
-  headerWrapper: {
-    paddingBottom: 16,
-  },
   shopSmarterCard: {
     backgroundColor: "rgba(150,150,150,0.06)",
     borderRadius: 12,
@@ -478,46 +322,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(150,150,150,0.12)",
   },
-  shopSmarterTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 4,
-  },
-  shopSmarterIcon: {
-    marginRight: 0,
-  },
-  shopSmarterTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  shopSmarterSubtitle: {
-    fontSize: 12,
-    opacity: 0.75,
-    marginBottom: 12,
-  },
-  shopSmarterBlock: {
-    marginTop: 8,
-  },
-  shopSmarterLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    opacity: 0.9,
-    marginBottom: 4,
-  },
-  shopSmarterBulletRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    marginBottom: 4,
-  },
-  shopSmarterBullet: {
-    fontSize: 14,
-    opacity: 0.9,
-  },
-  shopSmarterBulletText: {
-    fontSize: 14,
-    flex: 1,
-    opacity: 0.9,
-  },
+  shopSmarterTitleRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 },
+  shopSmarterIcon: { marginRight: 0 },
+  shopSmarterTitle: { fontSize: 15, fontWeight: "600" },
+  shopSmarterSubtitle: { fontSize: 12, opacity: 0.75, marginBottom: 12 },
+  shopSmarterBlock: { marginTop: 8 },
+  shopSmarterLabel: { fontSize: 13, fontWeight: "600", opacity: 0.9, marginBottom: 4 },
+  shopSmarterBulletRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginBottom: 4 },
+  shopSmarterBullet: { fontSize: 14, opacity: 0.9 },
+  shopSmarterBulletText: { fontSize: 14, flex: 1, opacity: 0.9 },
 });

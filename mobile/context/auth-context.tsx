@@ -24,6 +24,8 @@ type AuthCtx = {
   activeHouseholdId: string | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
+  sendEmailOtp: (email: string) => Promise<string | null>;
+  signInWithEmailOtp: (email: string, code: string) => Promise<string | null>;
   signInWithGoogle: () => Promise<string | null>;
   signUp: (
     email: string,
@@ -149,6 +151,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return null;
   };
 
+  const sendEmailOtp = async (email: string) => {
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false },
+    });
+    if (error) return error.message;
+    return null;
+  };
+
+  const signInWithEmailOtp = async (email: string, code: string) => {
+    const { error } = await supabase.auth.verifyOtp({
+      email,
+      token: code,
+      type: "email",
+    });
+    if (error) return error.message;
+    return null;
+  };
+
   const signInWithGoogle = async () => {
     const redirectTo = Linking.createURL("/");
 
@@ -236,6 +257,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activeHouseholdId,
       loading,
       signIn,
+      sendEmailOtp,
+      signInWithEmailOtp,
       signInWithGoogle,
       signUp,
       signOut,

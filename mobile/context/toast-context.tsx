@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
@@ -92,7 +93,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timeout);
   }, [visible, toast, opacity, translateY]);
 
-  const value: ToastContextValue = { showToast };
+  const value = useMemo<ToastContextValue>(() => ({ showToast }), [showToast]);
 
   return (
     <ToastContext.Provider value={value}>

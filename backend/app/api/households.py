@@ -7,6 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.services.categories import decorate_items_with_category_labels, ensure_default_categories
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -397,16 +399,16 @@ def get_household_inventory(household_id: str, request: Request):
     if error:
         return error
     r = requests.get(
-        f"{m.SUPABASE_URL}/rest/v1/inventory_items?household_id=eq.{household_id}&status=eq.active",
+        f"{m.SUPABASE_URL}/rest/v1/inventory_items?household_id=eq.{household_id}&status=eq.active&select=id,household_id,display_name,canonical_name,quantity,unit,purchase_date,expiration_date,category,category_id,status,created_by,created_at",
         headers=headers,
         timeout=5,
     )
     if r.status_code != 200:
         return {"ok": False, "error": "Failed to fetch inventory", "status": r.status_code}
     items = r.json()
-    categories, _ = m.ensure_default_categories(household_id)
+    categories, _ = ensure_default_categories(household_id)
     if categories:
-        items = m.decorate_items_with_category_labels(items, categories)
+        items = decorate_items_with_category_labels(items, categories)
 
     # Resolve created_by → display name (profile name, then email prefix fallback)
     creator_ids = list({it.get("created_by") for it in items if it.get("created_by")})
@@ -424,17 +426,9 @@ def get_household_inventory(household_id: str, request: Request):
                 if name:
                     names_by_id[p["user_id"]] = name
 
-        missing = [uid for uid in creator_ids if uid not in names_by_id]
-        for uid in missing:
-            auth_r = requests.get(
-                f"{m.SUPABASE_URL}/auth/v1/admin/users/{uid}",
-                headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
-                timeout=5,
-            )
-            if auth_r.status_code == 200:
-                email = auth_r.json().get("email") or ""
-                if email:
-                    names_by_id[uid] = email.split("@")[0]
+        # Creators without a profile display_name remain unnamed.
+        # Previously this made N individual auth API calls to get email prefixes —
+        # that N+1 pattern is removed in favor of the batch profiles fetch above.
 
     for it in items:
         it["added_by_display_name"] = (
@@ -702,9 +696,17 @@ def recipes_using_expiring_inventory(
         build_inventory_totals,
         recipe_has_sufficient_inventory,
         find_inventory_key,
+        normalize_ingredient_name,
     )
 
     expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
+    if not expiring_items:
+        inventory_items_sorted = sorted(
+            [it for it in inventory_items if it.get("expiration_date")],
+            key=lambda it: it.get("expiration_date", ""),
+        )
+        expiring_items = inventory_items_sorted[:max_seed_ingredients]
+
     if not expiring_items:
         return {"ok": True, "household_id": household_id, "window_days": window_days, "results": []}
     expiring_items.sort(key=lambda it: it.get("days_left", 10**9))
@@ -739,11 +741,11 @@ def recipes_using_expiring_inventory(
     inv_totals = build_inventory_totals(inventory_items)
     all_keys = list(inv_totals.keys())
     expiring_keys = {
-        ((it.get("canonical_name") or it.get("display_name") or "").strip().lower())
+        normalize_ingredient_name(it.get("canonical_name") or it.get("display_name"))
         for it in expiring_items
         if (it.get("canonical_name") or it.get("display_name"))
     }
-    results = []
+    tier1, tier2, tier3 = [], [], []
     for recipe in candidates:
         used = recipe.get("usedIngredients") or []
         used_names = [(u.get("name") or u.get("original") or "").strip().lower() for u in used]
@@ -752,21 +754,30 @@ def recipes_using_expiring_inventory(
             for uname in used_names
             if (inv_key := find_inventory_key(uname, all_keys)) and inv_key in expiring_keys
         ]
-        if not uses_expiring:
-            continue
-        ok_qty, _ = recipe_has_sufficient_inventory(recipe, inv_totals)
-        if not ok_qty:
-            continue
+
         out = dict(recipe)
         out["kit_expiring"] = {
             "uses_expiring": uses_expiring,
             "seed_ingredients": seed_names,
             "window_days": window_days,
         }
-        results.append(out)
-    results.sort(
-        key=lambda x: len(x.get("kit_expiring", {}).get("uses_expiring", [])), reverse=True
-    )
+        ok_qty, _ = recipe_has_sufficient_inventory(recipe, inv_totals)
+        if uses_expiring and ok_qty:
+            tier1.append(out)
+        elif uses_expiring:
+            tier2.append(out)
+        elif ok_qty and recipe.get("usedIngredientCount", 0) > 0:
+            tier3.append(out)
+
+    for tier in (tier1, tier2, tier3):
+        tier.sort(
+            key=lambda x: (
+                len(x["kit_expiring"]["uses_expiring"]),
+                x.get("usedIngredientCount", 0),
+            ),
+            reverse=True,
+        )
+    results = (tier1 + tier2 + tier3)[:number]
     return {
         "ok": True,
         "household_id": household_id,

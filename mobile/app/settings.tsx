@@ -15,7 +15,7 @@ import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
 import { useFocusEffect } from "@react-navigation/native";
-import { Switch, Platform, Modal } from "react-native";
+import { Switch, Platform, Modal, KeyboardAvoidingView } from "react-native";
 import { ThemedView } from "@/components/themed-view";
 import { ThemedText } from "@/components/themed-text";
 import { useSettings } from "@/context/settings-context";
@@ -298,7 +298,7 @@ export default function SettingsScreen() {
     }
     Alert.alert(
       "Delete category?",
-      `Items in "${category.name}" will move to Uncategorized.`,
+      `Items in "${category.name}" will move to Other.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -327,8 +327,13 @@ export default function SettingsScreen() {
         <UniversalHeader 
           title="Settings" 
           subtitle="Preferences" 
-          showBackButton={true} 
+          showBackButton={true}
+          showNotificationButton={false}
         />
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
         <ScrollView
           style={styles.content}
           contentContainerStyle={styles.contentInner}
@@ -584,6 +589,7 @@ export default function SettingsScreen() {
             )}
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
 
         <Modal
           visible={editingCategory != null}

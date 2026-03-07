@@ -127,6 +127,11 @@ export default function ItemForm(props: ItemFormProps) {
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const applyUnitChange = (nextUnit: Unit) => {
+    setDraftUnit(nextUnit);
+    setUnit(nextUnit);
+  };
+
   const prefillData = isAdd ? props.prefillData : undefined;
   useEffect(() => {
     if (!isAdd || !prefillData) return;
@@ -345,6 +350,7 @@ export default function ItemForm(props: ItemFormProps) {
             ? data.item.category
             : UNCATEGORIZED_LABEL,
         quantity: data.item.quantity,
+        unit: data.item.unit,
         purchase_date: data.item.purchase_date,
         expiration_date: data.item.expiration_date ?? null,
       };
@@ -605,8 +611,8 @@ export default function ItemForm(props: ItemFormProps) {
           ) : (
             <View style={styles.unitPickerWrap}>
               <Picker
-                selectedValue={draftUnit}
-                onValueChange={(val) => setDraftUnit(val as Unit)}
+                selectedValue={unit}
+                onValueChange={(val) => applyUnitChange(val as Unit)}
                 style={{ height: 216, backgroundColor: theme.background }}
                 itemStyle={{ color: theme.text }}
               >

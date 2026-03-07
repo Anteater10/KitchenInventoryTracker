@@ -140,6 +140,7 @@ export default function ScannedItemsList({
           category_id: data.item.category_id ?? null,
           category: data.item.category ?? UNCATEGORIZED_LABEL,
           quantity: data.item.quantity,
+          unit: data.item.unit,
           purchase_date: data.item.purchase_date,
           expiration_date: data.item.expiration_date ?? null,
         };

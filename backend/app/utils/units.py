@@ -48,7 +48,7 @@ def normalize_unit(u: Optional[str]) -> str:
         return "tbsp"
     if u in ("cups",):
         return "cup"
-    if u in ("each", "item", "items", ""):
+    if u in ("each", "item", "items", "piece", "pieces", "clove", "cloves", ""):
         # Spoonacular sometimes returns empty unit for count-like ingredients
         return "ea"
 

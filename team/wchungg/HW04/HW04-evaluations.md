@@ -6,7 +6,7 @@
 
 ## Link to Documentation
 * Name: Timothy Wu
-* GitHub: [ngostream](https://github.com/ngostream)
+* GitHub: [timothytwu](https://github.com/timothytwu)
 * HW04 Work Folder: [`team/timothytwu/hw04/`](https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/team/timothytwu/hw04)
 
 ## Assessment of Impact

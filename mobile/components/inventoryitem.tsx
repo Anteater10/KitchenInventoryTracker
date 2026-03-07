@@ -34,7 +34,7 @@ interface InventoryItemProps {
   dateAdded?: string | null;
 }
 
-export default function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
+const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
@@ -278,7 +278,9 @@ export default function InventoryItem({ item, onPress, onDeletePress, dateAdded 
       )}
     </ThemedView>
   );
-}
+});
+
+export default InventoryItem;
 
 const styles = StyleSheet.create({
   container: {

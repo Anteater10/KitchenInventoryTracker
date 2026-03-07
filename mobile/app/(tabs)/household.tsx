@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   RefreshControl,
@@ -443,9 +444,15 @@ export default function HouseholdTabScreen() {
           <ActivityIndicator size="large" color="#007AFF" />
         </View>
       ) : (
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={90}
+      >
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
@@ -725,6 +732,7 @@ export default function HouseholdTabScreen() {
 
         {error ? <ThemedText style={styles.error}>{error}</ThemedText> : null}
       </ScrollView>
+      </KeyboardAvoidingView>
       )}
     </ThemedView>
   );

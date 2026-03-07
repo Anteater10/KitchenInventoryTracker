@@ -395,7 +395,8 @@ export default function ItemForm(props: ItemFormProps) {
   };
 
   const wrapperStyle = [styles.wrapper, { backgroundColor: "transparent" }];
-  const cardStyle = [styles.card, { backgroundColor: theme.background }];
+  const cardScrollStyle = [styles.cardScroll, { backgroundColor: theme.background }];
+  const cardContentStyle = [styles.cardContent];
   const titleStyle = [styles.title, { color: theme.text }];
   const labelStyle = [styles.label, { color: isDark ? labelColorDark : labelColorLight }];
   const inputStyle = [
@@ -447,7 +448,7 @@ export default function ItemForm(props: ItemFormProps) {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={wrapperStyle}>
-      <View style={cardStyle}>
+      <ScrollView style={cardScrollStyle} contentContainerStyle={cardContentStyle} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
           <Text style={titleStyle}>{isAdd ? "Add Item" : "Edit Item"}</Text>
           {isAdd && !isScanEdit ? (
@@ -710,15 +711,17 @@ export default function ItemForm(props: ItemFormProps) {
             </Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1, padding: 0 },
-  card: {
+  cardScroll: {
     borderRadius: 16,
+  },
+  cardContent: {
     padding: 20,
     gap: 12,
   },

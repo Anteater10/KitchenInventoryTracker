@@ -6,7 +6,9 @@ import type { InventoryCategory } from "@/types/category";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/auth-context";
-import { DEFAULT_CATEGORIES, UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
+import { DEFAULT_CATEGORIES } from "@/utils/categoryMapping";
+import { mapInventoryItem } from "@/utils/mapInventoryItem";
+import { useInventoryRealtime } from "@/hooks/use-inventory-realtime";
 
 // Backend Config
 const API_BASE =
@@ -57,18 +59,7 @@ type InventoryCtx = {
 
 const Ctx = createContext<InventoryCtx | null>(null);
 
-function mapItem(it: any): Item {
-  const fallbackCategory =
-    typeof it.category === "string" && it.category.trim().length > 0
-      ? it.category.trim()
-      : UNCATEGORIZED_LABEL;
-  return {
-    ...it,
-    name: it.display_name,
-    category_id: it.category_id ?? null,
-    category: fallbackCategory,
-  };
-}
+const mapItem = mapInventoryItem;
 
 function mapCategory(raw: any): InventoryCategory {
   return {
@@ -187,6 +178,9 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     void fetchInventory();
     void fetchCategories();
   }, [householdId, fetchCategories, fetchInventory, session?.access_token]);
+
+  // Real-time sync: subscribe to inventory_items changes for this household
+  useInventoryRealtime({ householdId, setItems, invalidateStats });
 
   const refreshInventory = useCallback(async () => {
     if (!householdId) return;

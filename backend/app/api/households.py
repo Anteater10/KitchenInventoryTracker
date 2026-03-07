@@ -704,6 +704,7 @@ def recipes_using_expiring_inventory(
         build_inventory_totals,
         recipe_has_sufficient_inventory,
         find_inventory_key,
+        normalize_ingredient_name,
     )
 
     expiring_items = list_expiring_items(inventory_items, threshold_days=window_days)
@@ -748,7 +749,7 @@ def recipes_using_expiring_inventory(
     inv_totals = build_inventory_totals(inventory_items)
     all_keys = list(inv_totals.keys())
     expiring_keys = {
-        ((it.get("canonical_name") or it.get("display_name") or "").strip().lower())
+        normalize_ingredient_name(it.get("canonical_name") or it.get("display_name"))
         for it in expiring_items
         if (it.get("canonical_name") or it.get("display_name"))
     }

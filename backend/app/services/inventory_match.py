@@ -9,10 +9,20 @@ def _norm(s: Optional[str]) -> str:
     return (s or "").strip().lower()
 
 
+def normalize_ingredient_name(name: Optional[str]) -> str:
+    normalized = _norm(name).replace("-", " ")
+    normalized = " ".join(normalized.split())
+    return normalized
+
+
 def find_inventory_match(
     name: str,
     inventory_index: Dict[str, Dict[str, Any]],
 ) -> Optional[Dict[str, Any]]:
+    name = normalize_ingredient_name(name)
+    if not name:
+        return None
+
     # direct match
     if name in inventory_index:
         return inventory_index[name]
@@ -41,7 +51,7 @@ def build_inventory_index(
     best: Dict[str, Dict[str, Any]] = {}
 
     for it in inventory_items:
-        key = _norm(it.get("canonical_name") or it.get("display_name"))
+        key = normalize_ingredient_name(it.get("canonical_name") or it.get("display_name"))
         if not key:
             continue
 
@@ -66,12 +76,25 @@ def find_inventory_key(name: str, keys: List[str]) -> Optional[str]:
     """
     Returns best-matching inventory canonical key for an ingredient name.
     """
-    name = _norm(name)
+    name = normalize_ingredient_name(name)
     if not name:
         return None
 
     if name in keys:
         return name
+
+    normalized_key_map: Dict[str, str] = {}
+    for k in keys:
+        normalized_key = normalize_ingredient_name(k)
+        if normalized_key and normalized_key not in normalized_key_map:
+            normalized_key_map[normalized_key] = k
+
+    if name in normalized_key_map:
+        return normalized_key_map[name]
+
+    for norm_key, raw_key in normalized_key_map.items():
+        if norm_key and (name in norm_key or norm_key in name):
+            return raw_key
 
     for k in keys:
         if k and (name in k or k in name):
@@ -79,7 +102,8 @@ def find_inventory_key(name: str, keys: List[str]) -> Optional[str]:
 
     name_words = set(name.split())
     for k in keys:
-        k_words = set((k or "").split())
+        normalized_key = normalize_ingredient_name(k)
+        k_words = set((normalized_key or "").split())
         if name_words & k_words:
             return k
 
@@ -97,7 +121,7 @@ def build_inventory_totals(
     out: Dict[str, Dict[str, Any]] = {}
 
     for it in inventory_items:
-        key = _norm(it.get("canonical_name") or it.get("display_name"))
+        key = normalize_ingredient_name(it.get("canonical_name") or it.get("display_name"))
         if not key:
             continue
 
@@ -131,7 +155,7 @@ def recipe_has_sufficient_inventory(
 
     for u in used:
         name_raw = u.get("name") or u.get("original") or ""
-        name = _norm(name_raw)
+        name = normalize_ingredient_name(name_raw)
         if not name:
             continue
 

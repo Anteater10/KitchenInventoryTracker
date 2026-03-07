@@ -123,6 +123,12 @@ export default function RecipesScreen() {
     fetchByIngredients(names);
   }, [items, fetchByIngredients]);
 
+  const ingredientNames = items
+    .map((it) => it.name)
+    .filter(Boolean)
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
+
   const filteredRecipes = useMemo(() => {
     if (!showMakeableOnly) return recipes;
     return recipes.filter(isHundredPercentMatch);
@@ -131,12 +137,6 @@ export default function RecipesScreen() {
   const emptyStateMessage = showMakeableOnly
     ? "No 100% match recipes found. Try turning off this filter to see more options."
     : errorMessage ?? "Add items close to expiring to generate recipes.";
-
-  const ingredientNames = items
-    .map((it) => it.name)
-    .filter(Boolean)
-    .map((n) => n.trim())
-    .filter((n) => n.length > 0);
 
   return (
     <ThemedView style={styles.container}>

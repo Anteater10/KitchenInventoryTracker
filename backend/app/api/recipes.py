@@ -7,7 +7,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.services.inventory_match import build_inventory_totals, find_inventory_key
+from app.services.inventory_match import (
+    build_inventory_totals,
+    find_inventory_key,
+    normalize_ingredient_name,
+)
 from app.utils.expiration import days_left
 from app.utils.units import normalize_unit, to_base
 
@@ -203,7 +207,11 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
     matched_ingredients = payload.matched_ingredients or []
     use_matched_ingredients = isinstance(matched_ingredients, list) and len(matched_ingredients) > 0
     ingredient_source = "matched_ingredients" if use_matched_ingredients else "extended_ingredients"
-    ingredients = matched_ingredients if use_matched_ingredients else (recipe.get("extendedIngredients") or [])
+    ingredients = (
+        matched_ingredients
+        if use_matched_ingredients
+        else (recipe.get("extendedIngredients") or [])
+    )
     if not isinstance(ingredients, list) or len(ingredients) == 0:
         return {
             "ok": True,
@@ -221,7 +229,7 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
     batches_by_key: dict[str, list[str]] = {}
     for row in inventory_items:
         row_id = str(row.get("id") or "")
-        key = (row.get("canonical_name") or row.get("display_name") or "").strip().lower()
+        key = normalize_ingredient_name(row.get("canonical_name") or row.get("display_name"))
         if not row_id or not key:
             continue
         qty = float(row.get("quantity") or 0.0)
@@ -327,7 +335,9 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
             if deduct_base <= 1e-9:
                 continue
             batch["remaining_base_qty"] = max(0.0, have_base - deduct_base)
-            deduction_by_batch[batch_id] = float(deduction_by_batch.get(batch_id, 0.0)) + deduct_base
+            deduction_by_batch[batch_id] = (
+                float(deduction_by_batch.get(batch_id, 0.0)) + deduct_base
+            )
             consumed_from_batches.append(
                 {
                     "item_id": batch_id,
@@ -392,7 +402,11 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
         if remaining_base <= 1e-9:
             patch_r = requests.patch(
                 f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{batch_id}",
-                headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
+                headers={
+                    **headers,
+                    "Content-Type": "application/json",
+                    "Prefer": "return=representation",
+                },
                 json={"status": "consumed"},
                 timeout=8,
             )
@@ -418,7 +432,11 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
         # Split partial consumption into one consumed row and one remaining active row.
         patch_r = requests.patch(
             f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=eq.{batch_id}",
-            headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
+            headers={
+                **headers,
+                "Content-Type": "application/json",
+                "Prefer": "return=representation",
+            },
             json={"status": "consumed", "quantity": round(deducted_qty, 6)},
             timeout=8,
         )
@@ -447,7 +465,11 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
         }
         post_r = requests.post(
             f"{m.SUPABASE_URL}/rest/v1/inventory_items",
-            headers={**headers, "Content-Type": "application/json", "Prefer": "return=representation"},
+            headers={
+                **headers,
+                "Content-Type": "application/json",
+                "Prefer": "return=representation",
+            },
             json=insert_body,
             timeout=8,
         )

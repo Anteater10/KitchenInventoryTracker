@@ -22,11 +22,12 @@ Timothy Wu
 
 Please list the GitHub folder(s) that contain the contribution you made, which should include a README.md that explains the overall structure. The starting point and main information should be in a HW04 folder under team/<your_github_handle>/, but it can also be distributed over your team's github repo. List all the affected folder URLs. List all the affected folders!
 
-The GitHub folders that contain the contribution I made are in mobile/components for the top priorities card, mobile/components/insights for the insight styles, recipes suggestions, and weekly insights section, and backend/app/api for the GET recipes within a specific date range endpoint in households.
+The GitHub folders that contain the contribution I made are in mobile/components for the top priorities card, mobile/components/insights for the insight styles, recipes suggestions, and weekly insights section, and backend/app/api for the GET recipes within a specific date range endpoint in households. Also jasminetan0510/HW04 contains all the documentation following this experiments starting and ending points.
 
 - mobile/components: https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/mobile/components
 - mobile/components/insights: https://github.com/ucsb-cs184-w26/team12--KIT/tree/main/mobile/components/insights
 - backend/app/api: https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/backend/app/api
+- jasminetan0510/HW04: https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/team/jasminetan0510/HW04
 
 ## Q4 Scope and Purpose
 

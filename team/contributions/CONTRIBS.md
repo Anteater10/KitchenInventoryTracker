@@ -1,7 +1,12 @@
-# Overall Contributions
+# team/contributions/CONTRIBS.md
+## Summary Explanations for Contributions Graph
+**More detailed explanations are included under each team member's section below.**
+- 3 million lines added and deleted: Jasmine mistakenly ran npm install in the root instead of mobile and it got merged to main. Nathan reverted this.
+- 7/low number of total commits: Andy has been working on entire issues and pages on his own but performs a singular commit at the end, which is not representative of all his contributions. Also any team members squashing commits have a lower amount reflected through the graph.
+<img width="745" height="756" alt="Screenshot 2026-03-06 at 4 01 51 PM" src="https://github.com/user-attachments/assets/bea1e374-2f49-4301-91ef-e4996c31e097" />
 
-## Evania
-### Evania Cheng
+# Team Member Breakdown
+## Evania (evaniacheng)
 
 I contributed to both the **frontend feature development and backend logic** of the application. My work focused on improving the user experience, implementing data-driven insights, and developing core functionality for food tracking and recommendations.
 
@@ -39,22 +44,21 @@ I addressed various bugs and usability issues throughout development, including 
 
 I regularly opened pull requests and incorporated feedback through code reviews. My work involved coordinating frontend features with backend logic and ensuring that new functionality integrated cleanly into the existing application architecture.
 
-## Jasmine
-# Contributions: Jasmine Tan
+## Jasmine (jasminetan0510)
 
-## Contribution Breakdown
+#### Contribution Breakdown
 1. During sprint 1 I worked on the CRUD operations story with Timothy and William. I was in charge of the DEL endpoints. This covered issues regarding the frontend and backend.
 2. In between the sprints I recorded the MVP video.
 3. During sprint 2 I worked on the Weekly Insights Card with Evania. I was responsible for weekly notifications, refactoring, and adding cards to the Home screen.
 4. Throughout I worked on scribing some standup meetings, performing some CRs, and testing individual branches.
 
-## Active Issues I'm Working On
+#### Active Issues I'm Working On
 - Sort recipes by carbon, land, water footprint
 
-## Contributions Graph Clarification
+#### Contributions Graph Clarification
 It notes that I have added over 3 million lines in the contributions graph, which can be explained by my mistake in performing npm install in the root directory instead of mobile. Nathan reverted this issue.
 
-## Summary of Completed Issues
+#### Summary of Completed Issues
 - Create all CRUD story issues w/ acceptance criteria
 - DEL frontend
 - DEL backend
@@ -66,21 +70,20 @@ It notes that I have added over 3 million lines in the contributions graph, whic
 - Add recommended recipes to weekly insights
 - Add weekly insights date
 
-## Timothy
-# Contributions: Timothy Wu
+## Timothy (timothytwu)
 
-## Contribution Breakdown
+#### Contribution Breakdown
 1. During sprint 1 I worked on the CRUD operations story with Jasmine and William, making the frontend edit item form as well as the related backend endpoints on the form.
 2. During sprint 2 I worked on camera capabilties. I worked on creating the input type navigation popup, camera integrations, and barcode functionalities.
 3. Other misc. items I've worked on include small UI changes (buttons, colors), testing, and code reviewing.
 
-## Active Issues:
+#### Active Issues:
 UI Debugging for the Camera modals
 
-## Contributions Graph Clarification
+#### Contributions Graph Clarification
 I think my commit/code history is pretty reflective of my contributions. I will say that I think a majority of my commits are large, as I like to test locally and ensure that features are properly developed before commiting the code to a branch.
 
-## Summary of Completed Issues
+#### Summary of Completed Issues
 - camera button on add item form
 - barcode scanner and camera capture toggle
 - Google ML Kit integration
@@ -91,37 +94,27 @@ I think my commit/code history is pretty reflective of my contributions. I will 
 - Bulk Add endpoint capabilities
 - bulk Add modal popup debugging 
 
+## William (wchungg)
 
-
-<p> I think my commit/code history is pretty reflective of my contributions. I will say that I think a majority of my commits are large, as I like to test locally and ensure that features are properly developed before commiting the code to a branch. Some of my contributions include barcode scanning capabilities (implementing Google ML Kit and FoodFactsAPI), bulk adding through camera (both frontend form and backend API calls), toggling camera modes, and smaller debugging (like modal popup issues) and UI features on the frontend (like edititemform).</p>
-
-## William
-# team/contributions/contrib_william.md
-
-## William Chung — Code Contributions
-
+#### William Chung — Code Contributions
 My contributions focused on authentication systems, inventory management features, recipe prioritization, and user interface improvements for the Kitchen Inventory Tracker (KIT) mobile application. The following sections list my work in chronological order based on pull request creation.
 
----
+### Inventory Item Creation System
 
-## Inventory Item Creation System
-
-### Frontend Add Item Form
+#### Frontend Add Item Form
 PR: #60 — Implement frontend add item form component
 
 - Implemented the modal UI for creating a new inventory item.
 - The form collects item name, quantity, unit, and expiration date.
 - This PR focused entirely on frontend UI; backend integration came later.
 
-### Backend Endpoint for Item Creation
+#### Backend Endpoint for Item Creation
 PR: #81 — Implement backend endpoint for adding new items
 
 - Added a backend endpoint that allows inventory items to be created when provided a household ID.
 - Connected the frontend add-item form to this endpoint so form submissions populate the database.
 
----
-
-## Recipe Expiration Prioritization
+### Recipe Expiration Prioritization
 
 PR: #152 — Prioritize expiration logic
 
@@ -133,16 +126,14 @@ Features include:
 - Creation of a separate array for expiring ingredients.
 - A scoring function that ranks recipes based on how many expiring ingredients they contain.
 
-### RecipeCard Expiration Badge
+#### RecipeCard Expiration Badge
 
 - Added a badge on the RecipeCard UI that displays how many expiring ingredients a recipe uses.
 - Recipes with higher counts of expiring ingredients are ranked higher in recommendations.
 
----
+### Image Capture and Upload
 
-## Image Capture and Upload
-
-### Camera Integration
+#### Camera Integration
 PR: #165 — Implement open camera button in add item form
 
 - Added a camera button within the Add Item form.
@@ -150,18 +141,16 @@ PR: #165 — Implement open camera button in add item form
 - Users can retake the image or submit it for scanning.
 - Images are sent to the `/receipts/scan` endpoint (OCR backend pending).
 
-### Image Upload from Device
+#### Image Upload from Device
 PR: #166 — Upload images button
 
 - Added functionality to upload images from the phone gallery or files app.
 - The preview UI mirrors the camera capture workflow.
 - Images are also sent to the `/receipts/scan` endpoint for future OCR processing.
 
----
+### Inventory Interaction Improvements
 
-## Inventory Interaction Improvements
-
-### Swipe-to-Delete
+#### Swipe-to-Delete
 PR: #177 — Add swipe to delete inventory items functionality
 
 - Implemented swipe-to-delete interaction on inventory cards.
@@ -169,18 +158,16 @@ PR: #177 — Add swipe to delete inventory items functionality
 - A threshold ensures deletion only occurs when the swipe passes a certain distance.
 - Cancelled gestures return the card to its original position.
 
-### Global Add Item Button
+#### Global Add Item Button
 PR: #195 — Moved add button to navbar
 
 - Relocated the Add Item button to the center of the bottom navigation bar.
 - The button is accessible from any screen and opens the Add Item form within the inventory view.
 - Adjusted bottom padding on pages so list items are no longer hidden behind the navigation bar.
 
----
+### Authentication Infrastructure
 
-## Authentication Infrastructure
-
-### Google ID Token Verification Backend
+#### Google ID Token Verification Backend
 PR: #223 — Verify Google ID token, exchange JWT
 
 - Implemented the `POST /auth/google` backend endpoint.
@@ -191,15 +178,13 @@ PR: #223 — Verify Google ID token, exchange JWT
   - Expiration (exp)
 - The system retrieves or creates a user using the `sub` claim and issues an application JWT/session.
 
-### Google Sign-In Frontend
+#### Google Sign-In Frontend
 PR: #251 — Sign in with Google
 
 - Added a **Sign in with Google** option to the login page.
 - Integrated frontend authentication flow with the backend token verification endpoint.
 
----
-
-## Profile Management
+### Profile Management
 
 PR: #258 — Profiles page
 
@@ -213,18 +198,14 @@ Features include:
 - Linking a Google account
 - Changing passwords
 
----
-
-## Authentication UI Improvements
+### Authentication UI Improvements
 
 PR: #268 — Updated signin and signup page UI
 
 - Redesigned the login page to include Google sign-in.
 - Updated the signup page layout for consistency with the new login interface.
 
----
-
-## Password Recovery
+### Password Recovery
 
 PR: #273 — Forgot password OTP
 
@@ -232,9 +213,7 @@ PR: #273 — Forgot password OTP
 - Users can request a one-time password (OTP) sent to their email.
 - The OTP can then be used to authenticate.
 
----
-
-## Notification System
+### Notification System
 
 PR: #284 — Notification summary
 
@@ -242,16 +221,11 @@ PR: #284 — Notification summary
 - Displays recent notifications for the user.
 - Users can clear notifications once they have read them.
 
----
-
-## Notes on Contributor Graph
+### Notes on Contributor Graph
 
 Most commits are attributed to my GitHub account (`wchungg`). This is mostly an accurate representation (with the exception of the 3 million lines). Beyond the specific changes mentioned, my commits also includes a series of bug fixes and smaller UI tweaks. I was also active in code reviewing and trying to merge PRs as soon as possible. 
 
-
----
-
-## Summary
+### Summary
 
 My work focused on several major areas of the project:
 
@@ -265,12 +239,11 @@ My work focused on several major areas of the project:
 
 These contributions expanded the core functionality, usability, and authentication capabilities of the Kitchen Inventory Tracker application.
 
-## Nathan
-# Nathan Ngo (ngostream) — Contributions
+## Nathan (ngostream)
 
 I contributed across the full stack throughout the project, with 42 pull requests (41 merged, 1 open draft).
 
-## Frontend / Mobile (React Native)
+#### Frontend / Mobile (React Native)
 
 My earliest contributions set up the core app structure:  tab-based navigation, the inventory page and item components, and the initial infrastructure (components, hooks, theme). From there I built out key UI features including:
 
@@ -284,39 +257,39 @@ My earliest contributions set up the core app structure:  tab-based navigation, 
 - Scan review page
 - Receipt OCR feature *(in progress, #282)*
 
-## Backend (Python / FastAPI)
+#### Backend (Python / FastAPI)
 
 - Added CORS middleware early on to unblock frontend–backend communication
 - Refactored `main.py` into modular routers for cleaner code organization
 - Made backend communication changes to support the mobile client
 
-## Recipes
+#### Recipes
 
 - Built the recipe detail page with live backend fetching
 - Added routing to the recipes section
 - Updated the recipe scoring system with UI integration
 
-## Testing
+#### Testing
 
 - Added tests for Google authentication helpers (#242)
 - Improved auth and inventory test coverage on mobile (#243)
 - Enhanced `AddItemForm` categorization logic with tests (#244)
 - Updated Jest configuration for `@testing-library/react-native` (#277)
 
-## Documentation / Miscellaneous
+#### Documentation / Miscellaneous
 
 - Standup and section files: class08, class11, sec04, sec06, lect13
 - Contributed to Retro01
 - Added `.pycache` to `.gitignore`
 - Reset the project scaffold early in the quarter
 
-## Scribing & Emergency Fixes
+#### Scribing & Emergency Fixes
 
 - Served as scribe once for sprint planning, capturing decisions and action items for the team
 - Regularly scribed during standups, documenting progress, blockers, and next steps
 - Made several emergency direct commits to `main` to restore stability when a PR broke the main branch or code was accidentally reverted, these contributions may not appear as PRs in the contributor graph but were critical to keeping the codebase functional
 
-## Pull Request Summary
+#### Pull Request Summary
 
 | # | Title |
 |---|-------|
@@ -363,23 +336,21 @@ My earliest contributions set up the core app structure:  tab-based navigation, 
 | #8 | Add Initial README.md for Class04 |
 | #6 | Add NathanN.md for Lab01 |
 
-## Hung
-# Hung Khuu — Contributions
-
-## Role
+## Hung (Hungkhuu04)
+#### Role
 
 Full-stack developer and DevOps lead. Responsible for scaffolding the initial project infrastructure (mobile app, backend, database, CI/CD), implementing core features across the entire stack, and maintaining code quality through testing and code review.
 
-## GitHub Stats
+#### GitHub Stats
 
 - **~103 commits** across the project (attributed to three Git identities: "Hung Khuu" — 89, "Hungkhuu04" — 12, "hungkhuu08" — 2)
 - **30 merged pull requests** out of ~150 total repo PRs (~20%)
 
 > **Note on the Contributors graph:** My commits are split across three GitHub-linked identities because I worked from different machines with different Git configs. All three ("Hung Khuu", "Hungkhuu04", "hungkhuu08") are me.
 
-## Key Contributions by Area
+#### Key Contributions by Area
 
-### Infrastructure & DevOps
+#### Infrastructure & DevOps
 
 | PR | Description |
 |----|-------------|
@@ -388,7 +359,7 @@ Full-stack developer and DevOps lead. Responsible for scaffolding the initial pr
 | [#199](https://github.com/ucsb-cs184-w26/team12-KIT/pull/199) | Added GitHub Actions CI/CD workflows for automated backend and mobile PR checks |
 | [#119](https://github.com/ucsb-cs184-w26/team12-KIT/pull/119) | Wrote installation and deployment instructions |
 
-### Authentication & User Management
+#### Authentication & User Management
 
 | PR | Description |
 |----|-------------|
@@ -397,7 +368,7 @@ Full-stack developer and DevOps lead. Responsible for scaffolding the initial pr
 | [#266](https://github.com/ucsb-cs184-w26/team12-KIT/pull/266) | Replaced native Google Sign-In with Supabase OAuth for cross-platform compatibility |
 | [#276](https://github.com/ucsb-cs184-w26/team12-KIT/pull/276) | Added display name support and "added by" tracking for inventory items |
 
-### Core Features
+#### Core Features
 
 | PR | Description |
 |----|-------------|
@@ -408,7 +379,7 @@ Full-stack developer and DevOps lead. Responsible for scaffolding the initial pr
 | [#184](https://github.com/ucsb-cs184-w26/team12-KIT/pull/184) | Moved household management into the bottom tab navigation |
 | [#278](https://github.com/ucsb-cs184-w26/team12-KIT/pull/278) | Custom inventory categories (full-stack: backend + mobile) |
 
-### Bug Fixes & UX Improvements
+#### Bug Fixes & UX Improvements
 
 | PR | Description |
 |----|-------------|
@@ -419,7 +390,7 @@ Full-stack developer and DevOps lead. Responsible for scaffolding the initial pr
 | [#288](https://github.com/ucsb-cs184-w26/team12-KIT/pull/288) | Optimized backend queries and mobile rendering performance |
 | [#292](https://github.com/ucsb-cs184-w26/team12-KIT/pull/292) | Fixed keyboard covering input fields on iOS/Android |
 
-### Testing & Documentation
+#### Testing & Documentation
 
 | PR | Description |
 |----|-------------|
@@ -428,15 +399,14 @@ Full-stack developer and DevOps lead. Responsible for scaffolding the initial pr
 | [#182](https://github.com/ucsb-cs184-w26/team12-KIT/pull/182) | Created DESIGN.md |
 | [#9](https://github.com/ucsb-cs184-w26/team12-KIT/pull/9) | Initial project documentation |
 
-## Non-Code Contributions
+#### Non-Code Contributions
 
 - Led team retrospectives and documented outcomes (RETRO_01, RETRO_02)
 - Reviewed and merged teammates' PRs throughout the project
 - Set up and maintained the CI/CD pipeline that the whole team relies on for PR checks
 - Wrote contributing guide and deployment docs so teammates could onboard quickly
 
-## Andy
-## Andy (GitHub: Anteater10)
+## Andy (Anteater10)
 
 I contributed to the project in several important areas, including feature development, debugging, research, and deployment. Although my commit count may appear smaller on the GitHub contributors graph, that does not fully reflect the scope of my work. While I had fewer commits than some teammates, those commits were often larger and tied to major feature development.
 
@@ -473,7 +443,7 @@ I also worked on fixes and support tasks including:
 - Deployed on Fly.io for backend
 - Deplpoyed on Expo Go EAS - Publish for frontend
 
-### Examples of visible feature/work areas
+#### Examples of visible feature/work areas
 Some of the work I contributed to is reflected in:
 - **Add expiration labeling system and settings feature**
 - **Mobile: expiration notifications, buffer-based scheduling, settings**

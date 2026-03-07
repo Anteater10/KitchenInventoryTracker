@@ -33,6 +33,10 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => mockAuthValue,
 }));
 
+jest.mock("@/hooks/use-inventory-realtime", () => ({
+  useInventoryRealtime: jest.fn(),
+}));
+
 // Defer requiring inventory-context until after globals (like __DEV__) are set.
 let InventoryProvider: any;
 let useInventory: any;

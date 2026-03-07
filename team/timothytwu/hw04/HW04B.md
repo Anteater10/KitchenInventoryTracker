@@ -63,6 +63,7 @@ I had to use the Google ML Kit library to implement and modify the barcode scann
 
 I enjoyed working on this experiment, as it allowed me to touch and expand upon existing features in the project. I liked that I got to expand upon POST backend calls, render new information onto existing components, and overall make the add item process a lot smoother. I learned the importance of understanding the codebase, as I was building upon existing code and needed to know how things work in order to do so efficiently. 
 
-### Yes. Having to manually add each item was a huge pain point in out MVP feedback, so building these features allows users to scan items quickly, have general information prefilled for them, and add several items with the click of a button.
+### Is your group project better off now that you have completed this HW04? Why or why not?
+
 
 Yes. Having to manually add each item was a huge pain point in out MVP feedback, so building these features allows users to scan items quickly, have general information prefilled for them, and add several items with the click of a button.

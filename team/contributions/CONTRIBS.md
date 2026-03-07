@@ -50,7 +50,7 @@ I regularly opened pull requests and incorporated feedback through code reviews.
 1. During sprint 1 I worked on the CRUD operations story with Timothy and William. I was in charge of the DEL endpoints. This covered issues regarding the frontend and backend.
 2. In between the sprints I recorded the MVP video.
 3. During sprint 2 I worked on the Weekly Insights Card with Evania. I was responsible for weekly notifications, refactoring, and adding cards to the Home screen.
-4. Throughout I worked on scribing some standup meetings, performing some CRs, and testing individual branches.
+4. Throughout I worked on scribing some standup meetings, putting together documentation, performing some CRs, and testing individual branches.
 
 #### Active Issues I'm Working On
 - Sort recipes by carbon, land, water footprint
@@ -456,3 +456,4 @@ Some of the work I contributed to is reflected in:
 - **Scrolling issue fix**
 
 Because of the way work was split across the team, the GitHub contributors graph does not fully capture everything I worked on. Some of my contributions involved research, integration, troubleshooting, and feature work that was later pushed through a teammate’s PR. Overall, my contribution was not just in the number of commits, but in the size, importance, and technical difficulty of the work I completed.
+

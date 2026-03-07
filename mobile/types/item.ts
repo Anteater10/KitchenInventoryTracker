@@ -36,7 +36,7 @@ export const UNIT_OPTIONS = [
   "l",
   "fl_oz",
   "cup",
-  "tbps",
+  "tbsp",
   "tsp",
 ] as const;
 

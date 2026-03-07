@@ -1,4 +1,4 @@
-# backend/app/api/receipts.py - receipt upload and scan (homography + future OCR)
+# backend/app/api/receipts.py
 
 from fastapi import APIRouter, Request, UploadFile, File
 from fastapi.responses import JSONResponse
@@ -14,9 +14,8 @@ def _main():
 @router.post("/scan")
 async def scan_receipt(request: Request, image: UploadFile = File(...)):
     """
-    Accept a receipt image, flatten it via homography (deskew), then return parsed line items.
-    Response shape: { items: [ { name, quantity?, unit?, ... } ], purchase_date? }
-    OCR is optional; when not implemented, items may be empty.
+    Accept a receipt image, flatten via homography if possible, then parse with Gemini.
+    Response: { ok, items: [ { name, quantity?, unit? } ], purchase_date? }
     """
     m = _main()
     headers, error = m.get_user_headers(request)
@@ -30,14 +29,24 @@ async def scan_receipt(request: Request, image: UploadFile = File(...)):
         )
     try:
         from app.services.receipt_image import flatten_receipt
+
         warped = flatten_receipt(content)
-        image_for_ocr = warped if warped is not None else content
+        image_for_vision = warped if warped is not None else content
     except Exception:
-        image_for_ocr = content
-    # TODO: run OCR on image_for_ocr and parse into line items
-    # For now return empty items; mobile will show list (empty) or fall back to onSuccess
+        image_for_vision = content
+
+    mime = image.content_type or "image/jpeg"
+    if mime not in ("image/jpeg", "image/png", "image/webp"):
+        mime = "image/jpeg"
+
+    from app.services.receipt_vision import parse_receipt_image
+
+    result = parse_receipt_image(image_for_vision, mime_type=mime)
+    items = result.get("items") or []
+    purchase_date = result.get("purchase_date")
+
     return {
         "ok": True,
-        "items": [],
-        "purchase_date": None,
+        "items": items,
+        "purchase_date": purchase_date,
     }

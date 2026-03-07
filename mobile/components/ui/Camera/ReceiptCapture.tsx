@@ -1,8 +1,9 @@
-import { View, Pressable, Text, Image } from "react-native";
+import { View, Pressable, Text, Image, StyleSheet } from "react-native";
 import { useState, useRef } from "react";
 import { CameraView } from "expo-camera";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
+import { Colors } from "@/constants/theme";
 
 type Props = {
   onSuccess: (data: any) => void;
@@ -22,6 +23,10 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
 
   const upload = async () => {
     if (!preview) return;
+    if (!session?.access_token) {
+      onError("Please sign in to scan receipts");
+      return;
+    }
 
     const form = new FormData();
     form.append("image", {
@@ -40,6 +45,10 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
       });
 
       const data = await res.json();
+      if (!res.ok) {
+        onError((data as { message?: string })?.message ?? `Scan failed (${res.status})`);
+        return;
+      }
       onSuccess(data);
     } catch (e: any) {
       onError(e?.message ?? "Upload failed");
@@ -48,11 +57,16 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
 
   if (preview) {
     return (
-      <View style={{ flex: 1 }}>
-        <Image source={{ uri: preview }} style={{ flex: 1 }} />
-        <Pressable onPress={upload}>
-          <Text>Upload</Text>
-        </Pressable>
+      <View style={styles.previewContainer}>
+        <Image source={{ uri: preview }} style={styles.previewImage} resizeMode="contain" />
+        <View style={styles.previewActions}>
+          <Pressable onPress={() => setPreview(null)} style={[styles.previewBtn, styles.secondaryBtn]}>
+            <Text style={styles.secondaryBtnText}>Retake</Text>
+          </Pressable>
+          <Pressable onPress={upload} style={[styles.previewBtn, styles.primaryBtn]}>
+            <Text style={styles.primaryBtnText}>Upload & Scan</Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
@@ -81,3 +95,45 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  previewContainer: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  previewImage: {
+    flex: 1,
+    width: "100%",
+  },
+  previewActions: {
+    flexDirection: "row",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    paddingBottom: 40,
+    gap: 12,
+    backgroundColor: "#000",
+  },
+  previewBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryBtn: {
+    backgroundColor: Colors.light.tint,
+  },
+  secondaryBtn: {
+    backgroundColor: "#333",
+  },
+  primaryBtnText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  secondaryBtnText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+});

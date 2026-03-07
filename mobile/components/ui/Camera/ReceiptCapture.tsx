@@ -92,6 +92,10 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
     <View style={{ flex: 1 }}>
       <CameraView ref={cameraRef} style={{ flex: 1 }} />
 
+      <View style={styles.hintContainer}>
+        <Text style={styles.hintText}>Fit the full receipt in view, then tap Capture</Text>
+      </View>
+
       <View style={styles.cameraControls}>
         <Pressable
           onPress={onCancel}
@@ -121,6 +125,23 @@ const MIN_TOUCH_HEIGHT = 52;
 const CAPTURE_BUTTON_SIZE = 76;
 
 const styles = StyleSheet.create({
+  hintContainer: {
+    position: "absolute",
+    bottom: 120,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    paddingHorizontal: 24,
+  },
+  hintText: {
+    color: "rgba(255,255,255,0.95)",
+    fontSize: 15,
+    fontWeight: "500",
+    textAlign: "center",
+    textShadowColor: "rgba(0,0,0,0.8)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
   cameraControls: {
     position: "absolute",
     bottom: 0,

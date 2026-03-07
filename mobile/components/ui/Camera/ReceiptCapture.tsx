@@ -1,4 +1,4 @@
-import { View, Pressable, Text, Image, StyleSheet } from "react-native";
+import { View, Pressable, Text, Image, StyleSheet, ActivityIndicator } from "react-native";
 import { useState, useRef } from "react";
 import { CameraView } from "expo-camera";
 import { API_BASE_URL } from "@/context/inventory-context";
@@ -15,6 +15,7 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
   const { session } = useAuth();
   const cameraRef = useRef<CameraView>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const takePhoto = async () => {
     const photo = await cameraRef.current?.takePictureAsync();
@@ -23,11 +24,13 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
 
   const upload = async () => {
     if (!preview) return;
+    if (uploading) return;
     if (!session?.access_token) {
       onError("Please sign in to scan receipts");
       return;
     }
 
+    setUploading(true);
     const form = new FormData();
     form.append("image", {
       uri: preview,
@@ -52,6 +55,8 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
       onSuccess(data);
     } catch (e: any) {
       onError(e?.message ?? "Upload failed");
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -60,11 +65,23 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
       <View style={styles.previewContainer}>
         <Image source={{ uri: preview }} style={styles.previewImage} resizeMode="contain" />
         <View style={styles.previewActions}>
-          <Pressable onPress={() => setPreview(null)} style={[styles.previewBtn, styles.secondaryBtn]}>
+          <Pressable
+            onPress={() => !uploading && setPreview(null)}
+            disabled={uploading}
+            style={[styles.previewBtn, styles.secondaryBtn, uploading && styles.btnDisabled]}
+          >
             <Text style={styles.secondaryBtnText}>Retake</Text>
           </Pressable>
-          <Pressable onPress={upload} style={[styles.previewBtn, styles.primaryBtn]}>
-            <Text style={styles.primaryBtnText}>Upload & Scan</Text>
+          <Pressable
+            onPress={upload}
+            disabled={uploading}
+            style={[styles.previewBtn, styles.primaryBtn, uploading && styles.btnDisabled]}
+          >
+            {uploading ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <Text style={styles.primaryBtnText}>Upload & Scan</Text>
+            )}
           </Pressable>
         </View>
       </View>
@@ -75,28 +92,93 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
     <View style={{ flex: 1 }}>
       <CameraView ref={cameraRef} style={{ flex: 1 }} />
 
-      <View
-        style={{
-          position: "absolute",
-          bottom: 40,
-          width: "100%",
-          flexDirection: "row",
-          justifyContent: "space-around",
-        }}
-      >
-        <Pressable onPress={onCancel}>
-          <Text style={{ color: "white", fontSize: 16 }}>Cancel</Text>
+      <View style={styles.cameraControls}>
+        <Pressable
+          onPress={onCancel}
+          style={({ pressed }) => [styles.cameraBtn, styles.cameraBtnSecondary, pressed && styles.cameraBtnPressed]}
+          accessibilityLabel="Cancel"
+          accessibilityRole="button"
+        >
+          <Text style={styles.cameraBtnText}>Cancel</Text>
         </Pressable>
 
-        <Pressable onPress={takePhoto}>
-          <Text style={{ color: "white", fontSize: 16 }}>Capture</Text>
+        <Pressable
+          onPress={takePhoto}
+          style={({ pressed }) => [styles.captureButton, pressed && styles.captureButtonPressed]}
+          accessibilityLabel="Capture photo"
+          accessibilityRole="button"
+        >
+          <View style={styles.captureButtonInner} />
         </Pressable>
+
+        <View style={styles.cameraBtnSpacer} />
       </View>
     </View>
   );
 }
 
+const MIN_TOUCH_HEIGHT = 52;
+const CAPTURE_BUTTON_SIZE = 76;
+
 const styles = StyleSheet.create({
+  cameraControls: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    paddingBottom: 40,
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  cameraBtn: {
+    minHeight: MIN_TOUCH_HEIGHT,
+    minWidth: 100,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.6)",
+  },
+  cameraBtnSecondary: {
+    backgroundColor: "rgba(255,255,255,0.15)",
+  },
+  cameraBtnPressed: {
+    opacity: 0.8,
+  },
+  cameraBtnText: {
+    color: "#fff",
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  cameraBtnSpacer: {
+    width: 100,
+    minHeight: MIN_TOUCH_HEIGHT,
+  },
+  captureButton: {
+    width: CAPTURE_BUTTON_SIZE,
+    height: CAPTURE_BUTTON_SIZE,
+    borderRadius: CAPTURE_BUTTON_SIZE / 2,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 4,
+    borderColor: "#fff",
+    backgroundColor: "rgba(255,255,255,0.25)",
+  },
+  captureButtonPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.96 }],
+  },
+  captureButtonInner: {
+    width: CAPTURE_BUTTON_SIZE - 24,
+    height: CAPTURE_BUTTON_SIZE - 24,
+    borderRadius: (CAPTURE_BUTTON_SIZE - 24) / 2,
+    backgroundColor: "#fff",
+  },
   previewContainer: {
     flex: 1,
     backgroundColor: "#000",
@@ -122,6 +204,9 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     backgroundColor: Colors.light.tint,
+  },
+  btnDisabled: {
+    opacity: 0.6,
   },
   secondaryBtn: {
     backgroundColor: "#333",

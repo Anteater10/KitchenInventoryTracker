@@ -64,7 +64,7 @@ def parse_receipt_image(image_bytes: bytes, mime_type: str = "image/jpeg") -> di
         client = genai.Client(api_key=api_key)
         image_part = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
         response = client.models.generate_content(
-            model="gemini-2.0-flash",
+            model="gemini-3.0-flash-preview",
             contents=[image_part, RECEIPT_PROMPT],
             config=types.GenerateContentConfig(
                 temperature=0.1,

@@ -130,9 +130,10 @@ const UploadReceiptButton = forwardRef<UploadReceiptButtonHandle, Props>(functio
 
   const uploadReceipt = async () => {
     if (!picked) return;
+    if (uploading) return;
 
+    setUploading(true);
     try {
-      setUploading(true);
 
       const form = new FormData();
       form.append(

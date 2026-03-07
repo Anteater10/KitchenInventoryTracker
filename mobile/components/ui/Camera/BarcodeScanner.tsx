@@ -1,4 +1,4 @@
-import { View, Text, Pressable } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { CameraView } from "expo-camera";
 import { useRef, useState } from "react";
 import { fetchProductByBarcode } from "@/utils/barcodeProduct";
@@ -102,24 +102,68 @@ export default function BarcodeScanner({
       )}
 
       {/* Bottom Controls */}
-      <View
-        style={{
-          position: "absolute",
-          bottom: 40,
-          width: "100%",
-          flexDirection: "row",
-          justifyContent: "space-around",
-        }}
-      >
-        <Pressable onPress={onCancel}>
-          <Text style={{ color: "white", fontSize: 16 }}>Cancel</Text>
+      <View style={styles.controls}>
+        <Pressable
+          onPress={onCancel}
+          style={({ pressed }) => [styles.controlBtn, styles.controlBtnSecondary, pressed && styles.controlBtnPressed]}
+          accessibilityLabel="Cancel"
+          accessibilityRole="button"
+        >
+          <Text style={styles.controlBtnText}>Cancel</Text>
         </Pressable>
 
-        <Pressable onPress={() => onDone(scannedItems)}>
-          <Text style={{ color: "white", fontSize: 16 }}>Done</Text>
+        <Pressable
+          onPress={() => onDone(scannedItems)}
+          style={({ pressed }) => [styles.controlBtn, styles.controlBtnPrimary, pressed && styles.controlBtnPressed]}
+          accessibilityLabel="Done"
+          accessibilityRole="button"
+        >
+          <Text style={styles.controlBtnText}>Done</Text>
         </Pressable>
       </View>
-
     </View>
   );
 }
+
+const MIN_TOUCH_HEIGHT = 52;
+
+const styles = StyleSheet.create({
+  controls: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    paddingBottom: 40,
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  controlBtn: {
+    flex: 1,
+    minHeight: MIN_TOUCH_HEIGHT,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+  },
+  controlBtnSecondary: {
+    borderColor: "rgba(255,255,255,0.6)",
+    backgroundColor: "rgba(255,255,255,0.15)",
+  },
+  controlBtnPrimary: {
+    borderColor: "rgba(255,255,255,0.9)",
+    backgroundColor: "rgba(255,255,255,0.25)",
+  },
+  controlBtnPressed: {
+    opacity: 0.85,
+  },
+  controlBtnText: {
+    color: "#fff",
+    fontSize: 17,
+    fontWeight: "600",
+  },
+});

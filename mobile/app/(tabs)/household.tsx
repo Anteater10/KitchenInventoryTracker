@@ -37,7 +37,6 @@ export default function HouseholdTabScreen() {
   } = useAuth();
 
   const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
   const theme = Colors[colorScheme ?? "light"];
 
   const [householdName, setHouseholdName] = useState("");
@@ -56,6 +55,7 @@ export default function HouseholdTabScreen() {
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [showAddHouseholdActions, setShowAddHouseholdActions] = useState(false);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.household_id === activeHouseholdId) ?? null,
@@ -69,6 +69,16 @@ export default function HouseholdTabScreen() {
   const otherMemberships = memberships.filter(
     (m) => m.household_id !== activeHouseholdId,
   );
+  const hasActiveHousehold = !!activeHousehold;
+  const hasMultipleHouseholds = memberships.length > 1;
+  const hasOtherHouseholds = otherMemberships.length > 0;
+  const shouldShowMembers = hasActiveHousehold && members.length > 1;
+  const shouldShowSwitcher =
+    hasOtherHouseholds && (hasMultipleHouseholds || !hasActiveHousehold);
+  const shouldShowCreateJoinExpanded =
+    !hasActiveHousehold || showAddHouseholdActions;
+  const shouldShowDeleteSection = !!(isActiveOwner && activeHousehold);
+  const compactMemberCount = `${members.length} member${members.length === 1 ? "" : "s"}`;
 
   const { showToast } = useToast();
 
@@ -190,6 +200,7 @@ export default function HouseholdTabScreen() {
       await setActiveHouseholdId(data.household.id);
       router.replace("/(tabs)/household");
       setHouseholdName("");
+      setShowAddHouseholdActions(false);
       if (typeof data.message === "string" && data.message.trim().length > 0) {
         showToast(data.message.trim(), "success");
       } else {
@@ -231,6 +242,7 @@ export default function HouseholdTabScreen() {
       await setActiveHouseholdId(data.household.id);
       router.replace("/(tabs)/household");
       setJoinCode("");
+      setShowAddHouseholdActions(false);
       if (typeof data.message === "string" && data.message.trim().length > 0) {
         showToast(data.message.trim(), "success");
       } else {
@@ -469,9 +481,16 @@ export default function HouseholdTabScreen() {
                   <ThemedText style={styles.activeBadgeText}>Active</ThemedText>
                 </View>
               </View>
-              <ThemedText style={styles.roleText}>
-                Role: {activeMembership?.role ?? "member"}
-              </ThemedText>
+              <View style={styles.currentMetaRow}>
+                <ThemedText style={styles.roleText}>
+                  Role: {activeMembership?.role ?? "member"}
+                </ThemedText>
+                {!shouldShowMembers ? (
+                  <ThemedText style={styles.memberCountText}>
+                    {compactMemberCount}
+                  </ThemedText>
+                ) : null}
+              </View>
 
               {isActiveOwner && (
                 <View style={styles.ownerActionsWrap}>
@@ -526,11 +545,10 @@ export default function HouseholdTabScreen() {
               )}
 
               {activeMembership && (
-                <View style={styles.memberActionsWrap}>
-                  <ThemedText style={styles.subtleLabel}>Membership</ThemedText>
+                <View style={styles.compactMembershipWrap}>
                   <Pressable
                     style={[
-                      styles.leaveBtn,
+                      styles.compactLeaveBtn,
                       leavingFor === activeHousehold.id && styles.btnDisabled,
                     ]}
                     onPress={() =>
@@ -542,7 +560,7 @@ export default function HouseholdTabScreen() {
                     }
                     disabled={!!leavingFor || !!deletingFor}
                   >
-                    <ThemedText style={styles.leaveBtnText}>
+                    <ThemedText style={styles.compactLeaveBtnText}>
                       {leavingFor === activeHousehold.id ? "Leaving…" : "Leave household"}
                     </ThemedText>
                   </Pressable>
@@ -551,51 +569,15 @@ export default function HouseholdTabScreen() {
             </>
           ) : (
             <ThemedText style={styles.emptyText}>
-              No active household yet.
+              No active household selected.
             </ThemedText>
           )}
         </ThemedView>
 
-        <ThemedView style={styles.sectionCard}>
-          <ThemedText style={styles.sectionTitle}>Your households</ThemedText>
-          {memberships.length > 0 ? (
-            memberships.map((membership) => {
-              const household = householdsById[membership.household_id];
-              const isActive = membership.household_id === activeHouseholdId;
-              return (
-                <Pressable
-                  key={membership.household_id}
-                  style={[
-                    styles.householdListRow,
-                    isActive && styles.householdListRowActive,
-                  ]}
-                  onPress={() => void handleSwitch(membership.household_id)}
-                >
-                  <View style={styles.rowMain}>
-                    <ThemedText style={styles.rowName}>
-                      {household?.name ?? membership.household_id}
-                    </ThemedText>
-                    <ThemedText style={styles.rowRole}>
-                      {membership.role}
-                    </ThemedText>
-                  </View>
-                  {isActive ? (
-                    <ThemedText style={styles.activePill}>Active</ThemedText>
-                  ) : (
-                    <ThemedText style={styles.switchAction}>Switch</ThemedText>
-                  )}
-                </Pressable>
-              );
-            })
-          ) : (
-            <ThemedText style={styles.emptyText}>No households yet.</ThemedText>
-          )}
-        </ThemedView>
-
-        <ThemedView style={styles.sectionCard}>
-          <ThemedText style={styles.sectionTitle}>Members</ThemedText>
-          {activeHouseholdId ? (
-            members.length > 0 ? (
+        {shouldShowMembers && (
+          <ThemedView style={styles.sectionCard}>
+            <ThemedText style={styles.sectionTitle}>Members</ThemedText>
+            {members.length > 0 ? (
               members.map((member) => (
                 <View key={member.user_id} style={styles.memberRow}>
                   <ThemedText style={styles.memberName}>
@@ -610,18 +592,14 @@ export default function HouseholdTabScreen() {
               <ThemedText style={styles.emptyText}>
                 No members found.
               </ThemedText>
-            )
-          ) : (
-            <ThemedText style={styles.emptyText}>
-              Create or join a household to see members.
-            </ThemedText>
-          )}
-        </ThemedView>
+            )}
+          </ThemedView>
+        )}
 
-        <ThemedView style={styles.sectionCard}>
-          <ThemedText style={styles.sectionTitle}>Other households</ThemedText>
-          {otherMemberships.length > 0 ? (
-            otherMemberships.map((membership) => {
+        {shouldShowSwitcher && (
+          <ThemedView style={styles.sectionCard}>
+            <ThemedText style={styles.sectionTitle}>Switch households</ThemedText>
+            {otherMemberships.map((membership) => {
               const household = householdsById[membership.household_id];
               return (
                 <Pressable
@@ -640,69 +618,86 @@ export default function HouseholdTabScreen() {
                   <ThemedText style={styles.switchAction}>Switch</ThemedText>
                 </Pressable>
               );
-            })
-          ) : (
-            <ThemedText style={styles.emptyText}>
-              No other households available.
+            })}
+          </ThemedView>
+        )}
+
+        <ThemedView style={styles.sectionCard}>
+          <View style={styles.createJoinHeader}>
+            <ThemedText style={styles.sectionTitleNoMargin}>
+              {hasActiveHousehold ? "Add another household" : "Create or join a household"}
             </ThemedText>
+            {hasActiveHousehold && (
+              <Pressable
+                style={styles.expandCreateJoinBtn}
+                onPress={() =>
+                  setShowAddHouseholdActions((prev) => !prev)
+                }
+                disabled={submitting}
+              >
+                <ThemedText style={styles.expandCreateJoinText}>
+                  {shouldShowCreateJoinExpanded ? "Hide" : "Create or join"}
+                </ThemedText>
+              </Pressable>
+            )}
+          </View>
+
+          {shouldShowCreateJoinExpanded && (
+            <>
+              <ThemedText style={styles.subtleLabel}>Create household</ThemedText>
+              <TextInput
+                value={householdName}
+                onChangeText={setHouseholdName}
+                placeholder="e.g. Apartment 4B"
+                style={[
+                  styles.input,
+                  {
+                    color: theme.text,
+                    borderColor:
+                      colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+                  },
+                ]}
+                placeholderTextColor={theme.icon}
+              />
+              <Pressable
+                style={[styles.primaryBtn, submitting && styles.btnDisabled]}
+                onPress={handleCreate}
+                disabled={submitting}
+              >
+                <ThemedText style={styles.primaryText}>Create</ThemedText>
+              </Pressable>
+
+              <View style={styles.createJoinDivider} />
+
+              <ThemedText style={styles.subtleLabel}>Join household</ThemedText>
+              <TextInput
+                value={joinCode}
+                onChangeText={setJoinCode}
+                placeholder="Invite code (e.g. KIT-XJ9L)"
+                style={[
+                  styles.input,
+                  {
+                    color: theme.text,
+                    borderColor:
+                      colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
+                  },
+                ]}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                placeholderTextColor={theme.icon}
+              />
+              <Pressable
+                style={[styles.secondaryBtn, submitting && styles.btnDisabled]}
+                onPress={handleJoin}
+                disabled={submitting}
+              >
+                <ThemedText style={styles.secondaryText}>Join with code</ThemedText>
+              </Pressable>
+            </>
           )}
         </ThemedView>
 
-        <ThemedView style={styles.sectionCard}>
-          <ThemedText style={styles.sectionTitle}>
-            Create a household
-          </ThemedText>
-          <TextInput
-            value={householdName}
-            onChangeText={setHouseholdName}
-            placeholder="e.g. Apartment 4B"
-            style={[
-              styles.input,
-              {
-                color: theme.text,
-                borderColor:
-                  colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
-              },
-            ]}
-            placeholderTextColor={theme.icon}
-          />
-          <Pressable
-            style={[styles.primaryBtn, submitting && styles.btnDisabled]}
-            onPress={handleCreate}
-            disabled={submitting}
-          >
-            <ThemedText style={styles.primaryText}>Create</ThemedText>
-          </Pressable>
-        </ThemedView>
-
-        <ThemedView style={styles.sectionCard}>
-          <ThemedText style={styles.sectionTitle}>Join a household</ThemedText>
-          <TextInput
-            value={joinCode}
-            onChangeText={setJoinCode}
-            placeholder="Invite code (e.g. KIT-XJ9L)"
-            style={[
-              styles.input,
-              {
-                color: theme.text,
-                borderColor:
-                  colorScheme === "dark" ? "rgba(148,163,184,0.6)" : "#E5E7EB",
-              },
-            ]}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            placeholderTextColor={theme.icon}
-          />
-          <Pressable
-            style={[styles.secondaryBtn, submitting && styles.btnDisabled]}
-            onPress={handleJoin}
-            disabled={submitting}
-          >
-            <ThemedText style={styles.secondaryText}>Join with code</ThemedText>
-          </Pressable>
-        </ThemedView>
-
-        {isActiveOwner && activeHousehold && (
+        {shouldShowDeleteSection && activeHousehold && (
           <ThemedView style={styles.sectionCard}>
             <ThemedText style={styles.sectionTitle}>Delete household</ThemedText>
             <ThemedText style={styles.deleteHint}>
@@ -771,10 +766,17 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(34,197,94,0.18)",
   },
   activeBadgeText: { color: "#16a34a", fontWeight: "700", fontSize: 12 },
-  roleText: { opacity: 0.7, marginBottom: 8, textTransform: "capitalize" },
+  currentMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  roleText: { opacity: 0.7, textTransform: "capitalize" },
+  memberCountText: { opacity: 0.65, fontSize: 12 },
   subtleLabel: { opacity: 0.7, fontSize: 12, marginBottom: 4 },
   ownerActionsWrap: { marginTop: 4 },
-  memberActionsWrap: { marginTop: 14 },
+  compactMembershipWrap: { marginTop: 12, alignItems: "flex-start" },
   inviteCode: {
     fontSize: 20,
     fontWeight: "700",
@@ -814,30 +816,6 @@ const styles = StyleSheet.create({
   },
   memberName: { fontWeight: "600" },
   memberRole: { fontSize: 12, opacity: 0.75, textTransform: "capitalize" },
-  householdListRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: "rgba(150,150,150,0.25)",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
-  },
-  householdListRowActive: {
-    borderColor: Colors.light.tint,
-    backgroundColor: "rgba(37,99,235,0.08)",
-  },
-  rowMain: { flex: 1 },
-  rowName: { fontWeight: "600" },
-  rowRole: {
-    fontSize: 12,
-    opacity: 0.7,
-    marginTop: 2,
-    textTransform: "capitalize",
-  },
-  activePill: { color: Colors.light.tint, fontWeight: "700", fontSize: 12 },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -857,6 +835,26 @@ const styles = StyleSheet.create({
     textTransform: "capitalize",
   },
   switchAction: { color: Colors.light.tint, fontWeight: "700" },
+  createJoinHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+    gap: 12,
+  },
+  sectionTitleNoMargin: { fontSize: 15, fontWeight: "700", flex: 1 },
+  expandCreateJoinBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: "rgba(37,99,235,0.15)",
+  },
+  expandCreateJoinText: { color: Colors.light.tint, fontWeight: "700", fontSize: 12 },
+  createJoinDivider: {
+    borderTopWidth: 1,
+    borderColor: "rgba(150,150,150,0.2)",
+    marginVertical: 12,
+  },
   input: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -892,15 +890,15 @@ const styles = StyleSheet.create({
     borderColor: "rgba(220,38,38,0.25)",
   },
   dangerBtnText: { color: "#DC2626", fontWeight: "800" },
-  leaveBtn: {
-    paddingVertical: 10,
-    borderRadius: 12,
-    alignItems: "center",
+  compactLeaveBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     backgroundColor: "rgba(107,114,128,0.15)",
     borderWidth: 1,
     borderColor: "rgba(107,114,128,0.25)",
   },
-  leaveBtnText: { color: "#374151", fontWeight: "700" },
+  compactLeaveBtnText: { color: "#374151", fontWeight: "700" },
   emptyText: { opacity: 0.7 },
   error: { color: "#DC2626", marginTop: 4, marginBottom: 6 },
 });

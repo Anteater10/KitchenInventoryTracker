@@ -14,23 +14,23 @@ logger = logging.getLogger(__name__)
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
 
-RECEIPT_PROMPT = """Look at this receipt image and extract every line item (product/grocery item) that was purchased.
+RECEIPT_PROMPT = """The image above is a photo of a receipt. You MUST look at that image and list ONLY the product/grocery line items that actually appear on it. If the receipt has 1 item, return 1 item. If it has 6 items, return 6 items. Do not return a generic or repeated list—your answer must match what is visible in the image.
 
-Return a single JSON object with this exact shape, no other text or markdown:
+Return a single JSON object, no other text or markdown:
 {
   "items": [
-    { "name": "product name", "quantity": 1, "unit": "ea" },
+    { "name": "<product name from receipt>", "quantity": 1, "unit": "ea" },
     ...
   ],
-  "purchase_date": "YYYY-MM-DD"
+  "purchase_date": "YYYY-MM-DD or null"
 }
 
 Rules:
-- "name": Use a clear, human-readable product name suitable for a grocery or pantry list. If the receipt shows abbreviations, codes, or unclear text (e.g. "CHK BRST", "ORG MLK 2%", "BANANAS YELLOW"), expand or infer the most likely product name (e.g. "Chicken Breast", "Organic Milk 2%", "Bananas"). Prefer a name a person would recognize when managing their kitchen inventory.
-- "quantity": number (default 1 if not clear)
-- "unit": "ea", "lb", "oz", "gal", "pt", "ct", etc. Use "ea" when unknown.
-- "purchase_date": from the receipt if visible, else null. Use YYYY-MM-DD or null.
-- Skip non-product lines (subtotal, tax, total, store header). Only include purchasable items.
+- "name": the product name as shown on the receipt; expand abbreviations (e.g. ORG → Organic) for readability.
+- "quantity": number (1 if not specified)
+- "unit": "ea", "lb", "oz", "gal", etc. Use "ea" if unknown.
+- "purchase_date": the date printed on the receipt in YYYY-MM-DD, or null. Copy the date exactly (e.g. 1/10/2026 → "2026-01-10"). Do not adjust for timezone.
+- Skip subtotal, tax, total, and header lines. Only list purchased items.
 Return only the JSON object."""
 
 
@@ -69,12 +69,14 @@ def _call_openrouter(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": RECEIPT_PROMPT},
                     {"type": "image_url", "image_url": {"url": data_url}},
+                    {"type": "text", "text": RECEIPT_PROMPT},
                 ],
             }
         ],
         "temperature": 0.1,
+        # Ask OpenRouter-compatible models (like 4o mini, Gemini Flash) for JSON only.
+        "response_format": {"type": "json_object"},
     }
     try:
         r = requests.post(
@@ -89,10 +91,27 @@ def _call_openrouter(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
         )
         r.raise_for_status()
         data = r.json()
-        content = (data.get("choices") or [{}])[0].get("message", {}).get("content")
-        if not content or not content.strip():
+        message = (data.get("choices") or [{}])[0].get("message", {})
+        content = message.get("content")
+
+        # OpenRouter may return content as a string or as an array of parts.
+        if isinstance(content, list):
+            text_parts: list[str] = []
+            for part in content:
+                if isinstance(part, dict):
+                    text_val = part.get("text")
+                    if isinstance(text_val, str):
+                        text_parts.append(text_val)
+            content_text = "".join(text_parts).strip()
+        elif isinstance(content, str):
+            content_text = content.strip()
+        else:
+            content_text = ""
+
+        if not content_text:
             return {"items": [], "purchase_date": None}
-        parsed = _parse_json_from_response(content)
+
+        parsed = _parse_json_from_response(content_text)
         if not parsed or not isinstance(parsed, dict):
             return {"items": [], "purchase_date": None}
         items = parsed.get("items")

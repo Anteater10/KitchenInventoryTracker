@@ -24,14 +24,21 @@ type ReceiptResponse = {
   [key: string]: unknown;
 };
 
+function getLocalISODate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function receiptDataToScannedProducts(data: unknown): ScannedProduct[] {
   if (!data || typeof data !== "object") return [];
   const obj = data as ReceiptResponse;
   const rawLines = obj.items ?? obj.lines ?? (Array.isArray(obj) ? obj : []);
   if (!Array.isArray(rawLines) || rawLines.length === 0) return [];
 
-  const purchaseDate =
-    obj.purchase_date ?? new Date().toISOString().split("T")[0];
+  const purchaseDate = obj.purchase_date ?? getLocalISODate();
   const ts = Date.now();
 
   return rawLines.map((line: ReceiptLine, i: number) => {

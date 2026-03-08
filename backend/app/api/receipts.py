@@ -12,11 +12,17 @@ def _is_heif(data: bytes) -> bool:
         return False
     if data[4:8] != b"ftyp":
         return False
-    return b"heic" in data[8:24] or b"mif1" in data[8:24] or b"heix" in data[8:24] or b"msf1" in data[8:24]
+    return (
+        b"heic" in data[8:24]
+        or b"mif1" in data[8:24]
+        or b"heix" in data[8:24]
+        or b"msf1" in data[8:24]
+    )
 
 
 def _main():
     import app.main as m
+
     return m
 
 
@@ -45,7 +51,11 @@ async def scan_receipt(request: Request, image: UploadFile = File(...)):
         except Exception:
             return JSONResponse(
                 status_code=400,
-                content={"ok": False, "message": "Could not process HEIC/HEIF image. Try JPEG or PNG.", "items": []},
+                content={
+                    "ok": False,
+                    "message": "Could not process HEIC/HEIF image. Try JPEG or PNG.",
+                    "items": [],
+                },
             )
     if mime not in ("image/jpeg", "image/png", "image/webp"):
         mime = "image/jpeg"

@@ -127,12 +127,18 @@ def _call_openrouter(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
             content_text = ""
 
         if not content_text:
-            logger.warning("OpenRouter returned empty content; raw message keys: %s", list(message.keys()) if isinstance(message, dict) else message)
+            logger.warning(
+                "OpenRouter returned empty content; raw message keys: %s",
+                list(message.keys()) if isinstance(message, dict) else message,
+            )
             return {"items": [], "purchase_date": None}
 
         parsed = _parse_json_from_response(content_text)
         if not parsed or not isinstance(parsed, dict):
-            logger.warning("OpenRouter response not valid JSON or wrong shape; content preview: %s", content_text[:300])
+            logger.warning(
+                "OpenRouter response not valid JSON or wrong shape; content preview: %s",
+                content_text[:300],
+            )
             return {"items": [], "purchase_date": None}
         items = parsed.get("items")
         if not isinstance(items, list):
@@ -141,12 +147,20 @@ def _call_openrouter(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
         if purchase_date is not None and not isinstance(purchase_date, str):
             purchase_date = None
         if not items:
-            logger.info("OpenRouter returned valid JSON but items list is empty; content length %d; body: %s", len(content_text), content_text[:200])
+            logger.info(
+                "OpenRouter returned valid JSON but items list is empty; content length %d; body: %s",
+                len(content_text),
+                content_text[:200],
+            )
         return {"items": items, "purchase_date": purchase_date}
     except requests.exceptions.HTTPError as e:
         if e.response is not None and e.response.status_code == 429:
             logger.warning("OpenRouter rate limit (429)")
-            return {"items": [], "purchase_date": None, "error": "Rate limit exceeded. Try again in a minute."}
+            return {
+                "items": [],
+                "purchase_date": None,
+                "error": "Rate limit exceeded. Try again in a minute.",
+            }
         logger.warning("OpenRouter API error: %s", e)
         return {"items": [], "purchase_date": None, "error": str(e)}
     except Exception as e:

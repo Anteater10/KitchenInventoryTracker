@@ -31,7 +31,7 @@ def heif_to_jpeg(image_bytes: bytes) -> bytes:
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
 
-RECEIPT_PROMPT = """The image above is a photo of a receipt. You MUST look at that image and list ONLY the product/grocery line items that actually appear on it. If the receipt has 1 item, return 1 item. If it has 6 items, return 6 items. Do not return a generic or repeated list—your answer must match what is visible in the image.
+RECEIPT_PROMPT = """The image above is a photo of a receipt. You MUST look at that image and list ONLY the product line items that actually appear on it and that are food, beverages, or grocery items suitable for kitchen/pantry (e.g. ingredients, snacks, drinks, dairy, produce, frozen food). If the receipt has 1 such item, return 1 item; if it has 6, return 6. Do not return a generic or repeated list—your answer must match what is visible in the image.
 
 Return a single JSON object, no other text or markdown:
 {
@@ -48,6 +48,7 @@ Rules:
 - "unit": "ea", "lb", "oz", "gal", etc. Use "ea" if unknown.
 - "purchase_date": the date printed on the receipt in YYYY-MM-DD, or null. Copy the date exactly (e.g. 1/10/2026 → "2026-01-10"). Do not adjust for timezone.
 - Skip subtotal, tax, total, and header lines. Only list purchased items.
+- Include only food, beverages, and grocery items that might be stored in a kitchen or have an expiration date. Omit non-food items (e.g. cleaning supplies, detergent, batteries, greeting cards, magazines, pharmacy/OTC drugs, household goods).
 Return only the JSON object."""
 
 

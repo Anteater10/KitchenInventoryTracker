@@ -42,6 +42,7 @@ import { getAllDateAdded } from "@/utils/dateAddedStorage";
 import { UNCATEGORIZED_LABEL, getCategoryIcon } from "@/utils/categoryMapping";
 import { useToast } from "@/context/toast-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 
 const FILTER_ALL = "ALL";
 const FILTER_OTHER = "OTHER"; // Catch-all: items with category_id null or Other
@@ -422,6 +423,45 @@ export default function InventoryScreen() {
     [session?.access_token],
   );
 
+  const handleDeleteFromInventory = useCallback(
+    async (item: Item, swipeRef?: SwipeableType | null) => {
+      swipeRef?.close();
+      dismissUndo();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+
+      deleteItem(item.id);
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+          method: "DELETE",
+          headers: session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {},
+        });
+
+        if (response.status === 403) {
+          const data = await response.json().catch(() => ({}));
+          upsertItem(item);
+          Alert.alert("Permission denied", data?.message ?? "You cannot delete this item.");
+          return;
+        }
+
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          upsertItem(item);
+          Alert.alert("Error", data?.message ?? "Failed to remove item.");
+          return;
+        }
+
+        await cancelItemNotifications(item.id).catch(() => {});
+      } catch {
+        upsertItem(item);
+        Alert.alert("Error", "Failed to remove item.");
+      }
+    },
+    [deleteItem, dismissUndo, session?.access_token, upsertItem],
+  );
+
   const handleSwipeStatus = useCallback(
     async (
       item: Item,
@@ -430,6 +470,7 @@ export default function InventoryScreen() {
     ) => {
       swipeRef?.close();
       dismissUndo();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
       const actionToken = latestSwipeTokenRef.current + 1;
       latestSwipeTokenRef.current = actionToken;
@@ -681,10 +722,11 @@ export default function InventoryScreen() {
                   leftThreshold={88}
                   rightThreshold={88}
                   onSwipeableOpen={(direction) => {
+                    // Left panel opens when user swipes right (Consume); right panel when user swipes left (Discard).
                     if (direction === "left") {
-                      void handleSwipeStatus(item, "discarded", swipeRef);
-                    } else {
                       void handleSwipeStatus(item, "consumed", swipeRef);
+                    } else {
+                      void handleSwipeStatus(item, "discarded", swipeRef);
                     }
                   }}
                   renderLeftActions={renderLeftActions}
@@ -698,7 +740,20 @@ export default function InventoryScreen() {
                       setEditModalVisible(true);
                     }}
                     onDeletePress={() => {
-                      void handleSwipeStatus(item, "discarded", swipeRef);
+                      const name = (item.name || "Item").trim() || "Item";
+                      Alert.alert(
+                        "Remove item",
+                        `Remove "${name}" from your kitchen?`,
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Remove",
+                            style: "destructive",
+                            onPress: () =>
+                              void handleDeleteFromInventory(item, swipeRef),
+                          },
+                        ]
+                      );
                     }}
                   />
                 </Swipeable>

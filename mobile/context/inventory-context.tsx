@@ -328,7 +328,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       createCategory,
       renameCategory,
       deleteCategory,
-      addItem: (item) => setItems((prev) => [...prev, item]),
+      addItem: (item) =>
+        setItems((prev) => {
+          const byId = prev.findIndex((it) => it.id === item.id);
+          if (byId >= 0) return prev; // already in list — avoid duplicate keys
+          return [...prev, item];
+        }),
       updateItem: (next) =>
         setItems((prev) => prev.map((it) => (it.id === next.id ? next : it))),
       deleteItem: (itemId) => setItems((prev) => prev.filter((it) => it.id !== itemId)),

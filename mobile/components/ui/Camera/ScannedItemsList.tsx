@@ -257,28 +257,32 @@ export default function ScannedItemsList({
           )}
         </View>
 
-        {/* Selection & batch: Select All, Select None, Set purchase date — outline pills */}
+        {/* Selection & batch: Select All and Select None equal width, then Set date */}
         {items.length > 0 && (
-          <View style={[styles.secondaryActionsRow, { borderTopColor: borderColor }]}>
-            <Pressable
-              onPress={selectAll}
-              style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
-            >
-              <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]}>Select All</ThemedText>
-            </Pressable>
-            <Pressable
-              onPress={selectNone}
-              style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
-            >
-              <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]}>Select None</ThemedText>
-            </Pressable>
+          <View style={[styles.secondaryActionsWrap, { borderTopColor: borderColor }]}>
+            <View style={styles.selectPairWrap}>
+              <Pressable
+                onPress={selectAll}
+                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
+              >
+                <Ionicons name="checkmark-done-outline" size={14} color={theme.tint} />
+                <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]} numberOfLines={1}>Select All</ThemedText>
+              </Pressable>
+              <Pressable
+                onPress={selectNone}
+                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
+              >
+                <Ionicons name="close-outline" size={14} color={theme.tint} />
+                <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]} numberOfLines={1}>Select None</ThemedText>
+              </Pressable>
+            </View>
             {onSetPurchaseDateForAll && (
               <Pressable
                 onPress={openSetPurchaseDateForAll}
-                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.setDateBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
               >
-                <Ionicons name="calendar-outline" size={16} color={theme.tint} />
-                <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]}>Set date for all</ThemedText>
+                <Ionicons name="calendar-outline" size={13} color={theme.tint} />
+                <ThemedText style={[styles.setDateBtnText, { color: theme.tint }]} numberOfLines={1}>Set date for all</ThemedText>
               </Pressable>
             )}
           </View>
@@ -508,26 +512,47 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
-  secondaryActionsRow: {
+  secondaryActionsWrap: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    paddingTop: 12,
+    width: "100%",
+    gap: 8,
+    paddingTop: 6,
     borderTopWidth: 1,
   },
+  selectPairWrap: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 8,
+  },
   secondaryActionBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    minHeight: 40,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1.5,
+    gap: 4,
+    minHeight: 28,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    borderWidth: 1,
   },
   secondaryActionText: {
-    fontSize: 14,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  setDateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    minHeight: 26,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  setDateBtnText: {
+    fontSize: 11,
     fontWeight: "600",
   },
   pressed: { opacity: 0.85 },

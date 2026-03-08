@@ -459,7 +459,9 @@ export default function ItemForm(props: ItemFormProps) {
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={wrapperStyle}>
       <ScrollView style={cardScrollStyle} contentContainerStyle={cardContentStyle} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
-          <Text style={titleStyle}>{isAdd ? "Add Item" : "Edit Item"}</Text>
+          <Text style={titleStyle}>
+            {isAdd ? "Add Item" : isScanEdit && (props.item as ScannedProduct).scanId.startsWith("manual-") ? "Add item" : "Edit Item"}
+          </Text>
           {isAdd && !isScanEdit ? (
             <View style={styles.headerActions}>
               <ScanHelpTooltip />

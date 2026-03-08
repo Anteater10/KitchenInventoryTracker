@@ -213,6 +213,7 @@ from app.api.auth import router as auth_router
 from app.api.households import router as households_router
 from app.api.items import router as items_router
 from app.api.recipes import router as recipes_router
+from app.api.receipts import router as receipts_router
 from app.api.categories import router as categories_router
 
 app.include_router(account_router, prefix="/account", tags=["account"])
@@ -220,6 +221,7 @@ app.include_router(auth_router, prefix="/auth", tags=["auth"])
 app.include_router(households_router, prefix="/households", tags=["households"])
 app.include_router(items_router, prefix="/items", tags=["items"])
 app.include_router(recipes_router, prefix="/recipes", tags=["recipes"])
+app.include_router(receipts_router, prefix="/receipts", tags=["receipts"])
 app.include_router(categories_router, prefix="/households", tags=["categories"])
 
 

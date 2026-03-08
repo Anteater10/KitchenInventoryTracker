@@ -12,6 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { STATUS_COLORS } from "../utils/style-helpers";
 import { useSettings } from "@/context/settings-context";
+import { parseLocalDate } from "@/utils/dateUtils";
 import DateLabelTooltip from "./DateLabelTooltip";
 import { getCategoryIcon } from "../utils/categoryMapping";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -109,6 +110,10 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
     if (item.expiration_date) return null;
     const source = dateAdded ?? item.purchase_date ?? null;
     if (!source) return null;
+    if (typeof source === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source)) {
+      const d = parseLocalDate(source);
+      return d;
+    }
     const parsed = new Date(source);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   })();

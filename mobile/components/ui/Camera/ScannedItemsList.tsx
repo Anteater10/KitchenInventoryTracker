@@ -7,11 +7,14 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  Modal,
+  Platform,
 } from "react-native";
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
-import { API_BASE_URL } from "@/context/inventory-context";
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { setDateAdded } from "@/utils/dateAddedStorage";
 import type { Item } from "@/types/item";
@@ -20,6 +23,10 @@ import { Colors } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
+import { formatLocalDateString, parseLocalDate, toISODateLocal } from "@/utils/dateUtils";
+import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
+import { getGuessedCategory } from "@/utils/categorization";
+import { useToast } from "@/context/toast-context";
 
 export type ScannedProduct = {
   scanId: string;
@@ -38,6 +45,11 @@ type Props = {
   onAllAdded: (added: Item[]) => void;
   onCancel: () => void;
   onScanMore?: () => void;
+  onAddManualItem?: () => void;
+  onSetPurchaseDateForAll?: (date: string) => void;
+  /** If set, show this message as a toast when the list mounts (e.g. "Receipt scanned — N items found"). Call onToastMessageShown after showing. */
+  toastMessageOnMount?: string | null;
+  onToastMessageShown?: () => void;
 };
 
 export default function ScannedItemsList({
@@ -48,12 +60,47 @@ export default function ScannedItemsList({
   onAllAdded,
   onCancel,
   onScanMore,
+  onAddManualItem,
+  onSetPurchaseDateForAll,
+  toastMessageOnMount,
+  onToastMessageShown,
 }: Props) {
   const { session } = useAuth();
+  const { showToast } = useToast();
+  const { categories } = useInventory();
   const colorScheme = useColorScheme() ?? "light";
+
+  const findCategoryIdByName = useCallback(
+    (rawName: string): string | null => {
+      const normalized = rawName.trim().toLowerCase();
+      if (!normalized) return null;
+      const match = categories.find((c) => c.name.trim().toLowerCase() === normalized);
+      return match?.id ?? null;
+    },
+    [categories]
+  );
+  const otherCategoryId = categories.find((c) => c.name === "Other")?.id ?? null;
   const theme = Colors[colorScheme];
+  const accentColor = Colors.light.tint; // Same blue as camera button in both themes
   const [submitting, setSubmitting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [showSetDateModal, setShowSetDateModal] = useState(false);
+  const [draftDateForAll, setDraftDateForAll] = useState(() => new Date());
+  const [inlineSuccessMessage, setInlineSuccessMessage] = useState<string | null>(null);
+  const didShowMountToast = useRef(false);
+
+  // When list opens with a receipt-scan message, show it inline (guaranteed visible) and fire global toast for haptic. Run once on mount so the hide timeout isn't cancelled when parent clears the prop.
+  useEffect(() => {
+    if (didShowMountToast.current || !toastMessageOnMount?.trim()) return;
+    didShowMountToast.current = true;
+    const msg = toastMessageOnMount.trim();
+    setInlineSuccessMessage(msg);
+    showToast(msg, "success");
+    onToastMessageShown?.();
+    const t = setTimeout(() => setInlineSuccessMessage(null), 2500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: only run on mount so timeout isn't cleared when parent sets toastMessageOnMount to null
+  }, []);
 
   const itemIdsKey = useMemo(
     () => items.map((i) => i.scanId).sort().join(","),
@@ -96,6 +143,33 @@ export default function ScannedItemsList({
   const selectAll = () => setSelectedIds(new Set(items.map((i) => i.scanId)));
   const selectNone = () => setSelectedIds(new Set());
 
+  const openSetPurchaseDateForAll = () => {
+    if (!onSetPurchaseDateForAll || items.length === 0) return;
+    const firstDate = items.find((i) => i.purchase_date)?.purchase_date;
+    const defaultDate = firstDate ? parseLocalDate(firstDate) ?? new Date() : new Date();
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: defaultDate,
+        mode: "date",
+        onChange: (_event, selected) => {
+          if (_event.type === "set" && selected) {
+            onSetPurchaseDateForAll(toISODateLocal(selected));
+          }
+        },
+      });
+      return;
+    }
+    setDraftDateForAll(defaultDate);
+    setShowSetDateModal(true);
+  };
+
+  const applySetPurchaseDateForAll = () => {
+    if (onSetPurchaseDateForAll) {
+      onSetPurchaseDateForAll(toISODateLocal(draftDateForAll));
+    }
+    setShowSetDateModal(false);
+  };
+
   const handleAddSelected = async () => {
     if (selectedItems.length === 0 || submitting) return;
     setSubmitting(true);
@@ -104,14 +178,24 @@ export default function ScannedItemsList({
     const failed: string[] = [];
 
     for (const product of selectedItems) {
+      let expiration_date = product.expiration_date;
+      if (!expiration_date && product.name.trim()) {
+        const baseDate = product.purchase_date ? (parseLocalDate(product.purchase_date) ?? new Date()) : new Date();
+        const days = guessShelfLifeDays(product.name);
+        if (days != null) {
+          expiration_date = toISODateLocal(addDays(baseDate, days));
+        }
+      }
+      const guessedCategoryName = getGuessedCategory(product.name);
+      const category_id = findCategoryIdByName(guessedCategoryName) ?? otherCategoryId;
       const payload = {
         household_id: householdId,
         name: product.name.trim(),
-        category_id: null,
+        category_id,
         quantity: product.quantity,
         unit: product.raw?.unit ?? "ea",
         purchase_date: product.purchase_date,
-        expiration_date: product.expiration_date,
+        expiration_date: expiration_date ?? null,
       };
 
       try {
@@ -175,48 +259,83 @@ export default function ScannedItemsList({
 
   return (
     <ThemedView style={styles.container}>
+      {inlineSuccessMessage && (
+        <View style={[styles.inlineSuccessBanner, { backgroundColor: "rgba(34,197,94,0.92)" }]}>
+          <Ionicons name="checkmark-circle" size={20} color="#fff" />
+          <ThemedText style={styles.inlineSuccessText}>{inlineSuccessMessage}</ThemedText>
+        </View>
+      )}
       <View style={[styles.header, { borderBottomColor: borderColor, backgroundColor: theme.background }]}>
-        <View style={styles.headerTopRow}>
-          <View>
-            <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
-            <ThemedText style={[styles.subtitle, { color: secondaryText }]}>
-              {items.length} item{items.length !== 1 ? "s" : ""}
-              {items.length > 0 && (
-                <> · {selectedCount} selected</>
-              )}
-            </ThemedText>
-          </View>
+        <View style={styles.headerTitleBlock}>
+          <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
+          <ThemedText style={[styles.subtitle, { color: secondaryText }]}>
+            {items.length} item{items.length !== 1 ? "s" : ""}
+            {items.length > 0 && (
+              <> · {selectedCount} selected</>
+            )}
+          </ThemedText>
+        </View>
+
+        <View style={styles.primaryActionsRow}>
+          {onAddManualItem && (
+            <Pressable
+              onPress={onAddManualItem}
+              style={({ pressed }) => [
+                styles.primaryActionBtn,
+                { backgroundColor: accentColor },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="add-circle-outline" size={20} color="#fff" />
+              <ThemedText style={[styles.primaryActionText, { color: "#fff" }]}>
+                Manual Add
+              </ThemedText>
+            </Pressable>
+          )}
           {onScanMore && (
             <Pressable
               onPress={onScanMore}
-              style={({ pressed }) => [styles.scanMoreBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.primaryActionBtn,
+                { backgroundColor: accentColor },
+                pressed && styles.pressed,
+              ]}
             >
-              <Ionicons name="camera-outline" size={18} color={colorScheme === "dark" ? theme.background : "white"} />
-              <ThemedText style={[styles.scanMoreText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+              <Ionicons name="camera-outline" size={20} color="#fff" />
+              <ThemedText style={[styles.primaryActionText, { color: "#fff" }]}>
                 Scan more
               </ThemedText>
             </Pressable>
           )}
         </View>
+
         {items.length > 0 && (
-          <View style={styles.selectAllRow}>
-            <Pressable
-              onPress={selectAll}
-              style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
-            >
-              <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
-                Select All
-              </ThemedText>
-            </Pressable>
-            <Text style={[styles.selectAllDot, { color: secondaryText }]}>·</Text>
-            <Pressable
-              onPress={selectNone}
-              style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
-            >
-              <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
-                Select None
-              </ThemedText>
-            </Pressable>
+          <View style={[styles.secondaryActionsWrap, { borderTopColor: borderColor }]}>
+            <View style={styles.selectPairWrap}>
+              <Pressable
+                onPress={selectAll}
+                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: accentColor }, pressed && styles.pressed]}
+              >
+                <Ionicons name="checkmark-done-outline" size={14} color={accentColor} />
+                <ThemedText style={[styles.secondaryActionText, { color: accentColor }]} numberOfLines={1}>Select All</ThemedText>
+              </Pressable>
+              <Pressable
+                onPress={selectNone}
+                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: accentColor }, pressed && styles.pressed]}
+              >
+                <Ionicons name="close-outline" size={14} color={accentColor} />
+                <ThemedText style={[styles.secondaryActionText, { color: accentColor }]} numberOfLines={1}>Select None</ThemedText>
+              </Pressable>
+            </View>
+            {onSetPurchaseDateForAll && (
+              <Pressable
+                onPress={openSetPurchaseDateForAll}
+                style={({ pressed }) => [styles.setDateBtn, { borderColor: accentColor }, pressed && styles.pressed]}
+              >
+                <Ionicons name="calendar-outline" size={13} color={accentColor} />
+                <ThemedText style={[styles.setDateBtnText, { color: accentColor }]} numberOfLines={1}>Set date for all</ThemedText>
+              </Pressable>
+            )}
           </View>
         )}
       </View>
@@ -227,6 +346,21 @@ export default function ScannedItemsList({
           <ThemedText style={[styles.emptyText, { color: mutedText }]}>
             No items scanned yet
           </ThemedText>
+          {onAddManualItem && (
+            <Pressable
+              onPress={onAddManualItem}
+              style={({ pressed }) => [
+                styles.emptyStateAddBtn,
+                { backgroundColor: accentColor },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="add-circle-outline" size={22} color="#fff" />
+              <ThemedText style={[styles.emptyStateAddText, { color: "#fff" }]}>
+                Add item manually
+              </ThemedText>
+            </Pressable>
+          )}
         </View>
       ) : (
         <FlatList
@@ -246,7 +380,7 @@ export default function ScannedItemsList({
                   <Ionicons
                     name={isSelected ? "checkbox" : "square-outline"}
                     size={24}
-                    color={isSelected ? theme.tint : secondaryText}
+                    color={isSelected ? accentColor : secondaryText}
                   />
                 </Pressable>
                 <Pressable
@@ -267,13 +401,13 @@ export default function ScannedItemsList({
                       {item.purchase_date && (
                         <ThemedText style={[styles.metaText, { color: secondaryText }]}>
                           Purchased:{" "}
-                          {new Date(item.purchase_date).toLocaleDateString()}
+                          {formatLocalDateString(item.purchase_date)}
                         </ThemedText>
                       )}
                       {item.expiration_date && (
                         <ThemedText style={[styles.metaText, { color: secondaryText }]}>
                           Expires:{" "}
-                          {new Date(item.expiration_date).toLocaleDateString()}
+                          {formatLocalDateString(item.expiration_date)}
                         </ThemedText>
                       )}
                     </View>
@@ -314,7 +448,7 @@ export default function ScannedItemsList({
             pressed && styles.pressed,
           ]}
         >
-          <ThemedText style={styles.btnGhostText}>Cancel</ThemedText>
+          <ThemedText style={[styles.btnGhostText, { color: theme.text }]}>Cancel</ThemedText>
         </Pressable>
 
         <Pressable
@@ -323,21 +457,21 @@ export default function ScannedItemsList({
           style={({ pressed }) => [
             styles.btn,
             styles.btnPrimary,
-            { backgroundColor: theme.tint },
+            { backgroundColor: accentColor },
             (selectedCount === 0 || submitting) && styles.btnDisabled,
             selectedCount > 0 && pressed && styles.pressed,
           ]}
         >
           {submitting ? (
             <ActivityIndicator
-              color={colorScheme === "dark" ? theme.background : "white"}
+              color="#fff"
               size="small"
             />
           ) : (
             <Text
               style={[
                 styles.btnText,
-                { color: colorScheme === "dark" ? theme.background : "white" },
+                { color: "#fff" },
               ]}
             >
               Add {selectedCount > 0 ? `${selectedCount} ` : ""}Item{selectedCount !== 1 ? "s" : ""}
@@ -345,6 +479,44 @@ export default function ScannedItemsList({
           )}
         </Pressable>
       </View>
+
+      {onSetPurchaseDateForAll && (
+        <Modal
+          visible={showSetDateModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowSetDateModal(false)}
+        >
+          <View style={[styles.setDateModalBackdrop, { backgroundColor: colorScheme === "dark" ? "rgba(0,0,0,0.7)" : "rgba(0,0,0,0.5)" }]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowSetDateModal(false)} />
+            <View style={[styles.setDateModalContent, { backgroundColor: theme.background }]}>
+              <ThemedText style={styles.setDateModalTitle}>Set purchase date for all items</ThemedText>
+              <DateTimePicker
+                value={draftDateForAll}
+                mode="date"
+                display="spinner"
+                onChange={(_event, d) => d && setDraftDateForAll(d)}
+              />
+              <View style={styles.setDateModalActions}>
+                <Pressable
+                  onPress={() => setShowSetDateModal(false)}
+                  style={({ pressed }) => [styles.setDateModalBtn, pressed && styles.pressed]}
+                >
+                  <ThemedText style={[styles.setDateModalBtnText, { color: accentColor }]}>Cancel</ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={applySetPurchaseDateForAll}
+                  style={({ pressed }) => [styles.setDateModalBtn, styles.setDateModalBtnPrimary, { backgroundColor: accentColor }, pressed && styles.pressed]}
+                >
+                  <ThemedText style={[styles.setDateModalBtnText, { color: "#fff" }]}>
+                    Apply
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </ThemedView>
   );
 }
@@ -353,28 +525,27 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  inlineSuccessBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  inlineSuccessText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
   header: {
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: 12,
+    paddingBottom: 16,
     borderBottomWidth: 1,
   },
-  headerTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  scanMoreBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  scanMoreText: {
-    fontSize: 14,
-    fontWeight: "600",
+  headerTitleBlock: {
+    marginBottom: 14,
   },
   title: {
     fontSize: 20,
@@ -384,22 +555,68 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
   },
-  selectAllRow: {
+  primaryActionsRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 12,
+  },
+  primaryActionBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 10,
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
   },
-  selectAllBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 0,
-  },
-  selectAllText: {
-    fontSize: 14,
+  primaryActionText: {
+    fontSize: 15,
     fontWeight: "600",
   },
-  selectAllDot: {
-    fontSize: 14,
-    marginHorizontal: 6,
+  secondaryActionsWrap: {
+    flexDirection: "row",
+    width: "100%",
+    gap: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+  },
+  selectPairWrap: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 8,
+  },
+  secondaryActionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    minHeight: 28,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  secondaryActionText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  setDateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    minHeight: 26,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  setDateBtnText: {
+    fontSize: 11,
+    fontWeight: "600",
   },
   pressed: { opacity: 0.85 },
   listContent: {
@@ -460,6 +677,53 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
+  },
+  emptyStateAddBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 48,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    marginTop: 12,
+  },
+  emptyStateAddText: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  setDateModalBackdrop: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  setDateModalContent: {
+    borderRadius: 16,
+    padding: 20,
+    minWidth: 280,
+    alignItems: "center",
+  },
+  setDateModalTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+    marginBottom: 12,
+  },
+  setDateModalActions: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 16,
+  },
+  setDateModalBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+  },
+  setDateModalBtnPrimary: {},
+  setDateModalBtnText: {
+    fontSize: 16,
+    fontWeight: "600",
   },
   footer: {
     flexDirection: "row",

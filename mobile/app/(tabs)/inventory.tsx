@@ -148,6 +148,7 @@ export default function InventoryScreen() {
   const [dateAddedMap, setDateAddedMap] = useState<Map<string, string>>(
     () => new Map(),
   );
+  const [sortButtonY, setSortButtonY] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -821,7 +822,12 @@ export default function InventoryScreen() {
                   </View>
                 </View>
 
-                <View style={styles.sortButton}>
+                <View 
+                  style={styles.sortButton}
+                  onLayout={(event) => {
+                    setSortButtonY(event.nativeEvent.layout.y); 
+                  }}
+                >
                   <BlurView
                     intensity={40}
                     tint={colorScheme === "dark" ? "dark" : "light"}
@@ -851,8 +857,8 @@ export default function InventoryScreen() {
               style={[
                 styles.islandMenu,
                 {
-                  top: 110,
-                  right: 20,
+                  top: sortButtonY + 160,
+                  right: 10,
                   borderColor:
                     colorScheme === "dark"
                       ? "rgba(255,255,255,0.1)"
@@ -928,6 +934,21 @@ export default function InventoryScreen() {
                     next.set(item.id, new Date().toISOString());
                     return next;
                   });
+                  setIsManualAddVisible(false);
+                }}
+                onItemsAdded={(items) => {
+                  items.forEach((item) => {
+                    addItem(item);
+                    setDateAddedMap((prev) => {
+                      const next = new Map(prev);
+                      next.set(item.id, new Date().toISOString());
+                      return next;
+                    });
+                  });
+                  showToast(
+                    items.length === 1 ? "1 item added to inventory" : `${items.length} items added to inventory`,
+                    "success"
+                  );
                   setIsManualAddVisible(false);
                 }}
                 onCancel={() => {

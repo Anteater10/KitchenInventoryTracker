@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Modal, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
@@ -99,47 +99,56 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {toast && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.container,
-            {
-              opacity,
-              transform: [{ translateY }],
-            },
-          ]}
+        <Modal
+          visible={!!toast}
+          transparent
+          animationType="none"
+          statusBarTranslucent
+          onRequestClose={() => {}}
         >
-          <View
-            style={[
-              styles.toast,
-              (() => {
-                const bg =
-                  toast.type === "success"
-                    ? "rgba(34,197,94,0.97)" // green
-                    : toast.type === "error"
-                      ? "rgba(239,68,68,0.97)" // red
-                      : isDark
-                        ? "rgba(37,99,235,0.98)"
-                        : theme.tint;
-                const border =
-                  toast.type === "success"
-                    ? "#16a34a"
-                    : toast.type === "error"
-                      ? "#dc2626"
-                      : theme.tint;
-                return {
-                  backgroundColor: bg,
-                  borderColor: border,
-                  shadowColor: isDark ? "#000" : "#000",
-                };
-              })(),
-            ]}
-          >
-            <Text style={styles.toastText}>
-              {toast.message}
-            </Text>
+          <View style={styles.modalOverlay} pointerEvents="none">
+            <Animated.View
+              style={[
+                styles.container,
+                {
+                  opacity,
+                  transform: [{ translateY }],
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.toast,
+                  (() => {
+                    const bg =
+                      toast.type === "success"
+                        ? "rgba(34,197,94,0.97)" // green
+                        : toast.type === "error"
+                          ? "rgba(239,68,68,0.97)" // red
+                          : isDark
+                            ? "rgba(37,99,235,0.98)"
+                            : theme.tint;
+                    const border =
+                      toast.type === "success"
+                        ? "#16a34a"
+                        : toast.type === "error"
+                          ? "#dc2626"
+                          : theme.tint;
+                    return {
+                      backgroundColor: bg,
+                      borderColor: border,
+                      shadowColor: isDark ? "#000" : "#000",
+                    };
+                  })(),
+                ]}
+              >
+                <Text style={styles.toastText}>
+                  {toast.message}
+                </Text>
+              </View>
+            </Animated.View>
           </View>
-        </Animated.View>
+        </Modal>
       )}
     </ToastContext.Provider>
   );
@@ -154,14 +163,15 @@ export function useToast(): ToastContextValue {
 }
 
 const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    paddingBottom: 110,
+    paddingHorizontal: 24,
+  },
   container: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 110, // clear tab bar + center FAB comfortably
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
   },
   toast: {
     maxWidth: 480,

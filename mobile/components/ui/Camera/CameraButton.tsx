@@ -24,6 +24,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import ScannedItemsList, { ScannedProduct } from "./ScannedItemsList";
 import type { Item } from "@/types/item";
 import ScannedItemEditForm from "./ScannedItemEditForm";
+import { receiptDataToScannedProducts } from "@/utils/receiptToScannedProducts";
+import { useToast } from "@/context/toast-context";
 
 
 
@@ -31,6 +33,8 @@ export type CameraMode = "barcode" | "receipt";
 
 export type CameraButtonHandle = {
   openCamera: () => Promise<void>;
+  /** Open the scan-review list with these items (e.g. from file upload). Optionally show a toast when the list opens. */
+  openScanReview: (items: ScannedProduct[], toastMessage?: string) => void;
 };
 
 type Props = {
@@ -47,10 +51,12 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
 
     const colorScheme = useColorScheme() ?? "light";
     const theme = Colors[colorScheme];
+    const { showToast } = useToast();
     const [CameraOpen, setCameraOpen] = useState(false);
     const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
     const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
     const [showList, setShowList] = useState(false);
+    const [toastMessageOnMount, setToastMessageOnMount] = useState<string | null>(null);
     const [mergingNextScan, setMergingNextScan] = useState(false);
     const insets = useSafeAreaInsets();
     const [editingItem, setEditingItem] = useState<ScannedProduct | null>(null);
@@ -79,10 +85,15 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
       setMode("barcode");
       setScannedItems([]);
       setCameraOpen(true);
-
     }, []);
 
-    useImperativeHandle(ref, () => ({ openCamera }));
+    const openScanReview = useCallback((items: ScannedProduct[], toastMessage?: string) => {
+      setScannedItems(items);
+      setToastMessageOnMount(toastMessage ?? null);
+      setShowList(true);
+    }, []);
+
+    useImperativeHandle(ref, () => ({ openCamera, openScanReview }), [openCamera, openScanReview]);
 
     const handleBarcodeDone = (items: ScannedProduct[]) => {
       setCameraOpen(false);
@@ -102,6 +113,26 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
       setMode("barcode");
       setCameraOpen(true);
     }, []);
+
+    const getLocalISODate = useCallback(() => {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }, []);
+
+    const handleAddManualItem = useCallback(() => {
+      const blank: ScannedProduct = {
+        scanId: `manual-${Date.now()}`,
+        name: "",
+        quantity: 1,
+        purchase_date: getLocalISODate(),
+        expiration_date: null,
+        raw: { unit: "ea" },
+      };
+      setEditingItem(blank);
+    }, [getLocalISODate]);
 
     return (
       <>
@@ -171,8 +202,18 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
             ) : (
               <ReceiptCapture
                 onSuccess={(data) => {
+                  const items = receiptDataToScannedProducts(data);
                   setCameraOpen(false);
-                  onSuccess({ data, mode: "receipt" });
+                  if (items.length > 0) {
+                    setScannedItems(items);
+                    setToastMessageOnMount(
+                      items.length === 1 ? "Receipt scanned — 1 item found" : `Receipt scanned — ${items.length} items found`
+                    );
+                    setShowList(true);
+                  } else {
+                    showToast("Receipt scanned — no items found", "success");
+                    onSuccess({ data, mode: "receipt" });
+                  }
                 }}
                 onError={onError}
                 onCancel={() => {
@@ -199,13 +240,21 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
               onAllAdded={(added) => {
                 setShowList(false);
                 setScannedItems([]);
+                setToastMessageOnMount(null);
                 onItemsAdded(added);
               }}
               onCancel={() => {
                 setShowList(false);
                 setScannedItems([]);
+                setToastMessageOnMount(null);
               }}
               onScanMore={handleScanMore}
+              onAddManualItem={handleAddManualItem}
+              onSetPurchaseDateForAll={(date) =>
+                setScannedItems((prev) => prev.map((i) => ({ ...i, purchase_date: date })))
+              }
+              toastMessageOnMount={toastMessageOnMount}
+              onToastMessageShown={() => setToastMessageOnMount(null)}
             />
 
             {/* Edit overlay inside same modal — fades in/out, list visible behind */}
@@ -228,9 +277,14 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
                       <ScannedItemEditForm
                         item={editingItem}
                         onSave={(updated) => {
-                          setScannedItems((prev) =>
-                            prev.map((i) => (i.scanId === updated.scanId ? updated : i))
-                          );
+                          const isNewManual = updated.scanId.startsWith("manual-");
+                          if (isNewManual) {
+                            setScannedItems((prev) => [...prev, updated]);
+                          } else {
+                            setScannedItems((prev) =>
+                              prev.map((i) => (i.scanId === updated.scanId ? updated : i))
+                            );
+                          }
                           closeEditOverlay();
                         }}
                         onCancel={closeEditOverlay}

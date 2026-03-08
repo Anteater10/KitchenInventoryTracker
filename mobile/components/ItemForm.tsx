@@ -1,6 +1,6 @@
 // mobile/components/ItemForm.tsx
 // Unified Add/Edit item form — single component for consistent UI and logic.
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -26,7 +26,8 @@ import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
 import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import FileUploadButton from "./FileUploadButton";
-import CameraButton from "./ui/Camera/CameraButton";
+import CameraButton, { type CameraButtonHandle } from "./ui/Camera/CameraButton";
+import { receiptDataToScannedProducts } from "@/utils/receiptToScannedProducts";
 import ScanHelpTooltip from "./ScanHelpTooltip";
 import DateLabelTooltip from "./DateLabelTooltip";
 import { setDateAdded } from "@/utils/dateAddedStorage";
@@ -37,6 +38,7 @@ import { DEFAULT_CATEGORIES, UNCATEGORIZED_LABEL, getCategoryIcon } from "@/util
 import { useToast } from "@/context/toast-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
+import { parseLocalDate, toISODateLocal } from "@/utils/dateUtils";
 
 const inputBorderLight = "#E5E7EB";
 const inputBorderDark = "#374151";
@@ -45,14 +47,11 @@ const labelColorDark = "#9BA1A6";
 const placeholderLight = "#9CA3AF";
 const placeholderDark = "#6B7280";
 
-function toISODate(d: Date) {
-  return d.toISOString().split("T")[0];
-}
-
 export type ItemFormAddProps = {
   mode: "add";
   householdId: string;
   onItemAdded?: (item: Item) => void;
+  onItemsAdded?: (items: Item[]) => void;
   onCancel?: () => void;
   prefillData?: ScannedProduct | null;
   onPrefillConsumed?: () => void;
@@ -98,8 +97,8 @@ export default function ItemForm(props: ItemFormProps) {
   const initialCategoryId = isAdd ? null : (props.mode === "edit" ? (props.item as Item).category_id ?? null : null);
   const initialQuantity = isAdd ? 1 : props.item.quantity;
   const initialUnit = (isAdd ? "ea" : (isScanEdit ? ((props.item.raw?.unit as Unit) ?? "ea") : ((props.item as Item).unit as Unit) || "ea")) as Unit;
-  const initialPurchase = isAdd ? null : (props.item.purchase_date ? new Date(props.item.purchase_date) : null);
-  const initialExpiration = isAdd ? null : (props.item.expiration_date ? new Date(props.item.expiration_date) : null);
+  const initialPurchase = isAdd ? null : (props.item.purchase_date ? parseLocalDate(props.item.purchase_date) ?? null : null);
+  const initialExpiration = isAdd ? null : (props.item.expiration_date ? parseLocalDate(props.item.expiration_date) ?? null : null);
 
   const findCategoryIdByName = useCallback((rawName: string): string | null => {
     const normalized = rawName.trim().toLowerCase();
@@ -126,6 +125,7 @@ export default function ItemForm(props: ItemFormProps) {
   const [categoryTouched, setCategoryTouched] = useState(false);
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const cameraButtonRef = useRef<CameraButtonHandle>(null);
 
   const applyUnitChange = (nextUnit: Unit) => {
     setDraftUnit(nextUnit);
@@ -140,15 +140,19 @@ export default function ItemForm(props: ItemFormProps) {
     setCategoryId(findCategoryIdByName(guessedName) ?? otherCategoryId);
     setQuantity(prefillData.quantity ?? 1);
     if (prefillData.purchase_date) {
-      const d = new Date(prefillData.purchase_date);
-      setPurchaseDate(d);
-      setDraftPurchaseDate(d);
+      const d = parseLocalDate(prefillData.purchase_date);
+      if (d) {
+        setPurchaseDate(d);
+        setDraftPurchaseDate(d);
+      }
     }
     if (prefillData.expiration_date) {
-      const d = new Date(prefillData.expiration_date);
-      setExpirationDate(d);
-      setDraftExpirationDate(d);
-      setExpirationTouched(true);
+      const d = parseLocalDate(prefillData.expiration_date);
+      if (d) {
+        setExpirationDate(d);
+        setDraftExpirationDate(d);
+        setExpirationTouched(true);
+      }
     }
     props.onPrefillConsumed?.();
   }, [isAdd, prefillData, categories, findCategoryIdByName, otherCategoryId]);
@@ -187,8 +191,8 @@ export default function ItemForm(props: ItemFormProps) {
   const scanEditItem = props.mode === "scan-edit" ? (props.item as ScannedProduct) : null;
   const hasChanged = useMemo(() => {
     if (isAdd) return true;
-    const purchaseIso = purchaseDate ? toISODate(purchaseDate) : null;
-    const expIso = expirationDate ? toISODate(expirationDate) : null;
+    const purchaseIso = purchaseDate ? toISODateLocal(purchaseDate) : null;
+    const expIso = expirationDate ? toISODateLocal(expirationDate) : null;
     if (editItem) {
       return (
         name.trim() !== editItem.name ||
@@ -320,8 +324,8 @@ export default function ItemForm(props: ItemFormProps) {
         category_id: categoryId,
         quantity,
         unit,
-        purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
-        expiration_date: expirationDate ? expirationDate.toISOString().slice(0, 10) : null,
+        purchase_date: purchaseDate ? toISODateLocal(purchaseDate) : null,
+        expiration_date: expirationDate ? toISODateLocal(expirationDate) : null,
       };
       const res = await fetch(`${API_BASE_URL}/items`, {
         method: "POST",
@@ -367,8 +371,8 @@ export default function ItemForm(props: ItemFormProps) {
         ...scanned,
         name: name.trim(),
         quantity,
-        purchase_date: purchaseDate ? purchaseDate.toISOString().slice(0, 10) : null,
-        expiration_date: expirationDate ? expirationDate.toISOString().slice(0, 10) : null,
+        purchase_date: purchaseDate ? toISODateLocal(purchaseDate) : null,
+        expiration_date: expirationDate ? toISODateLocal(expirationDate) : null,
         raw: { ...scanned.raw, category: selectedCategoryName, unit },
       };
       (props as ItemFormScanEditProps).onSave(updated);
@@ -381,8 +385,8 @@ export default function ItemForm(props: ItemFormProps) {
         category_id: categoryId,
         quantity,
         unit,
-        purchase_date: purchaseDate ? toISODate(purchaseDate) : null,
-        expiration_date: expirationDate ? toISODate(expirationDate) : null,
+        purchase_date: purchaseDate ? toISODateLocal(purchaseDate) : null,
+        expiration_date: expirationDate ? toISODateLocal(expirationDate) : null,
       };
       props.onSubmit(payload);
       props.onCancel();
@@ -456,15 +460,26 @@ export default function ItemForm(props: ItemFormProps) {
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={wrapperStyle}>
       <ScrollView style={cardScrollStyle} contentContainerStyle={cardContentStyle} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
-          <Text style={titleStyle}>{isAdd ? "Add Item" : "Edit Item"}</Text>
+          <Text style={titleStyle}>
+            {isAdd ? "Add Item" : isScanEdit && (props.item as ScannedProduct).scanId.startsWith("manual-") ? "Add item" : "Edit Item"}
+          </Text>
           {isAdd && !isScanEdit ? (
             <View style={styles.headerActions}>
               <ScanHelpTooltip />
               <FileUploadButton
-                onSuccess={(data) => console.log("scan result:", data)}
-                onError={(err) => console.log("scan error:", err)}
+                onSuccess={(data) => {
+                  const items = receiptDataToScannedProducts(data);
+                  if (items.length > 0) {
+                    const msg = items.length === 1 ? "Receipt scanned — 1 item found" : `Receipt scanned — ${items.length} items found`;
+                    cameraButtonRef.current?.openScanReview(items, msg);
+                  } else {
+                    showToast("No items detected on receipt");
+                  }
+                }}
+                onError={(err) => showToast(err)}
               />
               <CameraButton
+                ref={cameraButtonRef}
                 householdId={props.householdId}
                 onSuccess={(data) => console.log("scan result:", data)}
                 onError={(err) => console.log("scan error:", err)}
@@ -474,23 +489,31 @@ export default function ItemForm(props: ItemFormProps) {
                   setCategoryId(findCategoryIdByName(guessedName));
                   setQuantity(item.quantity ?? 1);
                   if (item.purchase_date) {
-                    const d = new Date(item.purchase_date);
-                    setPurchaseDate(d);
-                    setDraftPurchaseDate(d);
+                    const d = parseLocalDate(item.purchase_date);
+                    if (d) {
+                      setPurchaseDate(d);
+                      setDraftPurchaseDate(d);
+                    }
                   }
                   if (item.expiration_date) {
-                    const d = new Date(item.expiration_date);
-                    setExpirationDate(d);
-                    setDraftExpirationDate(d);
-                    setExpirationTouched(true);
+                    const d = parseLocalDate(item.expiration_date);
+                    if (d) {
+                      setExpirationDate(d);
+                      setDraftExpirationDate(d);
+                      setExpirationTouched(true);
+                    }
                   }
                 }}
                 onItemsAdded={(items) => {
-                  //closes props 
                   props.onCancel?.();
-                  requestAnimationFrame(() => {
-                    items.forEach((item) => props.onItemAdded?.(item));
-                  });
+                  const batch = (props as ItemFormAddProps).onItemsAdded;
+                  if (batch) {
+                    batch(items);
+                  } else {
+                    requestAnimationFrame(() => {
+                      items.forEach((item) => props.onItemAdded?.(item));
+                    });
+                  }
                 }}
               />
             </View>

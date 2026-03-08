@@ -103,6 +103,7 @@ export default function InventoryScreen() {
   const [dateAddedMap, setDateAddedMap] = useState<Map<string, string>>(
     () => new Map(),
   );
+  const [sortButtonY, setSortButtonY] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -616,7 +617,12 @@ export default function InventoryScreen() {
                   </View>
                 </View>
 
-                <View style={styles.sortButton}>
+                <View 
+                  style={styles.sortButton}
+                  onLayout={(event) => {
+                    setSortButtonY(event.nativeEvent.layout.y); 
+                  }}
+                >
                   <BlurView
                     intensity={40}
                     tint={colorScheme === "dark" ? "dark" : "light"}
@@ -646,8 +652,8 @@ export default function InventoryScreen() {
               style={[
                 styles.islandMenu,
                 {
-                  top: 110,
-                  right: 20,
+                  top: sortButtonY + 160,
+                  right: 10,
                   borderColor:
                     colorScheme === "dark"
                       ? "rgba(255,255,255,0.1)"

@@ -7,7 +7,10 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  Modal,
+  Platform,
 } from "react-native";
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/context/auth-context";
@@ -39,6 +42,7 @@ type Props = {
   onCancel: () => void;
   onScanMore?: () => void;
   onAddManualItem?: () => void;
+  onSetPurchaseDateForAll?: (date: string) => void;
 };
 
 export default function ScannedItemsList({
@@ -50,12 +54,18 @@ export default function ScannedItemsList({
   onCancel,
   onScanMore,
   onAddManualItem,
+  onSetPurchaseDateForAll,
 }: Props) {
   const { session } = useAuth();
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
   const [submitting, setSubmitting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [showSetDateModal, setShowSetDateModal] = useState(false);
+  const [draftDateForAll, setDraftDateForAll] = useState(() => new Date());
+
+  const toISODate = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
   const itemIdsKey = useMemo(
     () => items.map((i) => i.scanId).sort().join(","),
@@ -97,6 +107,33 @@ export default function ScannedItemsList({
 
   const selectAll = () => setSelectedIds(new Set(items.map((i) => i.scanId)));
   const selectNone = () => setSelectedIds(new Set());
+
+  const openSetPurchaseDateForAll = () => {
+    if (!onSetPurchaseDateForAll || items.length === 0) return;
+    const firstDate = items.find((i) => i.purchase_date)?.purchase_date;
+    const defaultDate = firstDate ? new Date(firstDate) : new Date();
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: defaultDate,
+        mode: "date",
+        onChange: (_event, selected) => {
+          if (_event.type === "set" && selected) {
+            onSetPurchaseDateForAll(toISODate(selected));
+          }
+        },
+      });
+      return;
+    }
+    setDraftDateForAll(defaultDate);
+    setShowSetDateModal(true);
+  };
+
+  const applySetPurchaseDateForAll = () => {
+    if (onSetPurchaseDateForAll) {
+      onSetPurchaseDateForAll(toISODate(draftDateForAll));
+    }
+    setShowSetDateModal(false);
+  };
 
   const handleAddSelected = async () => {
     if (selectedItems.length === 0 || submitting) return;
@@ -232,6 +269,19 @@ export default function ScannedItemsList({
                 Select None
               </ThemedText>
             </Pressable>
+            {onSetPurchaseDateForAll && (
+              <>
+                <Text style={[styles.selectAllDot, { color: secondaryText }]}>·</Text>
+                <Pressable
+                  onPress={openSetPurchaseDateForAll}
+                  style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
+                >
+                  <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
+                    Set purchase date for all
+                  </ThemedText>
+                </Pressable>
+              </>
+            )}
           </View>
         )}
       </View>
@@ -371,6 +421,45 @@ export default function ScannedItemsList({
           )}
         </Pressable>
       </View>
+
+      {/* iOS: modal for "Set purchase date for all" */}
+      {onSetPurchaseDateForAll && (
+        <Modal
+          visible={showSetDateModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowSetDateModal(false)}
+        >
+          <View style={styles.setDateModalBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowSetDateModal(false)} />
+            <View style={[styles.setDateModalContent, { backgroundColor: theme.background }]}>
+              <ThemedText style={styles.setDateModalTitle}>Set purchase date for all items</ThemedText>
+              <DateTimePicker
+                value={draftDateForAll}
+                mode="date"
+                display="spinner"
+                onChange={(_event, d) => d && setDraftDateForAll(d)}
+              />
+              <View style={styles.setDateModalActions}>
+                <Pressable
+                  onPress={() => setShowSetDateModal(false)}
+                  style={({ pressed }) => [styles.setDateModalBtn, pressed && styles.pressed]}
+                >
+                  <ThemedText style={[styles.setDateModalBtnText, { color: theme.tint }]}>Cancel</ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={applySetPurchaseDateForAll}
+                  style={({ pressed }) => [styles.setDateModalBtn, styles.setDateModalBtnPrimary, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+                >
+                  <ThemedText style={[styles.setDateModalBtnText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                    Apply
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </ThemedView>
   );
 }
@@ -503,6 +592,39 @@ const styles = StyleSheet.create({
   },
   addManualText: {
     fontSize: 15,
+    fontWeight: "600",
+  },
+  setDateModalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  setDateModalContent: {
+    borderRadius: 16,
+    padding: 20,
+    minWidth: 280,
+    alignItems: "center",
+  },
+  setDateModalTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+    marginBottom: 12,
+  },
+  setDateModalActions: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 16,
+  },
+  setDateModalBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+  },
+  setDateModalBtnPrimary: {},
+  setDateModalBtnText: {
+    fontSize: 16,
     fontWeight: "600",
   },
   footer: {

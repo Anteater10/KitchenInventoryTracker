@@ -240,6 +240,9 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
               }}
               onScanMore={handleScanMore}
               onAddManualItem={handleAddManualItem}
+              onSetPurchaseDateForAll={(date) =>
+                setScannedItems((prev) => prev.map((i) => ({ ...i, purchase_date: date })))
+              }
             />
 
             {/* Edit overlay inside same modal — fades in/out, list visible behind */}

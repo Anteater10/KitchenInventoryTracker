@@ -23,6 +23,7 @@ import { Colors } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
+import { formatLocalDateString, parseLocalDate, toISODateLocal } from "@/utils/dateUtils";
 
 export type ScannedProduct = {
   scanId: string;
@@ -63,9 +64,6 @@ export default function ScannedItemsList({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [showSetDateModal, setShowSetDateModal] = useState(false);
   const [draftDateForAll, setDraftDateForAll] = useState(() => new Date());
-
-  const toISODate = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
   const itemIdsKey = useMemo(
     () => items.map((i) => i.scanId).sort().join(","),
@@ -111,14 +109,14 @@ export default function ScannedItemsList({
   const openSetPurchaseDateForAll = () => {
     if (!onSetPurchaseDateForAll || items.length === 0) return;
     const firstDate = items.find((i) => i.purchase_date)?.purchase_date;
-    const defaultDate = firstDate ? new Date(firstDate) : new Date();
+    const defaultDate = firstDate ? parseLocalDate(firstDate) ?? new Date() : new Date();
     if (Platform.OS === "android") {
       DateTimePickerAndroid.open({
         value: defaultDate,
         mode: "date",
         onChange: (_event, selected) => {
           if (_event.type === "set" && selected) {
-            onSetPurchaseDateForAll(toISODate(selected));
+            onSetPurchaseDateForAll(toISODateLocal(selected));
           }
         },
       });
@@ -130,7 +128,7 @@ export default function ScannedItemsList({
 
   const applySetPurchaseDateForAll = () => {
     if (onSetPurchaseDateForAll) {
-      onSetPurchaseDateForAll(toISODate(draftDateForAll));
+      onSetPurchaseDateForAll(toISODateLocal(draftDateForAll));
     }
     setShowSetDateModal(false);
   };
@@ -343,13 +341,13 @@ export default function ScannedItemsList({
                       {item.purchase_date && (
                         <ThemedText style={[styles.metaText, { color: secondaryText }]}>
                           Purchased:{" "}
-                          {new Date(item.purchase_date).toLocaleDateString()}
+                          {formatLocalDateString(item.purchase_date)}
                         </ThemedText>
                       )}
                       {item.expiration_date && (
                         <ThemedText style={[styles.metaText, { color: secondaryText }]}>
                           Expires:{" "}
-                          {new Date(item.expiration_date).toLocaleDateString()}
+                          {formatLocalDateString(item.expiration_date)}
                         </ThemedText>
                       )}
                     </View>

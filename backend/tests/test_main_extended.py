@@ -764,6 +764,163 @@ class TestMainHelpers:
         fake_scheduler.shutdown.assert_called_once()
 
 
+class TestGetUserRoleInHousehold:
+    def test_returns_none_when_supabase_config_missing(self):
+        from app.main import get_user_role_in_household
+
+        with (
+            patch("app.main.SUPABASE_KEY", None),
+            patch("app.main.SUPABASE_URL", "http://test"),
+        ):
+            assert get_user_role_in_household("user-1", "hh-1") is None
+
+    def test_returns_none_when_request_non_200(self):
+        from app.main import get_user_role_in_household
+
+        with (
+            patch("app.main.SUPABASE_KEY", "key"),
+            patch("app.main.SUPABASE_URL", "http://test"),
+            patch("app.main.requests.get", return_value=_mock_get(500, {})),
+        ):
+            assert get_user_role_in_household("user-1", "hh-1") is None
+
+    def test_returns_none_when_json_raises(self):
+        from app.main import get_user_role_in_household
+
+        resp = MagicMock(status_code=200)
+        resp.json.side_effect = ValueError("bad json")
+        with (
+            patch("app.main.SUPABASE_KEY", "key"),
+            patch("app.main.SUPABASE_URL", "http://test"),
+            patch("app.main.requests.get", return_value=resp),
+        ):
+            assert get_user_role_in_household("user-1", "hh-1") is None
+
+    def test_returns_none_when_empty_list(self):
+        from app.main import get_user_role_in_household
+
+        with (
+            patch("app.main.SUPABASE_KEY", "key"),
+            patch("app.main.SUPABASE_URL", "http://test"),
+            patch("app.main.requests.get", return_value=_mock_get(200, [])),
+        ):
+            assert get_user_role_in_household("user-1", "hh-1") is None
+
+    def test_returns_role_when_found(self):
+        from app.main import get_user_role_in_household
+
+        with (
+            patch("app.main.SUPABASE_KEY", "key"),
+            patch("app.main.SUPABASE_URL", "http://test"),
+            patch(
+                "app.main.requests.get",
+                return_value=_mock_get(200, [{"role": "member"}]),
+            ),
+        ):
+            assert get_user_role_in_household("user-1", "hh-1") == "member"
+
+
+class TestDbHealthEdgeCases:
+    def test_handles_json_value_error(self, client):
+        resp = MagicMock(status_code=200)
+        resp.json.side_effect = ValueError("bad json")
+        with patch("app.main.requests.get", return_value=resp):
+            r = client.get("/health/db")
+        body = r.json()
+        assert body["ok"] is True
+        assert body["rows"] is None
+
+    def test_rows_is_none_when_response_not_list(self, client):
+        resp = MagicMock(status_code=200)
+        resp.json.return_value = {"error": "unexpected"}
+        with patch("app.main.requests.get", return_value=resp):
+            r = client.get("/health/db")
+        body = r.json()
+        assert body["ok"] is True
+        assert body["rows"] is None
+
+
+class TestBarcodeProductEdgeCases:
+    def test_handles_json_parse_error(self, client):
+        resp = MagicMock(status_code=200)
+        resp.json.side_effect = ValueError("bad json")
+        with patch("app.main.requests.get", return_value=resp):
+            r = client.get("/product/1234567890")
+        assert r.json().get("error") is not None
+
+    def test_product_key_not_dict_returns_not_found(self, client):
+        with patch(
+            "app.main.requests.get",
+            return_value=_mock_get(200, {"status": 1, "product": "not-a-dict"}),
+        ):
+            r = client.get("/product/1234567890")
+        assert r.json().get("error") == "Product not found"
+
+
+class TestNotificationsCheckEdgeCases:
+    def test_returns_error_on_exception(self, client):
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch(
+                "app.main.check_and_notify_expiring_items",
+                side_effect=RuntimeError("boom"),
+            ),
+        ):
+            r = client.post("/notifications/check", headers={"Authorization": "Bearer x"})
+        body = r.json()
+        assert body["ok"] is False
+        assert "boom" in body["message"]
+
+
+class TestGetUserIdEdgeCases:
+    def test_json_value_error_returns_none(self):
+        from app.main import get_user_id
+
+        req = SimpleNamespace(headers={"authorization": "Bearer token"})
+        resp = MagicMock(status_code=200)
+        resp.json.side_effect = ValueError("bad json")
+        with (
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.main.requests.get", return_value=resp),
+        ):
+            assert get_user_id(req) is None
+
+
+class TestEnsureUniqueInviteCodeEdgeCases:
+    def test_skips_non_200_responses_then_succeeds(self):
+        from app.main import ensure_unique_invite_code
+
+        non_200 = MagicMock(status_code=500)
+        free = MagicMock(status_code=200)
+        free.json.return_value = []
+        with (
+            patch(
+                "app.main.generate_invite_code",
+                side_effect=["KIT-BAD1", "KIT-GOOD"],
+            ),
+            patch("app.main.requests.get", side_effect=[non_200, free]),
+        ):
+            code = ensure_unique_invite_code()
+        assert code == "KIT-GOOD"
+
+    def test_skips_json_error_then_succeeds(self):
+        from app.main import ensure_unique_invite_code
+
+        json_err = MagicMock(status_code=200)
+        json_err.json.side_effect = ValueError("bad")
+        free = MagicMock(status_code=200)
+        free.json.return_value = []
+        with (
+            patch(
+                "app.main.generate_invite_code",
+                side_effect=["KIT-ERR1", "KIT-GOOD"],
+            ),
+            patch("app.main.requests.get", side_effect=[json_err, free]),
+        ):
+            code = ensure_unique_invite_code()
+        assert code == "KIT-GOOD"
+
+
 class TestAdditionalEndpoints:
     def test_recipe_information_requires_spoonacular_key(self, client):
         with patch("app.main.SPOONACULAR_API_KEY", ""):

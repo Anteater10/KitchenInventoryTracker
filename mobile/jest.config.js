@@ -8,9 +8,20 @@ module.exports = {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/$1",
   },
+  // Coverage intentionally scoped to utils/ only. Component tests in
+  // __tests__/components/ validate extracted business logic. Rendered
+  // tests in __tests__/rendered/ are excluded from normal runs.
   collectCoverageFrom: [
     "utils/**/*.ts",
     "!**/__tests__/**",
   ],
   coverageDirectory: "coverage",
+  coverageThreshold: {
+    global: {
+      branches: 80,
+      functions: 80,
+      lines: 80,
+      statements: 80,
+    },
+  },
 };

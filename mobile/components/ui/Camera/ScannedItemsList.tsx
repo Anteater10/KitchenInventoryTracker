@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/context/auth-context";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
@@ -24,6 +24,8 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
 import { formatLocalDateString, parseLocalDate, toISODateLocal } from "@/utils/dateUtils";
+import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
+import { useToast } from "@/context/toast-context";
 
 export type ScannedProduct = {
   scanId: string;
@@ -44,6 +46,9 @@ type Props = {
   onScanMore?: () => void;
   onAddManualItem?: () => void;
   onSetPurchaseDateForAll?: (date: string) => void;
+  /** If set, show this message as a toast when the list mounts (e.g. "Receipt scanned — N items found"). Call onToastMessageShown after showing. */
+  toastMessageOnMount?: string | null;
+  onToastMessageShown?: () => void;
 };
 
 export default function ScannedItemsList({
@@ -56,8 +61,11 @@ export default function ScannedItemsList({
   onScanMore,
   onAddManualItem,
   onSetPurchaseDateForAll,
+  toastMessageOnMount,
+  onToastMessageShown,
 }: Props) {
   const { session } = useAuth();
+  const { showToast } = useToast();
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
   const accentColor = Colors.light.tint; // Same blue as camera button in both themes
@@ -65,6 +73,21 @@ export default function ScannedItemsList({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [showSetDateModal, setShowSetDateModal] = useState(false);
   const [draftDateForAll, setDraftDateForAll] = useState(() => new Date());
+  const [inlineSuccessMessage, setInlineSuccessMessage] = useState<string | null>(null);
+  const didShowMountToast = useRef(false);
+
+  // When list opens with a receipt-scan message, show it inline (guaranteed visible) and fire global toast for haptic. Run once on mount so the hide timeout isn't cancelled when parent clears the prop.
+  useEffect(() => {
+    if (didShowMountToast.current || !toastMessageOnMount?.trim()) return;
+    didShowMountToast.current = true;
+    const msg = toastMessageOnMount.trim();
+    setInlineSuccessMessage(msg);
+    showToast(msg, "success");
+    onToastMessageShown?.();
+    const t = setTimeout(() => setInlineSuccessMessage(null), 2500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: only run on mount so timeout isn't cleared when parent sets toastMessageOnMount to null
+  }, []);
 
   const itemIdsKey = useMemo(
     () => items.map((i) => i.scanId).sort().join(","),
@@ -142,6 +165,14 @@ export default function ScannedItemsList({
     const failed: string[] = [];
 
     for (const product of selectedItems) {
+      let expiration_date = product.expiration_date;
+      if (!expiration_date && product.name.trim()) {
+        const baseDate = product.purchase_date ? (parseLocalDate(product.purchase_date) ?? new Date()) : new Date();
+        const days = guessShelfLifeDays(product.name);
+        if (days != null) {
+          expiration_date = toISODateLocal(addDays(baseDate, days));
+        }
+      }
       const payload = {
         household_id: householdId,
         name: product.name.trim(),
@@ -149,7 +180,7 @@ export default function ScannedItemsList({
         quantity: product.quantity,
         unit: product.raw?.unit ?? "ea",
         purchase_date: product.purchase_date,
-        expiration_date: product.expiration_date,
+        expiration_date: expiration_date ?? null,
       };
 
       try {
@@ -202,6 +233,10 @@ export default function ScannedItemsList({
     }
 
     if (added.length > 0) {
+      showToast(
+        added.length === 1 ? "1 item added to inventory" : `${added.length} items added to inventory`,
+        "success"
+      );
       onAllAdded(added);
     }
   };
@@ -213,6 +248,12 @@ export default function ScannedItemsList({
 
   return (
     <ThemedView style={styles.container}>
+      {inlineSuccessMessage && (
+        <View style={[styles.inlineSuccessBanner, { backgroundColor: "rgba(34,197,94,0.92)" }]}>
+          <Ionicons name="checkmark-circle" size={20} color="#fff" />
+          <ThemedText style={styles.inlineSuccessText}>{inlineSuccessMessage}</ThemedText>
+        </View>
+      )}
       <View style={[styles.header, { borderBottomColor: borderColor, backgroundColor: theme.background }]}>
         <View style={styles.headerTitleBlock}>
           <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
@@ -224,7 +265,6 @@ export default function ScannedItemsList({
           </ThemedText>
         </View>
 
-        {/* Primary actions: Add item, Scan more — full-width pills with clear touch targets */}
         <View style={styles.primaryActionsRow}>
           {onAddManualItem && (
             <Pressable
@@ -237,7 +277,7 @@ export default function ScannedItemsList({
             >
               <Ionicons name="add-circle-outline" size={20} color="#fff" />
               <ThemedText style={[styles.primaryActionText, { color: "#fff" }]}>
-                Add item
+                Manual Add
               </ThemedText>
             </Pressable>
           )}
@@ -258,7 +298,6 @@ export default function ScannedItemsList({
           )}
         </View>
 
-        {/* Selection & batch: Select All and Select None equal width, then Set date */}
         {items.length > 0 && (
           <View style={[styles.secondaryActionsWrap, { borderTopColor: borderColor }]}>
             <View style={styles.selectPairWrap}>
@@ -430,7 +469,6 @@ export default function ScannedItemsList({
         </Pressable>
       </View>
 
-      {/* iOS: modal for "Set purchase date for all" */}
       {onSetPurchaseDateForAll && (
         <Modal
           visible={showSetDateModal}
@@ -475,6 +513,19 @@ export default function ScannedItemsList({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  inlineSuccessBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  inlineSuccessText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "600",
   },
   header: {
     paddingHorizontal: 20,

@@ -469,7 +469,8 @@ export default function ItemForm(props: ItemFormProps) {
                 onSuccess={(data) => {
                   const items = receiptDataToScannedProducts(data);
                   if (items.length > 0) {
-                    cameraButtonRef.current?.openScanReview(items);
+                    const msg = items.length === 1 ? "Receipt scanned — 1 item found" : `Receipt scanned — ${items.length} items found`;
+                    cameraButtonRef.current?.openScanReview(items, msg);
                   } else {
                     showToast("No items detected on receipt");
                   }

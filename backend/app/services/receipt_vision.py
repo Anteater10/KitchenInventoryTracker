@@ -43,7 +43,7 @@ Return a single JSON object, no other text or markdown:
 }
 
 Rules:
-- "name": the product name as shown on the receipt; expand abbreviations (e.g. ORG → Organic) for readability.
+- "name": give a clear, specific product name. Use what is on the receipt but make it descriptive: expand abbreviations (e.g. ORG → Organic) and add the product type when the receipt shows only a brand or short name (e.g. "Oikos Zero" → "Oikos Zero Yogurt", "Chobani" → "Chobani Greek Yogurt", "Simply Orange" → "Simply Orange Juice"). The name should be something a person would recognize in a pantry list.
 - "quantity": number (1 if not specified)
 - "unit": "ea", "lb", "oz", "gal", etc. Use "ea" if unknown.
 - "purchase_date": the date printed on the receipt in YYYY-MM-DD, or null. Copy the date exactly (e.g. 1/10/2026 → "2026-01-10"). Do not adjust for timezone.

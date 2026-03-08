@@ -1,6 +1,7 @@
 import { View, Pressable, Text, Image, StyleSheet, ActivityIndicator } from "react-native";
 import { useState, useRef } from "react";
 import { CameraView } from "expo-camera";
+import * as Haptics from "expo-haptics";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import { Colors } from "@/constants/theme";
@@ -22,6 +23,7 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
   const isDark = colorScheme === "dark";
 
   const takePhoto = async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     const photo = await cameraRef.current?.takePictureAsync();
     if (photo?.uri) setPreview(photo.uri);
   };

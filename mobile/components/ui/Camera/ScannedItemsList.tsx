@@ -397,7 +397,7 @@ export default function ScannedItemsList({
             pressed && styles.pressed,
           ]}
         >
-          <ThemedText style={styles.btnGhostText}>Cancel</ThemedText>
+          <ThemedText style={[styles.btnGhostText, { color: theme.text }]}>Cancel</ThemedText>
         </Pressable>
 
         <Pressable
@@ -437,7 +437,7 @@ export default function ScannedItemsList({
           animationType="fade"
           onRequestClose={() => setShowSetDateModal(false)}
         >
-          <View style={styles.setDateModalBackdrop}>
+          <View style={[styles.setDateModalBackdrop, { backgroundColor: colorScheme === "dark" ? "rgba(0,0,0,0.7)" : "rgba(0,0,0,0.5)" }]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowSetDateModal(false)} />
             <View style={[styles.setDateModalContent, { backgroundColor: theme.background }]}>
               <ThemedText style={styles.setDateModalTitle}>Set purchase date for all items</ThemedText>
@@ -632,7 +632,6 @@ const styles = StyleSheet.create({
   },
   setDateModalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
     padding: 24,

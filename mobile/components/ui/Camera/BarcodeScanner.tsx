@@ -4,8 +4,8 @@ import { useRef, useState } from "react";
 import { fetchProductByBarcode } from "@/utils/barcodeProduct";
 import { useAuth } from "@/context/auth-context";
 import { ScannedProduct } from "./ScannedItemsList";
-
-
+import { Colors } from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 
 type Props = {
   onSuccess: (data: any) => void;
@@ -21,6 +21,15 @@ export default function BarcodeScanner({
   onCancel,
 }: Props) {
   const { session } = useAuth();
+  const colorScheme = useColorScheme() ?? "light";
+  const theme = Colors[colorScheme];
+  const isDark = colorScheme === "dark";
+  const overlayBg = isDark ? "rgba(21,23,24,0.85)" : "rgba(0,0,0,0.4)";
+  const overlayBorder = isDark ? "rgba(236,237,238,0.5)" : "rgba(255,255,255,0.6)";
+  const overlayBtnBg = isDark ? "rgba(236,237,238,0.15)" : "rgba(255,255,255,0.15)";
+  const overlayText = isDark ? theme.text : "rgba(255,255,255,0.95)";
+  const primaryBtnBg = isDark ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.25)";
+  const primaryBorder = isDark ? theme.text : "rgba(255,255,255,0.9)";
   const scanLockedRef = useRef(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [popupMessage, setPopupMessage] = useState<string | null>(null);
@@ -79,7 +88,7 @@ export default function BarcodeScanner({
           width: "80%",
           height: 120,
           borderWidth: 2,
-          borderColor: "white",
+          borderColor: isDark ? theme.tint : "white",
           borderRadius: 12,
         }}
       />
@@ -90,35 +99,45 @@ export default function BarcodeScanner({
             position: "absolute",
             top: "30%",
             alignSelf: "center",
-            backgroundColor: "rgba(0,0,0,0.8)",
+            backgroundColor: theme.background,
             padding: 16,
             borderRadius: 12,
+            borderWidth: 1,
+            borderColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)",
           }}
         >
-          <Text style={{ color: "white", fontWeight: "600" }}>
+          <Text style={{ color: theme.text, fontWeight: "600" }}>
             {popupMessage}
           </Text>
         </View>
       )}
 
       {/* Bottom Controls */}
-      <View style={styles.controls}>
+      <View style={[styles.controls, { backgroundColor: overlayBg }]}>
         <Pressable
           onPress={onCancel}
-          style={({ pressed }) => [styles.controlBtn, styles.controlBtnSecondary, pressed && styles.controlBtnPressed]}
+          style={({ pressed }) => [
+            styles.controlBtn,
+            { borderColor: overlayBorder, backgroundColor: overlayBtnBg },
+            pressed && styles.controlBtnPressed,
+          ]}
           accessibilityLabel="Cancel"
           accessibilityRole="button"
         >
-          <Text style={styles.controlBtnText}>Cancel</Text>
+          <Text style={[styles.controlBtnText, { color: overlayText }]}>Cancel</Text>
         </Pressable>
 
         <Pressable
           onPress={() => onDone(scannedItems)}
-          style={({ pressed }) => [styles.controlBtn, styles.controlBtnPrimary, pressed && styles.controlBtnPressed]}
+          style={({ pressed }) => [
+            styles.controlBtn,
+            { borderColor: primaryBorder, backgroundColor: primaryBtnBg },
+            pressed && styles.controlBtnPressed,
+          ]}
           accessibilityLabel="Done"
           accessibilityRole="button"
         >
-          <Text style={styles.controlBtnText}>Done</Text>
+          <Text style={[styles.controlBtnText, { color: overlayText }]}>Done</Text>
         </Pressable>
       </View>
     </View>
@@ -140,7 +159,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 20,
     paddingBottom: 40,
-    backgroundColor: "rgba(0,0,0,0.4)",
   },
   controlBtn: {
     flex: 1,
@@ -150,19 +168,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 2,
   },
-  controlBtnSecondary: {
-    borderColor: "rgba(255,255,255,0.6)",
-    backgroundColor: "rgba(255,255,255,0.15)",
-  },
-  controlBtnPrimary: {
-    borderColor: "rgba(255,255,255,0.9)",
-    backgroundColor: "rgba(255,255,255,0.25)",
-  },
   controlBtnPressed: {
     opacity: 0.85,
   },
   controlBtnText: {
-    color: "#fff",
     fontSize: 17,
     fontWeight: "600",
   },

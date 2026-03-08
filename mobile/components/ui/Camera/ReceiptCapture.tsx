@@ -4,6 +4,7 @@ import { CameraView } from "expo-camera";
 import { API_BASE_URL } from "@/context/inventory-context";
 import { useAuth } from "@/context/auth-context";
 import { Colors } from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 
 type Props = {
   onSuccess: (data: any) => void;
@@ -13,9 +14,12 @@ type Props = {
 
 export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) {
   const { session } = useAuth();
+  const colorScheme = useColorScheme() ?? "light";
+  const theme = Colors[colorScheme];
   const cameraRef = useRef<CameraView>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const isDark = colorScheme === "dark";
 
   const takePhoto = async () => {
     const photo = await cameraRef.current?.takePictureAsync();
@@ -62,25 +66,33 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
 
   if (preview) {
     return (
-      <View style={styles.previewContainer}>
+      <View style={[styles.previewContainer, { backgroundColor: theme.background }]}>
         <Image source={{ uri: preview }} style={styles.previewImage} resizeMode="contain" />
-        <View style={styles.previewActions}>
+        <View style={[styles.previewActions, { backgroundColor: theme.background }]}>
           <Pressable
             onPress={() => !uploading && setPreview(null)}
             disabled={uploading}
-            style={[styles.previewBtn, styles.secondaryBtn, uploading && styles.btnDisabled]}
+            style={[
+              styles.previewBtn,
+              { borderWidth: 1.5, borderColor: theme.tint, backgroundColor: "transparent" },
+              uploading && styles.btnDisabled,
+            ]}
           >
-            <Text style={styles.secondaryBtnText}>Retake</Text>
+            <Text style={[styles.secondaryBtnText, { color: theme.tint }]}>Retake</Text>
           </Pressable>
           <Pressable
             onPress={upload}
             disabled={uploading}
-            style={[styles.previewBtn, styles.primaryBtn, uploading && styles.btnDisabled]}
+            style={[
+              styles.previewBtn,
+              { backgroundColor: theme.tint },
+              uploading && styles.btnDisabled,
+            ]}
           >
             {uploading ? (
-              <ActivityIndicator color="#fff" size="small" />
+              <ActivityIndicator color={isDark ? theme.background : "#fff"} size="small" />
             ) : (
-              <Text style={styles.primaryBtnText}>Upload & Scan</Text>
+              <Text style={[styles.primaryBtnText, { color: isDark ? theme.background : "#fff" }]}>Upload & Scan</Text>
             )}
           </Pressable>
         </View>
@@ -88,31 +100,46 @@ export default function ReceiptCapture({ onSuccess, onError, onCancel }: Props) 
     );
   }
 
+  const overlayBg = isDark ? "rgba(21,23,24,0.85)" : "rgba(0,0,0,0.4)";
+  const overlayBorder = isDark ? "rgba(236,237,238,0.5)" : "rgba(255,255,255,0.6)";
+  const overlayBtnBg = isDark ? "rgba(236,237,238,0.15)" : "rgba(255,255,255,0.15)";
+  const overlayText = isDark ? theme.text : "rgba(255,255,255,0.95)";
+  const captureBorder = isDark ? theme.text : "#fff";
+  const captureInnerBg = isDark ? theme.text : "#fff";
+
   return (
     <View style={{ flex: 1 }}>
       <CameraView ref={cameraRef} style={{ flex: 1 }} />
 
       <View style={styles.hintContainer}>
-        <Text style={styles.hintText}>Fit the full receipt in view, then tap Capture</Text>
+        <Text style={[styles.hintText, { color: overlayText }]}>Fit the full receipt in view, then tap Capture</Text>
       </View>
 
-      <View style={styles.cameraControls}>
+      <View style={[styles.cameraControls, { backgroundColor: overlayBg }]}>
         <Pressable
           onPress={onCancel}
-          style={({ pressed }) => [styles.cameraBtn, styles.cameraBtnSecondary, pressed && styles.cameraBtnPressed]}
+          style={({ pressed }) => [
+            styles.cameraBtn,
+            { borderColor: overlayBorder, backgroundColor: overlayBtnBg },
+            pressed && styles.cameraBtnPressed,
+          ]}
           accessibilityLabel="Cancel"
           accessibilityRole="button"
         >
-          <Text style={styles.cameraBtnText}>Cancel</Text>
+          <Text style={[styles.cameraBtnText, { color: overlayText }]}>Cancel</Text>
         </Pressable>
 
         <Pressable
           onPress={takePhoto}
-          style={({ pressed }) => [styles.captureButton, pressed && styles.captureButtonPressed]}
+          style={({ pressed }) => [
+            styles.captureButton,
+            { borderColor: captureBorder },
+            pressed && styles.captureButtonPressed,
+          ]}
           accessibilityLabel="Capture photo"
           accessibilityRole="button"
         >
-          <View style={styles.captureButtonInner} />
+          <View style={[styles.captureButtonInner, { backgroundColor: captureInnerBg }]} />
         </Pressable>
 
         <View style={styles.cameraBtnSpacer} />
@@ -134,7 +161,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   hintText: {
-    color: "rgba(255,255,255,0.95)",
     fontSize: 15,
     fontWeight: "500",
     textAlign: "center",
@@ -153,7 +179,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 20,
     paddingBottom: 40,
-    backgroundColor: "rgba(0,0,0,0.4)",
   },
   cameraBtn: {
     minHeight: MIN_TOUCH_HEIGHT,
@@ -163,16 +188,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.6)",
-  },
-  cameraBtnSecondary: {
-    backgroundColor: "rgba(255,255,255,0.15)",
   },
   cameraBtnPressed: {
     opacity: 0.8,
   },
   cameraBtnText: {
-    color: "#fff",
     fontSize: 17,
     fontWeight: "600",
   },
@@ -187,8 +207,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 4,
-    borderColor: "#fff",
-    backgroundColor: "rgba(255,255,255,0.25)",
+    backgroundColor: "transparent",
   },
   captureButtonPressed: {
     opacity: 0.9,
@@ -198,11 +217,9 @@ const styles = StyleSheet.create({
     width: CAPTURE_BUTTON_SIZE - 24,
     height: CAPTURE_BUTTON_SIZE - 24,
     borderRadius: (CAPTURE_BUTTON_SIZE - 24) / 2,
-    backgroundColor: "#fff",
   },
   previewContainer: {
     flex: 1,
-    backgroundColor: "#000",
   },
   previewImage: {
     flex: 1,
@@ -214,7 +231,6 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingBottom: 40,
     gap: 12,
-    backgroundColor: "#000",
   },
   previewBtn: {
     flex: 1,
@@ -223,22 +239,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryBtn: {
-    backgroundColor: Colors.light.tint,
-  },
   btnDisabled: {
     opacity: 0.6,
   },
-  secondaryBtn: {
-    backgroundColor: "#333",
-  },
   primaryBtnText: {
-    color: "#fff",
     fontSize: 16,
     fontWeight: "600",
   },
   secondaryBtnText: {
-    color: "#fff",
     fontSize: 16,
     fontWeight: "600",
   },

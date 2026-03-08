@@ -213,72 +213,73 @@ export default function ScannedItemsList({
   return (
     <ThemedView style={styles.container}>
       <View style={[styles.header, { borderBottomColor: borderColor, backgroundColor: theme.background }]}>
-        <View style={styles.headerTopRow}>
-          <View>
-            <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
-            <ThemedText style={[styles.subtitle, { color: secondaryText }]}>
-              {items.length} item{items.length !== 1 ? "s" : ""}
-              {items.length > 0 && (
-                <> · {selectedCount} selected</>
-              )}
-            </ThemedText>
-          </View>
-          <View style={styles.headerActions}>
-            {onAddManualItem && (
-              <Pressable
-                onPress={onAddManualItem}
-                style={({ pressed }) => [styles.scanMoreBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
-              >
-                <Ionicons name="add-circle-outline" size={18} color={colorScheme === "dark" ? theme.background : "white"} />
-                <ThemedText style={[styles.scanMoreText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
-                  Add item
-                </ThemedText>
-              </Pressable>
+        <View style={styles.headerTitleBlock}>
+          <ThemedText type="title" style={styles.title}>Scanned Items</ThemedText>
+          <ThemedText style={[styles.subtitle, { color: secondaryText }]}>
+            {items.length} item{items.length !== 1 ? "s" : ""}
+            {items.length > 0 && (
+              <> · {selectedCount} selected</>
             )}
-            {onScanMore && (
-              <Pressable
-                onPress={onScanMore}
-                style={({ pressed }) => [styles.scanMoreBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
-              >
-                <Ionicons name="camera-outline" size={18} color={colorScheme === "dark" ? theme.background : "white"} />
-                <ThemedText style={[styles.scanMoreText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
-                  Scan more
-                </ThemedText>
-              </Pressable>
-            )}
-          </View>
+          </ThemedText>
         </View>
+
+        {/* Primary actions: Add item, Scan more — full-width pills with clear touch targets */}
+        <View style={styles.primaryActionsRow}>
+          {onAddManualItem && (
+            <Pressable
+              onPress={onAddManualItem}
+              style={({ pressed }) => [
+                styles.primaryActionBtn,
+                { backgroundColor: theme.tint },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="add-circle-outline" size={20} color={colorScheme === "dark" ? theme.background : "white"} />
+              <ThemedText style={[styles.primaryActionText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                Add item
+              </ThemedText>
+            </Pressable>
+          )}
+          {onScanMore && (
+            <Pressable
+              onPress={onScanMore}
+              style={({ pressed }) => [
+                styles.primaryActionBtn,
+                { backgroundColor: theme.tint },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="camera-outline" size={20} color={colorScheme === "dark" ? theme.background : "white"} />
+              <ThemedText style={[styles.primaryActionText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                Scan more
+              </ThemedText>
+            </Pressable>
+          )}
+        </View>
+
+        {/* Selection & batch: Select All, Select None, Set purchase date — outline pills */}
         {items.length > 0 && (
-          <View style={styles.selectAllRow}>
+          <View style={[styles.secondaryActionsRow, { borderTopColor: borderColor }]}>
             <Pressable
               onPress={selectAll}
-              style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
             >
-              <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
-                Select All
-              </ThemedText>
+              <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]}>Select All</ThemedText>
             </Pressable>
-            <Text style={[styles.selectAllDot, { color: secondaryText }]}>·</Text>
             <Pressable
               onPress={selectNone}
-              style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
             >
-              <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
-                Select None
-              </ThemedText>
+              <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]}>Select None</ThemedText>
             </Pressable>
             {onSetPurchaseDateForAll && (
-              <>
-                <Text style={[styles.selectAllDot, { color: secondaryText }]}>·</Text>
-                <Pressable
-                  onPress={openSetPurchaseDateForAll}
-                  style={({ pressed }) => [styles.selectAllBtn, pressed && styles.pressed]}
-                >
-                  <ThemedText style={[styles.selectAllText, { color: theme.tint }]}>
-                    Set purchase date for all
-                  </ThemedText>
-                </Pressable>
-              </>
+              <Pressable
+                onPress={openSetPurchaseDateForAll}
+                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
+              >
+                <Ionicons name="calendar-outline" size={16} color={theme.tint} />
+                <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]}>Set date for all</ThemedText>
+              </Pressable>
             )}
           </View>
         )}
@@ -293,10 +294,14 @@ export default function ScannedItemsList({
           {onAddManualItem && (
             <Pressable
               onPress={onAddManualItem}
-              style={({ pressed }) => [styles.addManualBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.emptyStateAddBtn,
+                { backgroundColor: theme.tint },
+                pressed && styles.pressed,
+              ]}
             >
-              <Ionicons name="add-circle-outline" size={20} color={colorScheme === "dark" ? theme.background : "white"} />
-              <ThemedText style={[styles.addManualText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+              <Ionicons name="add-circle-outline" size={22} color={colorScheme === "dark" ? theme.background : "white"} />
+              <ThemedText style={[styles.emptyStateAddText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
                 Add item manually
               </ThemedText>
             </Pressable>
@@ -469,30 +474,11 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: 12,
+    paddingBottom: 16,
     borderBottomWidth: 1,
   },
-  headerTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  scanMoreBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  scanMoreText: {
-    fontSize: 14,
-    fontWeight: "600",
+  headerTitleBlock: {
+    marginBottom: 14,
   },
   title: {
     fontSize: 20,
@@ -502,22 +488,47 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
   },
-  selectAllRow: {
+  primaryActionsRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 12,
+  },
+  primaryActionBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 10,
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
   },
-  selectAllBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 0,
-  },
-  selectAllText: {
-    fontSize: 14,
+  primaryActionText: {
+    fontSize: 15,
     fontWeight: "600",
   },
-  selectAllDot: {
+  secondaryActionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  secondaryActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 40,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1.5,
+  },
+  secondaryActionText: {
     fontSize: 14,
-    marginHorizontal: 6,
+    fontWeight: "600",
   },
   pressed: { opacity: 0.85 },
   listContent: {
@@ -579,17 +590,19 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 16,
   },
-  addManualBtn: {
+  emptyStateAddBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 48,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
     borderRadius: 12,
-    marginTop: 8,
+    marginTop: 12,
   },
-  addManualText: {
-    fontSize: 15,
+  emptyStateAddText: {
+    fontSize: 16,
     fontWeight: "600",
   },
   setDateModalBackdrop: {

@@ -501,7 +501,7 @@ export default function ItemForm(props: ItemFormProps) {
                   }
                 }}
                 onItemsAdded={(items) => {
-                  //closes props 
+                  //closes props
                   props.onCancel?.();
                   requestAnimationFrame(() => {
                     items.forEach((item) => props.onItemAdded?.(item));

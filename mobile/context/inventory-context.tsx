@@ -86,6 +86,30 @@ function sortCategories(input: InventoryCategory[]): InventoryCategory[] {
   });
 }
 
+function dedupeItemsById(items: Item[]): Item[] {
+  const latestById = new Map<string, Item>();
+  for (const item of items) {
+    latestById.set(item.id, item);
+  }
+
+  const seen = new Set<string>();
+  const deduped: Item[] = [];
+  for (const item of items) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    deduped.push(latestById.get(item.id) ?? item);
+  }
+  return deduped;
+}
+
+function upsertItemById(items: Item[], next: Item): Item[] {
+  const updated = items.map((item) => (item.id === next.id ? next : item));
+  const withCandidate = items.some((item) => item.id === next.id)
+    ? updated
+    : [...updated, next];
+  return dedupeItemsById(withCandidate);
+}
+
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const { activeHouseholdId, session } = useAuth();
 
@@ -134,7 +158,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       const data = await response.json();
       if (data.ok) {
         const mappedItems = (data.items ?? []).map((it: any) => mapItem(it));
-        setItems(mappedItems);
+        setItems(dedupeItemsById(mappedItems));
       }
     } catch (error) {
       console.error("Fetch error:", error);
@@ -192,7 +216,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       const data = await response.json();
       if (data.ok) {
         const mappedItems = (data.items ?? []).map((it: any) => mapItem(it));
-        setItems(mappedItems);
+        setItems(dedupeItemsById(mappedItems));
       }
     } catch (error) {
       console.error("Fetch error:", error);
@@ -328,9 +352,8 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       createCategory,
       renameCategory,
       deleteCategory,
-      addItem: (item) => setItems((prev) => [...prev, item]),
-      updateItem: (next) =>
-        setItems((prev) => prev.map((it) => (it.id === next.id ? next : it))),
+      addItem: (item) => setItems((prev) => upsertItemById(prev, item)),
+      updateItem: (next) => setItems((prev) => upsertItemById(prev, next)),
       deleteItem: (itemId) => setItems((prev) => prev.filter((it) => it.id !== itemId)),
       statsInvalidationVersion,
       invalidateStats,

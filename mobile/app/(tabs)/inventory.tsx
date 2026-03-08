@@ -1,5 +1,5 @@
 // mobile/app/(tabs)/inventory.tsx
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   FlatList,
@@ -10,7 +10,6 @@ import {
   TouchableWithoutFeedback,
   Alert,
   ActivityIndicator,
-  Platform,
   TextInput,
   ScrollView,
 } from "react-native";
@@ -43,9 +42,55 @@ import { getAllDateAdded } from "@/utils/dateAddedStorage";
 import { UNCATEGORIZED_LABEL, getCategoryIcon } from "@/utils/categoryMapping";
 import { useToast } from "@/context/toast-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 
 const FILTER_ALL = "ALL";
 const FILTER_OTHER = "OTHER"; // Catch-all: items with category_id null or Other
+const SWIPE_ACTION_WIDTH = 104;
+const UNDO_DURATION_MS = 4500;
+
+type ItemStatus = "active" | "consumed" | "discarded";
+type UndoEntry = {
+  token: number;
+  item: Item;
+  status: "consumed" | "discarded";
+};
+
+function mapApiItemToInventoryItem(raw: any, fallback: Item): Item {
+  const categoryLabel =
+    typeof raw?.category === "string" && raw.category.trim().length > 0
+      ? raw.category.trim()
+      : fallback.category;
+
+  return {
+    id: String(raw?.id ?? fallback.id),
+    household_id: String(raw?.household_id ?? fallback.household_id),
+    name:
+      typeof raw?.display_name === "string" && raw.display_name.trim().length > 0
+        ? raw.display_name.trim()
+        : fallback.name,
+    category_id: raw?.category_id ?? fallback.category_id ?? null,
+    category: categoryLabel,
+    quantity:
+      typeof raw?.quantity === "number" && Number.isFinite(raw.quantity)
+        ? raw.quantity
+        : fallback.quantity,
+    purchase_date:
+      typeof raw?.purchase_date === "string" && raw.purchase_date.length > 0
+        ? raw.purchase_date
+        : fallback.purchase_date,
+    expiration_date:
+      typeof raw?.expiration_date === "string"
+        ? raw.expiration_date
+        : (raw?.expiration_date ?? fallback.expiration_date ?? null),
+    unit:
+      typeof raw?.unit === "string" && raw.unit.length > 0 ? raw.unit : fallback.unit,
+    added_by_display_name:
+      typeof raw?.added_by_display_name === "string"
+        ? raw.added_by_display_name
+        : (raw?.added_by_display_name ?? fallback.added_by_display_name ?? null),
+  };
+}
 
 const formatNaturalList = (values: string[]): string => {
   if (values.length === 0) return "";
@@ -121,10 +166,16 @@ export default function InventoryScreen() {
     };
   }, []);
 
-  const [removingItemId, setRemovingItemId] = useState<string | null>(null);
+  const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<{ item: Item; token: number } | null>(null);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([
     FILTER_ALL,
   ]);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const removeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestSwipeTokenRef = useRef(0);
+  const latestRemoveTokenRef = useRef(0);
+
   const otherCategoryId = categories.find((c) => c.name === "Other")?.id ?? null;
   const categoryFilters = useMemo(
     () => [
@@ -146,7 +197,16 @@ export default function InventoryScreen() {
   }, [categories]);
 
   const visibleItems = useMemo(() => {
-    let items = [...inventoryItems];
+    const uniqueInventoryItems = (() => {
+      const seen = new Set<string>();
+      return inventoryItems.filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      });
+    })();
+
+    let items = [...uniqueInventoryItems];
 
     // filter by selected categories
     if (!selectedCategories.includes(FILTER_ALL)) {
@@ -264,7 +324,7 @@ export default function InventoryScreen() {
           await cancelItemNotifications(updatedItem.id);
         }
       }
-    } catch (error) {
+    } catch {
       Alert.alert("Error", "Failed to save changes to the server.");
     } finally {
       setEditModalVisible(false);
@@ -277,180 +337,298 @@ export default function InventoryScreen() {
     setTimeout(() => setEditingItem(null), 320);
   };
 
-  const markItemStatus = async (
-    item: Item,
-    status: "consumed" | "discarded",
-    swipeRef?: Swipeable | null,
-  ) => {
-    setRemovingItemId(item.id);
-    try {
-      const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.access_token
-            ? { Authorization: `Bearer ${session.access_token}` }
-            : {}),
-        },
-        body: JSON.stringify({
-          id: item.id,
-          household_id: item.household_id,
-          display_name: item.name,
-          category_id: item.category_id,
-          quantity: item.quantity,
-          purchase_date: item.purchase_date ?? null,
-          expiration_date: item.expiration_date ?? null,
-          status,
-        }),
-      });
-
-      if (response.status === 403) {
-        swipeRef?.close();
-        Alert.alert(
-          "Permission denied",
-          "You don't have permission to edit items in this household.",
-        );
-        return;
-      }
-
-      const data = await response.json();
-      if (data.ok) {
-        swipeRef?.close();
-        deleteItem(item.id);
-        await cancelItemNotifications(item.id);
-        invalidateStats();
-        const base = status === "consumed" ? "Marked as consumed." : "Marked as discarded.";
-        const name = (item.name || "").trim();
-        const message = name ? `Item "${name}" ${base.replace("Marked ", "").toLowerCase()}` : base;
-        showToast(message, "success");
-      } else {
-        swipeRef?.close();
-        Alert.alert("Error", data.message ?? "Failed to update item.");
-      }
-    } catch (error) {
-      swipeRef?.close();
-      Alert.alert("Error", "Failed to update item.");
-    } finally {
-      setRemovingItemId(null);
+  const clearUndoTimer = useCallback(() => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
     }
-  };
+  }, []);
 
-  const handleDeletePermanently = async (
-    item: Item,
-    swipeRef?: Swipeable | null,
-  ) => {
-    setRemovingItemId(item.id);
-    try {
-      const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+  const dismissUndo = useCallback(() => {
+    clearUndoTimer();
+    setUndoEntry(null);
+  }, [clearUndoTimer]);
+
+  useEffect(() => {
+    return () => {
+      clearUndoTimer();
+      if (removeTimerRef.current) {
+        clearTimeout(removeTimerRef.current);
+        removeTimerRef.current = null;
+      }
+    };
+  }, [clearUndoTimer]);
+
+  const commitPendingRemove = useCallback(
+    (entry: { item: Item }) => {
+      fetch(`${API_BASE_URL}/items/${entry.item.id}`, {
         method: "DELETE",
         headers: session?.access_token
           ? { Authorization: `Bearer ${session.access_token}` }
-          : undefined,
+          : {},
+      })
+        .then(() => cancelItemNotifications(entry.item.id))
+        .catch(() => {});
+    },
+    [session?.access_token],
+  );
+
+  const queueUndo = useCallback(
+    (next: UndoEntry) => {
+      clearUndoTimer();
+      if (pendingRemove) {
+        if (removeTimerRef.current) {
+          clearTimeout(removeTimerRef.current);
+          removeTimerRef.current = null;
+        }
+        commitPendingRemove(pendingRemove);
+        setPendingRemove(null);
+      }
+      setUndoEntry(next);
+      undoTimerRef.current = setTimeout(() => {
+        setUndoEntry((current) => (current?.token === next.token ? null : current));
+      }, UNDO_DURATION_MS);
+    },
+    [clearUndoTimer, commitPendingRemove, pendingRemove],
+  );
+
+  const upsertItem = useCallback(
+    (item: Item) => {
+      const exists = inventoryItems.some((it) => it.id === item.id);
+      if (exists) {
+        updateItem(item);
+      } else {
+        addItem(item);
+      }
+    },
+    [addItem, inventoryItems, updateItem],
+  );
+
+  const updateItemStatusOnServer = useCallback(
+    async (
+      item: Item,
+      status: ItemStatus,
+    ): Promise<{ ok: true; item: Item } | { ok: false; permissionDenied?: boolean; message: string }> => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...(session?.access_token
+              ? { Authorization: `Bearer ${session.access_token}` }
+              : {}),
+          },
+          body: JSON.stringify({
+            id: item.id,
+            household_id: item.household_id,
+            display_name: item.name,
+            category_id: item.category_id,
+            quantity: item.quantity,
+            unit: item.unit,
+            purchase_date: item.purchase_date ?? null,
+            expiration_date: item.expiration_date ?? null,
+            status,
+          }),
+        });
+
+        if (response.status === 403) {
+          return {
+            ok: false,
+            permissionDenied: true,
+            message: "You don't have permission to edit items in this household.",
+          };
+        }
+
+        const data = await response.json();
+        if (!response.ok || data?.ok !== true) {
+          return { ok: false, message: data?.message ?? "Failed to update item." };
+        }
+
+        return { ok: true, item: mapApiItemToInventoryItem(data.item, item) };
+      } catch {
+        return { ok: false, message: "Failed to update item." };
+      }
+    },
+    [session?.access_token],
+  );
+
+  const handleDeleteFromInventory = useCallback(
+    (item: Item, swipeRef?: SwipeableType | null) => {
+      swipeRef?.close();
+      dismissUndo();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+
+      if (removeTimerRef.current) {
+        clearTimeout(removeTimerRef.current);
+        removeTimerRef.current = null;
+      }
+
+      const token = latestRemoveTokenRef.current + 1;
+      latestRemoveTokenRef.current = token;
+
+      setPendingRemove((prev) => {
+        if (prev) {
+          commitPendingRemove(prev);
+          upsertItem(prev.item);
+        }
+        return { item, token };
       });
 
-      if (response.status === 403) {
-        swipeRef?.close();
-        Alert.alert(
-          "Permission denied",
-          "You don't have permission to delete items in this household.",
-        );
+      deleteItem(item.id);
+
+      removeTimerRef.current = setTimeout(() => {
+        setPendingRemove((current) => {
+          if (current?.token === token) {
+            commitPendingRemove(current);
+            return null;
+          }
+          return current;
+        });
+        removeTimerRef.current = null;
+      }, UNDO_DURATION_MS);
+    },
+    [commitPendingRemove, deleteItem, dismissUndo, upsertItem],
+  );
+
+  const handleUndoRemove = useCallback(() => {
+    if (!pendingRemove) return;
+    const entry = pendingRemove;
+    if (removeTimerRef.current) {
+      clearTimeout(removeTimerRef.current);
+      removeTimerRef.current = null;
+    }
+    setPendingRemove(null);
+    upsertItem(entry.item);
+  }, [pendingRemove, upsertItem]);
+
+  const handleSwipeStatus = useCallback(
+    async (
+      item: Item,
+      status: "consumed" | "discarded",
+      swipeRef?: SwipeableType | null,
+    ) => {
+      swipeRef?.close();
+      dismissUndo();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+
+      const actionToken = latestSwipeTokenRef.current + 1;
+      latestSwipeTokenRef.current = actionToken;
+
+      // Optimistically remove for fast bulk cleanup, then roll back on failure.
+      deleteItem(item.id);
+
+      const result = await updateItemStatusOnServer(item, status);
+      if (!result.ok) {
+        upsertItem(item);
+        if (result.permissionDenied) {
+          Alert.alert("Permission denied", result.message);
+        } else {
+          Alert.alert("Error", result.message);
+        }
         return;
       }
 
-      const data = await response.json();
-      if (data.ok) {
-        swipeRef?.close();
-        deleteItem(item.id);
-        await cancelItemNotifications(item.id);
-        if (typeof data.message === "string" && data.message.trim().length > 0) {
-          showToast(data.message.trim(), "success");
-        } else {
-          showToast("Item deleted.", "success");
-        }
-      } else {
-        swipeRef?.close();
-        Alert.alert("Error", data.message ?? "Failed to delete item.");
+      await cancelItemNotifications(item.id).catch(() => {});
+      invalidateStats();
+
+      if (latestSwipeTokenRef.current === actionToken) {
+        queueUndo({ token: actionToken, item: result.item, status });
       }
-    } catch (error) {
-      swipeRef?.close();
-      Alert.alert("Error", "Failed to delete item.");
-    } finally {
-      setRemovingItemId(null);
-    }
-  };
+    },
+    [deleteItem, dismissUndo, invalidateStats, queueUndo, updateItemStatusOnServer, upsertItem],
+  );
 
-  const handleRemoveItem = (item: Item, swipeRef?: Swipeable | null) => {
-    const title = "Remove from inventory?";
-    const message = `What happened to '${item.name}'?`;
+  const handleUndo = useCallback(async () => {
+    if (!undoEntry) return;
+    const entry = undoEntry;
+    dismissUndo();
 
-    if (Platform.OS === "web") {
-      const choice = window.confirm(
-        `${message}\n\nOK = Consumed, Cancel = dismiss. (Use the app for all options.)`,
-      );
-      if (choice) markItemStatus(item, "consumed", swipeRef);
-      else swipeRef?.close();
+    const restore = await updateItemStatusOnServer(entry.item, "active");
+    if (!restore.ok) {
+      showToast("Couldn't undo. Item status is unchanged.", "error");
+      await refreshInventory();
       return;
     }
 
-    Alert.alert(title, message, [
-      { text: "Cancel", style: "cancel", onPress: () => swipeRef?.close() },
-      {
-        text: "Consumed",
-        onPress: () => markItemStatus(item, "consumed", swipeRef),
-      },
-      {
-        text: "Discarded",
-        onPress: () => markItemStatus(item, "discarded", swipeRef),
-      },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => handleDeletePermanently(item, swipeRef),
-      },
-    ]);
+    upsertItem(restore.item);
+    if (restore.item.expiration_date) {
+      await scheduleNotificationsForItem(restore.item).catch(() => {});
+    } else {
+      await cancelItemNotifications(restore.item.id).catch(() => {});
+    }
+    invalidateStats();
+
+    const name = (restore.item.name || "Item").trim() || "Item";
+    showToast(`${name} restored.`, "success");
+  }, [
+    dismissUndo,
+    invalidateStats,
+    refreshInventory,
+    showToast,
+    undoEntry,
+    updateItemStatusOnServer,
+    upsertItem,
+  ]);
+
+  const renderLeftActions = (
+    progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>,
+  ) => {
+    const translateX = dragX.interpolate({
+      inputRange: [0, 64, 128],
+      outputRange: [-16, -2, 0],
+      extrapolate: "clamp",
+    });
+
+    const opacity = progress.interpolate({
+      inputRange: [0, 0.5, 1],
+      outputRange: [0.25, 0.7, 1],
+      extrapolate: "clamp",
+    });
+
+    return (
+      <View style={[styles.swipeActionOuter, styles.swipeActionOuterLeft]}>
+        <Animated.View
+          style={[
+            styles.swipeActionPill,
+            styles.swipeActionPillConsume,
+            { opacity, transform: [{ translateX }] },
+          ]}
+        >
+          <Ionicons name="checkmark-circle" size={18} color="#fff" />
+          <ThemedText style={styles.swipeActionText}>Consume</ThemedText>
+        </Animated.View>
+      </View>
+    );
   };
 
   const renderRightActions = (
     progress: Animated.AnimatedInterpolation<number>,
     dragX: Animated.AnimatedInterpolation<number>,
-    item: Item,
-    swipeRef?: SwipeableType | null,
   ) => {
     const translateX = dragX.interpolate({
-      inputRange: [-140, -80, -20, 0],
-      outputRange: [0, 18, 34, 44],
+      inputRange: [-128, -64, 0],
+      outputRange: [0, 2, 16],
       extrapolate: "clamp",
     });
 
-    const opacity = dragX.interpolate({
-      inputRange: [-120, -50, 0],
-      outputRange: [1, 0.35, 0],
-      extrapolate: "clamp",
-    });
-
-    const scale = dragX.interpolate({
-      inputRange: [-120, -60, 0],
-      outputRange: [1, 0.92, 0.9],
+    const opacity = progress.interpolate({
+      inputRange: [0, 0.5, 1],
+      outputRange: [0.25, 0.7, 1],
       extrapolate: "clamp",
     });
 
     return (
-      <View style={styles.swipeActionsWrap}>
+      <View style={[styles.swipeActionOuter, styles.swipeActionOuterRight]}>
         <Animated.View
           style={[
-            styles.trashFab,
-            { opacity, transform: [{ translateX }, { scale }] },
+            styles.swipeActionPill,
+            styles.swipeActionPillDiscard,
+            { opacity, transform: [{ translateX }] },
           ]}
         >
-          <Pressable
-            onPress={() => handleRemoveItem(item, swipeRef)}
-            style={({ pressed }) => [
-              styles.trashFabPressable,
-              pressed && { opacity: 0.75 },
-            ]}
-          >
-            <Ionicons name="close-circle-outline" size={22} color="#fff" />
-          </Pressable>
+          <Ionicons name="trash-outline" size={18} color="#fff" />
+          <ThemedText style={styles.swipeActionText}>Discard</ThemedText>
         </Animated.View>
       </View>
     );
@@ -558,40 +736,67 @@ export default function InventoryScreen() {
           renderItem={({ item }) => {
             if (!canEdit) {
               return (
-                <InventoryItem
-                  item={item}
-                  dateAdded={dateAddedMap.get(item.id) ?? null}
-                  onPress={undefined}
-                  onDeletePress={undefined}
-                />
+                <View style={styles.itemRow}>
+                  <InventoryItem
+                    item={item}
+                    dateAdded={dateAddedMap.get(item.id) ?? null}
+                    onPress={undefined}
+                    onDeletePress={undefined}
+                  />
+                </View>
               );
             }
 
             let swipeRef: SwipeableType | null = null;
 
             return (
-              <Swipeable
-                ref={(ref) => {
-                  swipeRef = ref;
-                }}
-                overshootRight={false}
-                friction={1}
-                rightThreshold={150}
-                onSwipeableOpen={() => handleRemoveItem(item, swipeRef)}
-                renderRightActions={(progress, dragX) =>
-                  renderRightActions(progress, dragX, item, swipeRef)
-                }
-              >
-                <InventoryItem
-                  item={item}
-                  dateAdded={dateAddedMap.get(item.id) ?? null}
-                  onPress={() => {
-                  setEditingItem(item);
-                  setEditModalVisible(true);
-                }}
-                  onDeletePress={() => handleRemoveItem(item, swipeRef)}
-                />
-              </Swipeable>
+              <View style={styles.itemRow}>
+                <Swipeable
+                  ref={(ref) => {
+                    swipeRef = ref;
+                  }}
+                  overshootLeft={false}
+                  overshootRight={false}
+                  friction={1}
+                  leftThreshold={88}
+                  rightThreshold={88}
+                  onSwipeableOpen={(direction) => {
+                    // Left panel opens when user swipes right (Consume); right panel when user swipes left (Discard).
+                    if (direction === "left") {
+                      void handleSwipeStatus(item, "consumed", swipeRef);
+                    } else {
+                      void handleSwipeStatus(item, "discarded", swipeRef);
+                    }
+                  }}
+                  renderLeftActions={renderLeftActions}
+                  renderRightActions={renderRightActions}
+                >
+                  <InventoryItem
+                    item={item}
+                    dateAdded={dateAddedMap.get(item.id) ?? null}
+                    onPress={() => {
+                      setEditingItem(item);
+                      setEditModalVisible(true);
+                    }}
+                    onDeletePress={() => {
+                      const name = (item.name || "Item").trim() || "Item";
+                      Alert.alert(
+                        "Remove from kitchen?",
+                        name,
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Remove",
+                            style: "destructive",
+                            onPress: () =>
+                              void handleDeleteFromInventory(item, swipeRef),
+                          },
+                        ]
+                      );
+                    }}
+                  />
+                </Swipeable>
+              </View>
             );
           }}
           ListHeaderComponent={
@@ -758,12 +963,41 @@ export default function InventoryScreen() {
         )}
       </Modal>
 
-
-      {removingItemId !== null && (
-        <View style={styles.removingOverlay}>
-          <View style={styles.removingBox}>
-            <ActivityIndicator size="large" color="#007AFF" />
-            <ThemedText style={styles.removingText}>Removing item…</ThemedText>
+      {(undoEntry || pendingRemove) && (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.undoContainer,
+            { bottom: Math.max(insets.bottom + 78, 96) },
+          ]}
+        >
+          <View
+            style={[
+              styles.undoBar,
+              {
+                backgroundColor:
+                  colorScheme === "dark" ? "rgba(15,23,42,0.98)" : "rgba(17,24,39,0.92)",
+              },
+            ]}
+          >
+            <ThemedText style={styles.undoMessage} numberOfLines={1}>
+              {undoEntry
+                ? `${(undoEntry.item.name || "Item").trim() || "Item"} ${undoEntry.status === "consumed" ? "consumed" : "discarded"}`
+                : `${(pendingRemove!.item.name || "Item").trim() || "Item"} removed.`}
+            </ThemedText>
+            <Pressable
+              onPress={() => {
+                if (undoEntry) void handleUndo();
+                else handleUndoRemove();
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.undoButton,
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <ThemedText style={styles.undoButtonText}>Undo</ThemedText>
+            </Pressable>
           </View>
         </View>
       )}
@@ -896,33 +1130,50 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  swipeActionsWrap: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "flex-end",
-    paddingRight: 18,
+  itemRow: {
+    marginBottom: 10,
+    borderRadius: 12,
+    overflow: "hidden",
   },
-
-  trashFab: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "#FF3B30",
+  swipeActionOuter: {
+    width: SWIPE_ACTION_WIDTH,
     justifyContent: "center",
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
-  },
-
-  trashFabPressable: {
-    width: "100%",
     height: "100%",
-    borderRadius: 24,
+    paddingVertical: 0,
+  },
+  swipeActionOuterLeft: {
+    alignItems: "flex-end",
+    paddingRight: 6,
+  },
+  swipeActionOuterRight: {
+    alignItems: "flex-end",
+    paddingRight: 6,
+  },
+  swipeActionPill: {
+    minWidth: 92,
+    height: "100%",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    gap: 6,
     justifyContent: "center",
     alignItems: "center",
+  },
+  swipeActionPillConsume: {
+    backgroundColor: "#16A34A",
+  },
+  swipeActionPillDiscard: {
+    backgroundColor: "#DC2626",
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  swipeActionText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
   },
 
   islandMenu: {
@@ -1013,28 +1264,43 @@ const styles = StyleSheet.create({
     marginLeft: 2,
     opacity: 0.8
   },
-  removingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    justifyContent: "center",
+  undoContainer: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 120,
     alignItems: "center",
-    zIndex: 100,
   },
-  removingBox: {
-    backgroundColor: "white",
-    borderRadius: 16,
-    paddingHorizontal: 32,
-    paddingVertical: 24,
+  undoBar: {
+    width: "100%",
+    maxWidth: 520,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
     shadowColor: "#000",
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.2,
     shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
+    shadowOffset: { width: 0, height: 7 },
+    elevation: 6,
   },
-  removingText: {
-    fontSize: 16,
+  undoMessage: {
+    flex: 1,
+    color: "#fff",
+    fontSize: 14,
     fontWeight: "600",
+  },
+  undoButton: {
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  undoButtonText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 14,
   },
 });

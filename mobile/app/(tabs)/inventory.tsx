@@ -167,11 +167,14 @@ export default function InventoryScreen() {
   }, []);
 
   const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<{ item: Item; token: number } | null>(null);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([
     FILTER_ALL,
   ]);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const removeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestSwipeTokenRef = useRef(0);
+  const latestRemoveTokenRef = useRef(0);
 
   const otherCategoryId = categories.find((c) => c.name === "Other")?.id ?? null;
   const categoryFilters = useMemo(
@@ -349,18 +352,44 @@ export default function InventoryScreen() {
   useEffect(() => {
     return () => {
       clearUndoTimer();
+      if (removeTimerRef.current) {
+        clearTimeout(removeTimerRef.current);
+        removeTimerRef.current = null;
+      }
     };
   }, [clearUndoTimer]);
+
+  const commitPendingRemove = useCallback(
+    (entry: { item: Item }) => {
+      fetch(`${API_BASE_URL}/items/${entry.item.id}`, {
+        method: "DELETE",
+        headers: session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {},
+      })
+        .then(() => cancelItemNotifications(entry.item.id))
+        .catch(() => {});
+    },
+    [session?.access_token],
+  );
 
   const queueUndo = useCallback(
     (next: UndoEntry) => {
       clearUndoTimer();
+      if (pendingRemove) {
+        if (removeTimerRef.current) {
+          clearTimeout(removeTimerRef.current);
+          removeTimerRef.current = null;
+        }
+        commitPendingRemove(pendingRemove);
+        setPendingRemove(null);
+      }
       setUndoEntry(next);
       undoTimerRef.current = setTimeout(() => {
         setUndoEntry((current) => (current?.token === next.token ? null : current));
       }, UNDO_DURATION_MS);
     },
-    [clearUndoTimer],
+    [clearUndoTimer, commitPendingRemove, pendingRemove],
   );
 
   const upsertItem = useCallback(
@@ -424,43 +453,53 @@ export default function InventoryScreen() {
   );
 
   const handleDeleteFromInventory = useCallback(
-    async (item: Item, swipeRef?: SwipeableType | null) => {
+    (item: Item, swipeRef?: SwipeableType | null) => {
       swipeRef?.close();
       dismissUndo();
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
+      if (removeTimerRef.current) {
+        clearTimeout(removeTimerRef.current);
+        removeTimerRef.current = null;
+      }
+
+      const token = latestRemoveTokenRef.current + 1;
+      latestRemoveTokenRef.current = token;
+
+      setPendingRemove((prev) => {
+        if (prev) {
+          commitPendingRemove(prev);
+          upsertItem(prev.item);
+        }
+        return { item, token };
+      });
+
       deleteItem(item.id);
 
-      try {
-        const response = await fetch(`${API_BASE_URL}/items/${item.id}`, {
-          method: "DELETE",
-          headers: session?.access_token
-            ? { Authorization: `Bearer ${session.access_token}` }
-            : {},
+      removeTimerRef.current = setTimeout(() => {
+        setPendingRemove((current) => {
+          if (current?.token === token) {
+            commitPendingRemove(current);
+            return null;
+          }
+          return current;
         });
-
-        if (response.status === 403) {
-          const data = await response.json().catch(() => ({}));
-          upsertItem(item);
-          Alert.alert("Permission denied", data?.message ?? "You cannot delete this item.");
-          return;
-        }
-
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          upsertItem(item);
-          Alert.alert("Error", data?.message ?? "Failed to remove item.");
-          return;
-        }
-
-        await cancelItemNotifications(item.id).catch(() => {});
-      } catch {
-        upsertItem(item);
-        Alert.alert("Error", "Failed to remove item.");
-      }
+        removeTimerRef.current = null;
+      }, UNDO_DURATION_MS);
     },
-    [deleteItem, dismissUndo, session?.access_token, upsertItem],
+    [commitPendingRemove, deleteItem, dismissUndo, upsertItem],
   );
+
+  const handleUndoRemove = useCallback(() => {
+    if (!pendingRemove) return;
+    const entry = pendingRemove;
+    if (removeTimerRef.current) {
+      clearTimeout(removeTimerRef.current);
+      removeTimerRef.current = null;
+    }
+    setPendingRemove(null);
+    upsertItem(entry.item);
+  }, [pendingRemove, upsertItem]);
 
   const handleSwipeStatus = useCallback(
     async (
@@ -742,8 +781,8 @@ export default function InventoryScreen() {
                     onDeletePress={() => {
                       const name = (item.name || "Item").trim() || "Item";
                       Alert.alert(
-                        "Remove item",
-                        `Remove "${name}" from your kitchen?`,
+                        "Remove from kitchen?",
+                        name,
                         [
                           { text: "Cancel", style: "cancel" },
                           {
@@ -924,7 +963,7 @@ export default function InventoryScreen() {
         )}
       </Modal>
 
-      {undoEntry && (
+      {(undoEntry || pendingRemove) && (
         <View
           pointerEvents="box-none"
           style={[
@@ -942,12 +981,14 @@ export default function InventoryScreen() {
             ]}
           >
             <ThemedText style={styles.undoMessage} numberOfLines={1}>
-              {(undoEntry.item.name || "Item").trim() || "Item"}{" "}
-              {undoEntry.status === "consumed" ? "consumed" : "discarded"}
+              {undoEntry
+                ? `${(undoEntry.item.name || "Item").trim() || "Item"} ${undoEntry.status === "consumed" ? "consumed" : "discarded"}`
+                : `${(pendingRemove!.item.name || "Item").trim() || "Item"} removed.`}
             </ThemedText>
             <Pressable
               onPress={() => {
-                void handleUndo();
+                if (undoEntry) void handleUndo();
+                else handleUndoRemove();
               }}
               hitSlop={8}
               style={({ pressed }) => [

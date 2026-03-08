@@ -60,6 +60,7 @@ export default function ScannedItemsList({
   const { session } = useAuth();
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
+  const accentColor = Colors.light.tint; // Same blue as camera button in both themes
   const [submitting, setSubmitting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [showSetDateModal, setShowSetDateModal] = useState(false);
@@ -230,12 +231,12 @@ export default function ScannedItemsList({
               onPress={onAddManualItem}
               style={({ pressed }) => [
                 styles.primaryActionBtn,
-                { backgroundColor: theme.tint },
+                { backgroundColor: accentColor },
                 pressed && styles.pressed,
               ]}
             >
-              <Ionicons name="add-circle-outline" size={20} color={colorScheme === "dark" ? theme.background : "white"} />
-              <ThemedText style={[styles.primaryActionText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+              <Ionicons name="add-circle-outline" size={20} color="#fff" />
+              <ThemedText style={[styles.primaryActionText, { color: "#fff" }]}>
                 Add item
               </ThemedText>
             </Pressable>
@@ -245,12 +246,12 @@ export default function ScannedItemsList({
               onPress={onScanMore}
               style={({ pressed }) => [
                 styles.primaryActionBtn,
-                { backgroundColor: theme.tint },
+                { backgroundColor: accentColor },
                 pressed && styles.pressed,
               ]}
             >
-              <Ionicons name="camera-outline" size={20} color={colorScheme === "dark" ? theme.background : "white"} />
-              <ThemedText style={[styles.primaryActionText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+              <Ionicons name="camera-outline" size={20} color="#fff" />
+              <ThemedText style={[styles.primaryActionText, { color: "#fff" }]}>
                 Scan more
               </ThemedText>
             </Pressable>
@@ -263,26 +264,26 @@ export default function ScannedItemsList({
             <View style={styles.selectPairWrap}>
               <Pressable
                 onPress={selectAll}
-                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: accentColor }, pressed && styles.pressed]}
               >
-                <Ionicons name="checkmark-done-outline" size={14} color={theme.tint} />
-                <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]} numberOfLines={1}>Select All</ThemedText>
+                <Ionicons name="checkmark-done-outline" size={14} color={accentColor} />
+                <ThemedText style={[styles.secondaryActionText, { color: accentColor }]} numberOfLines={1}>Select All</ThemedText>
               </Pressable>
               <Pressable
                 onPress={selectNone}
-                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.secondaryActionBtn, { borderColor: accentColor }, pressed && styles.pressed]}
               >
-                <Ionicons name="close-outline" size={14} color={theme.tint} />
-                <ThemedText style={[styles.secondaryActionText, { color: theme.tint }]} numberOfLines={1}>Select None</ThemedText>
+                <Ionicons name="close-outline" size={14} color={accentColor} />
+                <ThemedText style={[styles.secondaryActionText, { color: accentColor }]} numberOfLines={1}>Select None</ThemedText>
               </Pressable>
             </View>
             {onSetPurchaseDateForAll && (
               <Pressable
                 onPress={openSetPurchaseDateForAll}
-                style={({ pressed }) => [styles.setDateBtn, { borderColor: theme.tint }, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.setDateBtn, { borderColor: accentColor }, pressed && styles.pressed]}
               >
-                <Ionicons name="calendar-outline" size={13} color={theme.tint} />
-                <ThemedText style={[styles.setDateBtnText, { color: theme.tint }]} numberOfLines={1}>Set date for all</ThemedText>
+                <Ionicons name="calendar-outline" size={13} color={accentColor} />
+                <ThemedText style={[styles.setDateBtnText, { color: accentColor }]} numberOfLines={1}>Set date for all</ThemedText>
               </Pressable>
             )}
           </View>
@@ -300,12 +301,12 @@ export default function ScannedItemsList({
               onPress={onAddManualItem}
               style={({ pressed }) => [
                 styles.emptyStateAddBtn,
-                { backgroundColor: theme.tint },
+                { backgroundColor: accentColor },
                 pressed && styles.pressed,
               ]}
             >
-              <Ionicons name="add-circle-outline" size={22} color={colorScheme === "dark" ? theme.background : "white"} />
-              <ThemedText style={[styles.emptyStateAddText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+              <Ionicons name="add-circle-outline" size={22} color="#fff" />
+              <ThemedText style={[styles.emptyStateAddText, { color: "#fff" }]}>
                 Add item manually
               </ThemedText>
             </Pressable>
@@ -329,7 +330,7 @@ export default function ScannedItemsList({
                   <Ionicons
                     name={isSelected ? "checkbox" : "square-outline"}
                     size={24}
-                    color={isSelected ? theme.tint : secondaryText}
+                    color={isSelected ? accentColor : secondaryText}
                   />
                 </Pressable>
                 <Pressable
@@ -406,21 +407,21 @@ export default function ScannedItemsList({
           style={({ pressed }) => [
             styles.btn,
             styles.btnPrimary,
-            { backgroundColor: theme.tint },
+            { backgroundColor: accentColor },
             (selectedCount === 0 || submitting) && styles.btnDisabled,
             selectedCount > 0 && pressed && styles.pressed,
           ]}
         >
           {submitting ? (
             <ActivityIndicator
-              color={colorScheme === "dark" ? theme.background : "white"}
+              color="#fff"
               size="small"
             />
           ) : (
             <Text
               style={[
                 styles.btnText,
-                { color: colorScheme === "dark" ? theme.background : "white" },
+                { color: "#fff" },
               ]}
             >
               Add {selectedCount > 0 ? `${selectedCount} ` : ""}Item{selectedCount !== 1 ? "s" : ""}
@@ -452,13 +453,13 @@ export default function ScannedItemsList({
                   onPress={() => setShowSetDateModal(false)}
                   style={({ pressed }) => [styles.setDateModalBtn, pressed && styles.pressed]}
                 >
-                  <ThemedText style={[styles.setDateModalBtnText, { color: theme.tint }]}>Cancel</ThemedText>
+                  <ThemedText style={[styles.setDateModalBtnText, { color: accentColor }]}>Cancel</ThemedText>
                 </Pressable>
                 <Pressable
                   onPress={applySetPurchaseDateForAll}
-                  style={({ pressed }) => [styles.setDateModalBtn, styles.setDateModalBtnPrimary, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.setDateModalBtn, styles.setDateModalBtnPrimary, { backgroundColor: accentColor }, pressed && styles.pressed]}
                 >
-                  <ThemedText style={[styles.setDateModalBtnText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                  <ThemedText style={[styles.setDateModalBtnText, { color: "#fff" }]}>
                     Apply
                   </ThemedText>
                 </Pressable>

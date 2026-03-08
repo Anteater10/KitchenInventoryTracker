@@ -193,7 +193,16 @@ export default function InventoryScreen() {
   }, [categories]);
 
   const visibleItems = useMemo(() => {
-    let items = [...inventoryItems];
+    const uniqueInventoryItems = (() => {
+      const seen = new Set<string>();
+      return inventoryItems.filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      });
+    })();
+
+    let items = [...uniqueInventoryItems];
 
     // filter by selected categories
     if (!selectedCategories.includes(FILTER_ALL)) {
@@ -647,49 +656,53 @@ export default function InventoryScreen() {
           renderItem={({ item }) => {
             if (!canEdit) {
               return (
-                <InventoryItem
-                  item={item}
-                  dateAdded={dateAddedMap.get(item.id) ?? null}
-                  onPress={undefined}
-                  onDeletePress={undefined}
-                />
+                <View style={styles.itemRow}>
+                  <InventoryItem
+                    item={item}
+                    dateAdded={dateAddedMap.get(item.id) ?? null}
+                    onPress={undefined}
+                    onDeletePress={undefined}
+                  />
+                </View>
               );
             }
 
             let swipeRef: SwipeableType | null = null;
 
             return (
-              <Swipeable
-                ref={(ref) => {
-                  swipeRef = ref;
-                }}
-                overshootLeft={false}
-                overshootRight={false}
-                friction={1}
-                leftThreshold={88}
-                rightThreshold={88}
-                onSwipeableOpen={(direction) => {
-                  if (direction === "left") {
-                    void handleSwipeStatus(item, "discarded", swipeRef);
-                  } else {
-                    void handleSwipeStatus(item, "consumed", swipeRef);
-                  }
-                }}
-                renderLeftActions={renderLeftActions}
-                renderRightActions={renderRightActions}
-              >
-                <InventoryItem
-                  item={item}
-                  dateAdded={dateAddedMap.get(item.id) ?? null}
-                  onPress={() => {
-                  setEditingItem(item);
-                  setEditModalVisible(true);
-                }}
-                  onDeletePress={() => {
-                    void handleSwipeStatus(item, "discarded", swipeRef);
+              <View style={styles.itemRow}>
+                <Swipeable
+                  ref={(ref) => {
+                    swipeRef = ref;
                   }}
-                />
-              </Swipeable>
+                  overshootLeft={false}
+                  overshootRight={false}
+                  friction={1}
+                  leftThreshold={88}
+                  rightThreshold={88}
+                  onSwipeableOpen={(direction) => {
+                    if (direction === "left") {
+                      void handleSwipeStatus(item, "discarded", swipeRef);
+                    } else {
+                      void handleSwipeStatus(item, "consumed", swipeRef);
+                    }
+                  }}
+                  renderLeftActions={renderLeftActions}
+                  renderRightActions={renderRightActions}
+                >
+                  <InventoryItem
+                    item={item}
+                    dateAdded={dateAddedMap.get(item.id) ?? null}
+                    onPress={() => {
+                      setEditingItem(item);
+                      setEditModalVisible(true);
+                    }}
+                    onDeletePress={() => {
+                      void handleSwipeStatus(item, "discarded", swipeRef);
+                    }}
+                  />
+                </Swipeable>
+              </View>
             );
           }}
           ListHeaderComponent={
@@ -1021,14 +1034,20 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  itemRow: {
+    marginBottom: 10,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
   swipeActionOuter: {
     width: SWIPE_ACTION_WIDTH,
     justifyContent: "center",
-    paddingVertical: 4,
+    height: "100%",
+    paddingVertical: 0,
   },
   swipeActionOuterLeft: {
-    alignItems: "flex-start",
-    paddingLeft: 6,
+    alignItems: "flex-end",
+    paddingRight: 6,
   },
   swipeActionOuterRight: {
     alignItems: "flex-end",
@@ -1036,8 +1055,8 @@ const styles = StyleSheet.create({
   },
   swipeActionPill: {
     minWidth: 92,
-    height: 40,
-    borderRadius: 20,
+    height: "100%",
+    borderRadius: 12,
     paddingHorizontal: 12,
     flexDirection: "row",
     gap: 6,

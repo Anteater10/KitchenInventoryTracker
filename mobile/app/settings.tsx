@@ -319,11 +319,7 @@ export default function SettingsScreen() {
   };
 
   return (
-  <TouchableWithoutFeedback
-    onPress={dismissKeyboardAndBlur}
-    testID="settings-screen-touch-dismiss"
-  >
-    <ThemedView style={styles.container}>
+    <ThemedView style={styles.container} testID="settings-screen-touch-dismiss">
       <UniversalHeader
         title="Settings"
         subtitle="Preferences"
@@ -709,8 +705,8 @@ export default function SettingsScreen() {
         </Modal>
       )}
     </ThemedView>
-  </TouchableWithoutFeedback>
-);
+  );
+}
 
 const styles = StyleSheet.create({
   container: {

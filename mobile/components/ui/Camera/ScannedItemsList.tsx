@@ -12,9 +12,9 @@ import {
 } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
-import { API_BASE_URL } from "@/context/inventory-context";
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { scheduleNotificationsForItem } from "@/utils/notifications.native";
 import { setDateAdded } from "@/utils/dateAddedStorage";
 import type { Item } from "@/types/item";
@@ -25,6 +25,7 @@ import { ThemedView } from "@/components/themed-view";
 import { UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
 import { formatLocalDateString, parseLocalDate, toISODateLocal } from "@/utils/dateUtils";
 import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
+import { getGuessedCategory } from "@/utils/categorization";
 import { useToast } from "@/context/toast-context";
 
 export type ScannedProduct = {
@@ -66,7 +67,19 @@ export default function ScannedItemsList({
 }: Props) {
   const { session } = useAuth();
   const { showToast } = useToast();
+  const { categories } = useInventory();
   const colorScheme = useColorScheme() ?? "light";
+
+  const findCategoryIdByName = useCallback(
+    (rawName: string): string | null => {
+      const normalized = rawName.trim().toLowerCase();
+      if (!normalized) return null;
+      const match = categories.find((c) => c.name.trim().toLowerCase() === normalized);
+      return match?.id ?? null;
+    },
+    [categories]
+  );
+  const otherCategoryId = categories.find((c) => c.name === "Other")?.id ?? null;
   const theme = Colors[colorScheme];
   const accentColor = Colors.light.tint; // Same blue as camera button in both themes
   const [submitting, setSubmitting] = useState(false);
@@ -173,10 +186,12 @@ export default function ScannedItemsList({
           expiration_date = toISODateLocal(addDays(baseDate, days));
         }
       }
+      const guessedCategoryName = getGuessedCategory(product.name);
+      const category_id = findCategoryIdByName(guessedCategoryName) ?? otherCategoryId;
       const payload = {
         household_id: householdId,
         name: product.name.trim(),
-        category_id: null,
+        category_id,
         quantity: product.quantity,
         unit: product.raw?.unit ?? "ea",
         purchase_date: product.purchase_date,

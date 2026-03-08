@@ -38,6 +38,7 @@ type Props = {
   onAllAdded: (added: Item[]) => void;
   onCancel: () => void;
   onScanMore?: () => void;
+  onAddManualItem?: () => void;
 };
 
 export default function ScannedItemsList({
@@ -48,6 +49,7 @@ export default function ScannedItemsList({
   onAllAdded,
   onCancel,
   onScanMore,
+  onAddManualItem,
 }: Props) {
   const { session } = useAuth();
   const colorScheme = useColorScheme() ?? "light";
@@ -186,17 +188,30 @@ export default function ScannedItemsList({
               )}
             </ThemedText>
           </View>
-          {onScanMore && (
-            <Pressable
-              onPress={onScanMore}
-              style={({ pressed }) => [styles.scanMoreBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
-            >
-              <Ionicons name="camera-outline" size={18} color={colorScheme === "dark" ? theme.background : "white"} />
-              <ThemedText style={[styles.scanMoreText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
-                Scan more
-              </ThemedText>
-            </Pressable>
-          )}
+          <View style={styles.headerActions}>
+            {onAddManualItem && (
+              <Pressable
+                onPress={onAddManualItem}
+                style={({ pressed }) => [styles.scanMoreBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+              >
+                <Ionicons name="add-circle-outline" size={18} color={colorScheme === "dark" ? theme.background : "white"} />
+                <ThemedText style={[styles.scanMoreText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                  Add item
+                </ThemedText>
+              </Pressable>
+            )}
+            {onScanMore && (
+              <Pressable
+                onPress={onScanMore}
+                style={({ pressed }) => [styles.scanMoreBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+              >
+                <Ionicons name="camera-outline" size={18} color={colorScheme === "dark" ? theme.background : "white"} />
+                <ThemedText style={[styles.scanMoreText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                  Scan more
+                </ThemedText>
+              </Pressable>
+            )}
+          </View>
         </View>
         {items.length > 0 && (
           <View style={styles.selectAllRow}>
@@ -227,6 +242,17 @@ export default function ScannedItemsList({
           <ThemedText style={[styles.emptyText, { color: mutedText }]}>
             No items scanned yet
           </ThemedText>
+          {onAddManualItem && (
+            <Pressable
+              onPress={onAddManualItem}
+              style={({ pressed }) => [styles.addManualBtn, { backgroundColor: theme.tint }, pressed && styles.pressed]}
+            >
+              <Ionicons name="add-circle-outline" size={20} color={colorScheme === "dark" ? theme.background : "white"} />
+              <ThemedText style={[styles.addManualText, { color: colorScheme === "dark" ? theme.background : "white" }]}>
+                Add item manually
+              </ThemedText>
+            </Pressable>
+          )}
         </View>
       ) : (
         <FlatList
@@ -364,6 +390,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
   scanMoreBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -460,6 +491,19 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
+  },
+  addManualBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    marginTop: 8,
+  },
+  addManualText: {
+    fontSize: 15,
+    fontWeight: "600",
   },
   footer: {
     flexDirection: "row",

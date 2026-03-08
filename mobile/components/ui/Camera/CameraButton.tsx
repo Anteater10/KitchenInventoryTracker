@@ -110,6 +110,26 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
       setCameraOpen(true);
     }, []);
 
+    const getLocalISODate = useCallback(() => {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }, []);
+
+    const handleAddManualItem = useCallback(() => {
+      const blank: ScannedProduct = {
+        scanId: `manual-${Date.now()}`,
+        name: "",
+        quantity: 1,
+        purchase_date: getLocalISODate(),
+        expiration_date: null,
+        raw: { unit: "ea" },
+      };
+      setEditingItem(blank);
+    }, [getLocalISODate]);
+
     return (
       <>
         <Pressable
@@ -219,6 +239,7 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
                 setScannedItems([]);
               }}
               onScanMore={handleScanMore}
+              onAddManualItem={handleAddManualItem}
             />
 
             {/* Edit overlay inside same modal — fades in/out, list visible behind */}
@@ -241,9 +262,14 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
                       <ScannedItemEditForm
                         item={editingItem}
                         onSave={(updated) => {
-                          setScannedItems((prev) =>
-                            prev.map((i) => (i.scanId === updated.scanId ? updated : i))
-                          );
+                          const isNewManual = updated.scanId.startsWith("manual-");
+                          if (isNewManual) {
+                            setScannedItems((prev) => [...prev, updated]);
+                          } else {
+                            setScannedItems((prev) =>
+                              prev.map((i) => (i.scanId === updated.scanId ? updated : i))
+                            );
+                          }
                           closeEditOverlay();
                         }}
                         onCancel={closeEditOverlay}

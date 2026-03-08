@@ -18,6 +18,58 @@ import { getCategoryIcon } from "../utils/categoryMapping";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 
+const parseHexColor = (hex: string): { r: number; g: number; b: number } | null => {
+  const normalized = hex.trim().replace("#", "");
+  if (normalized.length === 3) {
+    const r = Number.parseInt(normalized[0] + normalized[0], 16);
+    const g = Number.parseInt(normalized[1] + normalized[1], 16);
+    const b = Number.parseInt(normalized[2] + normalized[2], 16);
+    if ([r, g, b].some((n) => Number.isNaN(n))) return null;
+    return { r, g, b };
+  }
+  if (normalized.length === 6) {
+    const r = Number.parseInt(normalized.slice(0, 2), 16);
+    const g = Number.parseInt(normalized.slice(2, 4), 16);
+    const b = Number.parseInt(normalized.slice(4, 6), 16);
+    if ([r, g, b].some((n) => Number.isNaN(n))) return null;
+    return { r, g, b };
+  }
+  return null;
+};
+
+const parseRgbaColor = (
+  color: string,
+): { r: number; g: number; b: number; a: number } | null => {
+  const match = color
+    .trim()
+    .match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([01]?(?:\.\d+)?)\s*\)$/i);
+  if (!match) return null;
+
+  const r = Number.parseInt(match[1], 10);
+  const g = Number.parseInt(match[2], 10);
+  const b = Number.parseInt(match[3], 10);
+  const a = Number.parseFloat(match[4]);
+  if ([r, g, b, a].some((n) => Number.isNaN(n))) return null;
+
+  return {
+    r: Math.max(0, Math.min(255, r)),
+    g: Math.max(0, Math.min(255, g)),
+    b: Math.max(0, Math.min(255, b)),
+    a: Math.max(0, Math.min(1, a)),
+  };
+};
+
+const toOpaqueCardColor = (overlay: string, baseHex: string): string => {
+  const fg = parseRgbaColor(overlay);
+  const bg = parseHexColor(baseHex);
+  if (!fg || !bg) return overlay;
+
+  const r = Math.round(fg.r * fg.a + bg.r * (1 - fg.a));
+  const g = Math.round(fg.g * fg.a + bg.g * (1 - fg.a));
+  const b = Math.round(fg.b * fg.a + bg.b * (1 - fg.a));
+  return `rgb(${r},${g},${b})`;
+};
+
 const tightenBgForDark = (rgba: string): string => {
   if (!rgba.startsWith("rgba(")) return rgba;
   const inner = rgba.slice(5, -1);
@@ -42,6 +94,12 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
   const withinWarning = isWithinWarningBuffer(daysLeft, warningBuffer ?? 3);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
   const colors = STATUS_COLORS[status];
+  const tintedCardBackground =
+    colorScheme === "dark" ? tightenBgForDark(colors.bg) : colors.bg;
+  const cardBackground = toOpaqueCardColor(
+    tintedCardBackground,
+    Colors[colorScheme].background,
+  );
   const iconName = getCategoryIcon(item.category);
   const categoryLabel =
     typeof item.category === "string" && item.category.trim().length > 0
@@ -120,8 +178,7 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
       style={[
         styles.container,
         {
-          backgroundColor:
-            colorScheme === "dark" ? tightenBgForDark(colors.bg) : colors.bg,
+          backgroundColor: cardBackground,
           borderLeftColor: colors.border,
         },
       ]}
@@ -297,8 +354,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(0,0,0,0.08)",
     borderLeftWidth: 5,
     borderRadius: 12,
-    marginBottom: 10,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   mainPressable: {
     flex: 1,

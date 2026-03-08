@@ -731,6 +731,21 @@ export default function InventoryScreen() {
                   });
                   setIsManualAddVisible(false);
                 }}
+                onItemsAdded={(items) => {
+                  items.forEach((item) => {
+                    addItem(item);
+                    setDateAddedMap((prev) => {
+                      const next = new Map(prev);
+                      next.set(item.id, new Date().toISOString());
+                      return next;
+                    });
+                  });
+                  showToast(
+                    items.length === 1 ? "1 item added to inventory" : `${items.length} items added to inventory`,
+                    "success"
+                  );
+                  setIsManualAddVisible(false);
+                }}
                 onCancel={() => {
                   requestAnimationFrame(() => setIsManualAddVisible(false));
                 }}

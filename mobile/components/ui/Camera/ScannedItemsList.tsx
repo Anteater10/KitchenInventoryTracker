@@ -233,10 +233,6 @@ export default function ScannedItemsList({
     }
 
     if (added.length > 0) {
-      showToast(
-        added.length === 1 ? "1 item added to inventory" : `${added.length} items added to inventory`,
-        "success"
-      );
       onAllAdded(added);
     }
   };

@@ -51,6 +51,7 @@ export type ItemFormAddProps = {
   mode: "add";
   householdId: string;
   onItemAdded?: (item: Item) => void;
+  onItemsAdded?: (items: Item[]) => void;
   onCancel?: () => void;
   prefillData?: ScannedProduct | null;
   onPrefillConsumed?: () => void;
@@ -504,11 +505,15 @@ export default function ItemForm(props: ItemFormProps) {
                   }
                 }}
                 onItemsAdded={(items) => {
-                  //closes props
                   props.onCancel?.();
-                  requestAnimationFrame(() => {
-                    items.forEach((item) => props.onItemAdded?.(item));
-                  });
+                  const batch = (props as ItemFormAddProps).onItemsAdded;
+                  if (batch) {
+                    batch(items);
+                  } else {
+                    requestAnimationFrame(() => {
+                      items.forEach((item) => props.onItemAdded?.(item));
+                    });
+                  }
                 }}
               />
             </View>

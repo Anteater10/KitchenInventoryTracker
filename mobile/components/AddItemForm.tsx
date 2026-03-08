@@ -7,6 +7,8 @@ import type { ScannedProduct } from "./ui/Camera/ScannedItemsList";
 type AddItemFormProps = {
   householdId: string;
   onItemAdded?: (item: Item) => void;
+  /** Called when multiple items are added at once (e.g. from scan). Use for batch add + single toast. */
+  onItemsAdded?: (items: Item[]) => void;
   onCancel?: () => void;
   prefillData?: ScannedProduct | null;
   onPrefillConsumed?: () => void;
@@ -15,6 +17,7 @@ type AddItemFormProps = {
 export default function AddItemForm({
   householdId,
   onItemAdded,
+  onItemsAdded,
   onCancel,
   prefillData,
   onPrefillConsumed,
@@ -24,6 +27,7 @@ export default function AddItemForm({
       mode="add"
       householdId={householdId}
       onItemAdded={onItemAdded}
+      onItemsAdded={onItemsAdded}
       onCancel={onCancel}
       prefillData={prefillData}
       onPrefillConsumed={onPrefillConsumed}

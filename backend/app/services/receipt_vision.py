@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import logging
 import os
@@ -8,8 +9,24 @@ import re
 from typing import Any
 
 import requests
+from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 
 logger = logging.getLogger(__name__)
+
+register_heif_opener()
+
+
+def heif_to_jpeg(image_bytes: bytes) -> bytes:
+    """Convert HEIF/HEIC bytes to JPEG. Applies EXIF orientation. Raises on failure."""
+    img = Image.open(io.BytesIO(image_bytes))
+    img = ImageOps.exif_transpose(img)  # apply EXIF orientation (e.g. iPhone HEIC)
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=95)
+    return buf.getvalue()
+
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
@@ -75,7 +92,7 @@ def _call_openrouter(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
             }
         ],
         "temperature": 0.1,
-        # Ask OpenRouter-compatible models (like 4o mini, Gemini Flash) for JSON only.
+        # ask OpenRouter-compatible models (like 4o mini, Gemini Flash) for JSON only.
         "response_format": {"type": "json_object"},
     }
     try:
@@ -109,10 +126,12 @@ def _call_openrouter(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
             content_text = ""
 
         if not content_text:
+            logger.warning("OpenRouter returned empty content; raw message keys: %s", list(message.keys()) if isinstance(message, dict) else message)
             return {"items": [], "purchase_date": None}
 
         parsed = _parse_json_from_response(content_text)
         if not parsed or not isinstance(parsed, dict):
+            logger.warning("OpenRouter response not valid JSON or wrong shape; content preview: %s", content_text[:300])
             return {"items": [], "purchase_date": None}
         items = parsed.get("items")
         if not isinstance(items, list):
@@ -120,6 +139,8 @@ def _call_openrouter(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
         purchase_date = parsed.get("purchase_date")
         if purchase_date is not None and not isinstance(purchase_date, str):
             purchase_date = None
+        if not items:
+            logger.info("OpenRouter returned valid JSON but items list is empty; content length %d; body: %s", len(content_text), content_text[:200])
         return {"items": items, "purchase_date": purchase_date}
     except requests.exceptions.HTTPError as e:
         if e.response is not None and e.response.status_code == 429:

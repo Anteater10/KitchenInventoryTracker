@@ -1,6 +1,7 @@
 """Extended API tests for app.main — high-value untested endpoints + structural checks.
 
 Covers:
+  - POST /items/batch (batch add scanned items)
   - GET /households/{id}/stats/last-7-days
   - GET /households/{id}/recipes/expiring
   - GET /product/{barcode}
@@ -32,6 +33,152 @@ def _mock_get(status: int, body):
     m.json.return_value = body
     m.text = str(body)
     return m
+
+
+# ---------------------------------------------------------------------------
+# POST /items/batch  (bulk-add scanned receipt items)
+# ---------------------------------------------------------------------------
+
+
+class TestBatchAddItems:
+    """Tests for POST /items/batch — the receipt-scanned bulk-add endpoint."""
+
+    _BATCH_URL = "/items/batch"
+    _VALID_PAYLOAD = {
+        "household_id": "hh-1",
+        "items": [
+            {"name": "Milk", "quantity": 1, "unit": "gal", "category": "Dairy"},
+            {
+                "name": "Bread",
+                "brand": "Wonder",
+                "quantity": 2,
+                "unit": "ea",
+                "category": "Bakery",
+                "expiration_date": "2026-03-15",
+            },
+        ],
+    }
+
+    def test_401_when_no_auth(self, client):
+        r = client.post(self._BATCH_URL, json=self._VALID_PAYLOAD)
+        body = r.json()
+        assert body["ok"] is False
+        assert "authorization" in body.get("message", "").lower()
+
+    def test_403_when_viewer_role(self, client):
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="viewer"),
+        ):
+            r = client.post(
+                self._BATCH_URL,
+                json=self._VALID_PAYLOAD,
+                headers={"Authorization": "Bearer x"},
+            )
+        assert r.status_code == 403
+        assert "viewers" in r.json()["message"].lower()
+
+    def test_500_when_supabase_key_missing(self, client):
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.SUPABASE_KEY", None),
+        ):
+            r = client.post(
+                self._BATCH_URL,
+                json=self._VALID_PAYLOAD,
+                headers={"Authorization": "Bearer x"},
+            )
+        assert r.status_code == 500
+        assert "SUPABASE_SERVICE_ROLE_KEY" in r.json()["message"]
+
+    def test_200_success_inserts_items(self, client):
+        mock_post = MagicMock()
+        mock_post.status_code = 201
+
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.api.items.requests.post", return_value=mock_post) as mpost,
+        ):
+            r = client.post(
+                self._BATCH_URL,
+                json=self._VALID_PAYLOAD,
+                headers={"Authorization": "Bearer x"},
+            )
+
+        body = r.json()
+        assert body["ok"] is True
+        assert body["count"] == 2
+
+        # Verify the data sent to Supabase
+        call_args = mpost.call_args
+        insert_data = call_args.kwargs.get("json") or call_args[1].get("json")
+        assert len(insert_data) == 2
+
+        # First item: no brand → display_name = name
+        assert insert_data[0]["canonical_name"] == "milk"
+        assert insert_data[0]["display_name"] == "Milk"
+        assert insert_data[0]["category"] == "Dairy"
+        assert insert_data[0]["quantity"] == 1
+        assert insert_data[0]["unit"] == "gal"
+        assert insert_data[0]["status"] == "active"
+
+        # Second item: has brand → display_name = "Brand Name"
+        assert insert_data[1]["canonical_name"] == "bread"
+        assert insert_data[1]["display_name"] == "Wonder Bread"
+        assert insert_data[1]["expiration_date"] == "2026-03-15"
+
+    def test_purchase_date_defaults_to_today(self, client):
+        from datetime import date
+
+        payload = {
+            "household_id": "hh-1",
+            "items": [
+                {"name": "Eggs", "quantity": 12, "unit": "ea", "category": "Dairy"},
+            ],
+        }
+        mock_post = MagicMock()
+        mock_post.status_code = 201
+
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+            patch("app.api.items.requests.post", return_value=mock_post) as mpost,
+        ):
+            r = client.post(
+                self._BATCH_URL,
+                json=payload,
+                headers={"Authorization": "Bearer x"},
+            )
+
+        assert r.json()["ok"] is True
+        insert_data = mpost.call_args.kwargs.get("json") or mpost.call_args[1].get("json")
+        assert insert_data[0]["purchase_date"] == date.today().isoformat()
+
+    def test_supabase_error_forwarded(self, client):
+        mock_post = MagicMock()
+        mock_post.status_code = 409
+        mock_post.text = "Conflict: duplicate key"
+
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.api.items.requests.post", return_value=mock_post),
+        ):
+            r = client.post(
+                self._BATCH_URL,
+                json=self._VALID_PAYLOAD,
+                headers={"Authorization": "Bearer x"},
+            )
+
+        assert r.status_code == 409
+        assert r.json()["ok"] is False
 
 
 # ---------------------------------------------------------------------------

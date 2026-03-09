@@ -6,7 +6,7 @@ import type { InventoryCategory } from "@/types/category";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/auth-context";
-import { DEFAULT_CATEGORIES } from "@/utils/categoryMapping";
+import { DEFAULT_CATEGORIES, UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
 import { mapInventoryItem } from "@/utils/mapInventoryItem";
 import { useInventoryRealtime } from "@/hooks/use-inventory-realtime";
 

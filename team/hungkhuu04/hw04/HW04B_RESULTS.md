@@ -4,42 +4,65 @@
 - Student: Hung Khuu (`hungkhuu04`)
 - Team: 12
 - Topic: Evaluation
-- Assessment Partner: Nathan Ngo
-- Verification Date: March 2, 2026
+- Assessment Partner: Siddhant(Andy) Subramanian
+- Verification Date: March 8, 2026
 
 ## Scope Completed
 - Expanded backend evaluation with targeted unit/API tests for:
-  - `backend/app/main.py`
-  - `backend/app/services/pricing.py`
-  - `backend/app/services/notifications.py`
-  - `backend/app/utils/units.py`
-- Kept mobile logic-level tests and added isolated rendered component tests.
+  - `backend/app/main.py` (99% coverage, up from 41%)
+  - `backend/app/api/recipes.py` (89% coverage, up from 33%)
+  - `backend/app/services/pricing.py` (95% coverage)
+  - `backend/app/services/notifications.py` (100% coverage)
+  - `backend/app/services/categories.py` (100% coverage, previously untested)
+  - `backend/app/api/account.py` (100% coverage, previously untested)
+  - `backend/app/utils/units.py` (100% coverage)
+- Added 9 new mobile utility test files covering 9 previously untested modules:
+  - `categorization.ts`, `categoryMapping.ts`, `barcodeProduct.ts`
+  - `settingsStorage.ts`, `dateAddedStorage.ts`, `notification-history.ts`
+  - `ingredientMatching.ts`, `style-helpers.ts`
+  - `notifications-async.test.ts` (async scheduling/cancellation functions)
+- Extended existing `notifications.test.ts` with 7 additional edge case tests.
+- Added backend edge case tests for `get_user_role_in_household`, `db_health`, barcode parsing, notifications exception path, and invite code generation.
+- Added 14 tests for `POST /recipes/{id}/consume` endpoint covering auth, error handling, batch consumption, partial splits, earliest-expiring-first logic, unit conversion, scaling, and matched_ingredients override.
+- Added 21 tests for async notification functions (`initializeNotifications`, `cancelItemNotifications`, `ensureNotificationPermissions`, `scheduleNotificationsForItem`, `weeklySummaryNotification`).
+- Kept mobile logic-level tests and rendered component tests stable.
 - Stabilized mobile CI so rendered tests run as a separate gate.
 - Removed backend Pydantic v2 deprecation usage in `main.py`.
 
-## Commands Run and Final Outputs (March 2, 2026)
+## Commands Run and Final Outputs (March 8, 2026)
 
 ### Backend full suite + coverage
 ```bash
-cd backend && .venv/bin/pytest -q --cov=app --cov-report=term-missing --cov-report=xml
+cd backend && pytest -c pytest.ini --cov=app --cov-report=term-missing tests/
 ```
 Result:
-- `312 passed, 0 failed`
-- Total backend coverage: `91%`
-- Coverage file output: `backend/coverage.xml`
+- `433 passed, 0 failed`
+- Total backend coverage: **90%** (up from 83%, driven by new `recipes.py` consume endpoint tests)
+- Key modules at near-full coverage:
+  - `main.py`: **99%**
+  - `api/recipes.py`: **89%** (up from 33%)
+  - `services/categories.py`: **100%**
+  - `services/notifications.py`: **100%**
+  - `services/pricing.py`: **95%**
+  - `api/account.py`: **100%**
+  - `api/auth.py`: **100%**
+  - `utils/units.py`: **100%**
+  - `core/lifespan.py`: **100%**
 
 ### Mobile primary suite (logic-level)
 ```bash
-cd mobile && npm run test:ci
+cd mobile && TZ=UTC npx jest --coverage
 ```
 Result:
-- `6 passed` suites
-- `114 passed, 0 failed`
-- Coverage:
-  - Statements: `41.58%`
-  - Branches: `30.3%`
-  - Functions: `36.95%`
-  - Lines: `42.96%`
+- `17 passed` suites
+- `289 passed, 0 failed`
+- Coverage (utils):
+  - Statements: **94.83%** (up from 79.81%)
+  - Branches: **86.36%** (up from 75.97%)
+  - Functions: **91.17%** (up from 77.94%)
+  - Lines: **96.06%** (up from 80.33%)
+- Files at 100% coverage: `barcodeProduct.ts`, `categorization.ts`, `categoryMapping.ts`, `defaultExpiration.ts`, `inventoryView.ts`, `mapInventoryItem.ts`, `settingsStorage.ts`, `style-helpers.ts`, `notification-history.ts`
+- `notifications.native.ts` at **95%** statements / **100%** functions (up from partial pure-helper-only coverage)
 
 ### Mobile rendered suite (separate Jest config)
 ```bash
@@ -82,31 +105,14 @@ Result:
 
 ---
 
-## Residual Risks
-
-### R-01 — `app/main.py` still not fully covered
-- Current coverage is `88%` with several error branches still untested.
-
-### R-02 — Mobile coverage accounting excludes component/page files
-- `mobile/jest.config.js` intentionally collects from `utils/**/*.ts` only.
-- Rendered tests validate behavior, but component/page files are not reflected in coverage percentages.
-
-### R-03 — Date-sensitive mobile utility tests use fixed calendar dates
-- Current tests pass, but hardcoded dates can become maintenance hazards over time.
-
-### R-04 — Backend CI threshold is conservative
-- CI enforces `--cov-fail-under=75` while current backend total is `91%`.
-- This still protects against regression but could be tightened later.
-
----
-
 ## Testing Layers Used
 
 | Layer | What | Representative Files |
 |---|---|---|
-| Unit tests | Pure functions and conversions | `backend/tests/test_units.py`, `backend/tests/test_pricing.py` |
-| API integration tests | Endpoint behavior with mocked external services | `backend/tests/test_main.py`, `backend/tests/test_main_extended.py` |
+| Unit tests | Pure functions and conversions | `backend/tests/test_units.py`, `backend/tests/test_pricing.py`, `backend/tests/test_categories.py` |
+| API integration tests | Endpoint behavior with mocked external services | `backend/tests/test_main.py`, `backend/tests/test_main_extended.py`, `backend/tests/test_account.py`, `backend/tests/test_recipe_consume.py` |
 | Logic-level component tests | Form logic validation without rendering | `mobile/__tests__/components/AddItemForm.test.tsx`, `mobile/__tests__/components/EditItemForm.test.tsx` |
+| Mobile utility tests | AsyncStorage, pure logic, fetch mocks | `mobile/__tests__/utils/settingsStorage.test.ts`, `mobile/__tests__/utils/categorization.test.ts`, `mobile/__tests__/utils/notifications-async.test.ts` |
 | Rendered component tests | Real `render()` + UI event assertions | `mobile/__tests__/rendered/EditItemForm.rendered.test.tsx` |
 | Structural safety tests | Route registration integrity | `backend/tests/test_main_extended.py::TestRouteSafety` |
 
@@ -123,11 +129,11 @@ Result:
 
 ### Local pre-PR gate
 ```bash
-cd backend && .venv/bin/pytest -q --cov=app --cov-report=term-missing
-# Expected: 312 passed, 0 failed; TOTAL >= 75%
+cd backend && pytest -c pytest.ini -q --cov=app --cov-report=term-missing tests/
+# Expected: 433 passed, 0 failed; TOTAL >= 75%
 
-cd mobile && npm run test:ci
-# Expected: 114 passed, 0 failed
+cd mobile && TZ=UTC npx jest --coverage
+# Expected: 289 passed, 0 failed
 
 cd mobile && npm run test:render
 # Expected: 2 passed, 0 failed
@@ -141,44 +147,47 @@ cd mobile && npm run test:render
 
 | File | HW04A Baseline | Final | Delta |
 |---|---:|---:|---:|
-| `app/main.py` | 41% | **88%** | +47% |
+| `app/main.py` | 41% | **99%** | +58% |
+| `app/api/recipes.py` | 33% | **89%** | +56% |
 | `app/services/notifications.py` | 13% | **100%** | +87% |
 | `app/services/pricing.py` | ~0% | **95%** | +95% |
+| `app/services/categories.py` | 0% | **100%** | +100% |
+| `app/api/account.py` | 0% | **100%** | +100% |
+| `app/api/auth.py` | 0% | **100%** | +100% |
 | `app/utils/units.py` | ~0% | **100%** | +100% |
 | `app/utils/expiration.py` | ~66% | 89% | +23% |
-| `app/services/inventory_match.py` | ~55% | 81% | +26% |
-| **TOTAL** | **49.62%** | **91%** | **+41.38%** |
+| `app/services/inventory_match.py` | ~55% | 86% | +31% |
+| **TOTAL** | **49.62%** | **90%** | **+40.38%** |
 
-Backend final test status: **312 passed, 0 failed**.
+Backend final test status: **433 passed, 0 failed**.
 
-### Mobile
+### Mobile (utils coverage)
 
 | Metric | HW04A Baseline | Final | Delta |
 |---|---:|---:|---:|
-| Statements | 38.61% | 41.58% | +2.97% |
-| Branches | 29.29% | 30.3% | +1.01% |
-| Functions | 32.6% | 36.95% | +4.35% |
-| Lines | 40.23% | 42.96% | +2.73% |
+| Statements | 38.61% | **94.83%** | +56.22% |
+| Branches | 29.29% | **86.36%** | +57.07% |
+| Functions | 32.6% | **91.17%** | +58.57% |
+| Lines | 40.23% | **96.06%** | +55.83% |
 
-Mobile final test status: **114 logic-level + 2 rendered = 116 passed tests**.
+Mobile final test status: **289 logic-level + 2 rendered = 291 passed tests**.
+
+### New Test Files Created
+
+**Mobile (9 new files):**
+- `mobile/__tests__/utils/categorization.test.ts`
+- `mobile/__tests__/utils/categoryMapping.test.ts`
+- `mobile/__tests__/utils/barcodeProduct.test.ts`
+- `mobile/__tests__/utils/settingsStorage.test.ts`
+- `mobile/__tests__/utils/dateAddedStorage.test.ts`
+- `mobile/__tests__/utils/notification-history.test.ts`
+- `mobile/__tests__/utils/ingredientMatching.test.ts`
+- `mobile/__tests__/utils/style-helpers.test.ts`
+- `mobile/__tests__/utils/notifications-async.test.ts`
+
+**Backend (3 new files):**
+- `backend/tests/test_categories.py`
+- `backend/tests/test_account.py`
+- `backend/tests/test_recipe_consume.py`
 
 ---
-
-## HW04-B Draft Answers
-
-### Q4 — Scope and Purpose
-**Type:** Unit tests, API integration tests, rendered component tests, and structural safety tests.
-
-**Specific problem:** The project needed a reproducible test baseline, stronger backend branch coverage in high-risk services/endpoints, and real rendered mobile behavior checks.
-
-**Definition of Done:** Backend suite fully reproducible, major high-risk backend modules covered with meaningful branch tests, rendered mobile behavior validated in at least one real component suite, and CI guardrails preventing silent regression.
-
-### Q5 — Main Products/Results
-- Backend coverage improved from **49.62%** to **91%**.
-- `main.py` improved from **41%** to **88%**.
-- `pricing.py`, `notifications.py`, and `units.py` reached **95%+** or full coverage.
-- Added and validated rendered mobile tests without destabilizing existing mobile test suite.
-- Fixed CI/test architecture issue so logic and rendered suites run reliably.
-
-### Q7 — Impact on Project
-The project is better off now because test results are reproducible, backend risk paths are much better covered, and CI now guards both backend coverage and mobile rendered behavior. The team has a clearer quality baseline for the final project stretch instead of ad-hoc or fragile testing.

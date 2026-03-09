@@ -96,6 +96,9 @@ jobs:
       - name: Lint mobile
         run: npm run lint
 
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
       - name: Run mobile tests with coverage
         run: npm run test:ci
 

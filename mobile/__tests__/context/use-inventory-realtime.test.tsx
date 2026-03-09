@@ -18,7 +18,7 @@ let mockCapturedCallbacks: {
 }[] = [];
 let mockSubscribeCalled = false;
 
-const mockChannel = {
+const mockChannel: any = {
   on: jest.fn((_type: string, opts: { event: string }, cb: OnCallback) => {
     mockCapturedCallbacks.push({ event: opts.event, callback: cb });
     return mockChannel;

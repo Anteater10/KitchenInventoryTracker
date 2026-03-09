@@ -19,6 +19,7 @@ import { API_BASE_URL, useInventory } from "@/context/inventory-context";
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from "@/context/auth-context";
+import { useToast } from "@/context/toast-context";
 import { normalizeIngredientName } from "@/utils/ingredientMatching";
 
 type DetailedIngredient = {
@@ -76,7 +77,8 @@ export default function RecipeDetailsScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const { householdId, refreshInventory, invalidateStats, items } = useInventory();
   const { session } = useAuth();
-  
+  const { showToast } = useToast();
+
   const [recipe, setRecipe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -368,11 +370,11 @@ export default function RecipeDetailsScreen() {
   const consumeRecipe = async (selectedIngredients: DraftIngredient[]) => {
     if (!id) return;
     if (!householdId) {
-      Alert.alert('Household required', 'Select a household before updating inventory.');
+      showToast('Select a household before updating inventory.', 'error');
       return;
     }
     if (!session?.access_token) {
-      Alert.alert('Sign in required', 'Please sign in again to update inventory.');
+      showToast('Please sign in again to update inventory.', 'error');
       return;
     }
     const preparedIngredients: DetailedIngredient[] = selectedIngredients.map((entry) => {
@@ -398,10 +400,7 @@ export default function RecipeDetailsScreen() {
       return snapshot.status === 'unit_mismatch' && snapshot.inventoryUnits.length !== 1;
     });
     if (hasAmbiguousUnitMismatch) {
-      Alert.alert(
-        'Manual conversion needed',
-        'Some items match multiple inventory units. Remove those rows or normalize their inventory units first.',
-      );
+      showToast('Some items match multiple inventory units. Remove those rows or normalize their inventory units first.', 'error');
       return;
     }
 
@@ -410,10 +409,7 @@ export default function RecipeDetailsScreen() {
       return snapshot.status !== 'ok' && (!entry.manualAmountInput || entry.manualAmountInput.trim().length === 0);
     });
     if (hasMissingManualInputs) {
-      Alert.alert(
-        'Manual amount required',
-        'Enter a manual amount for each row requiring manual confirm, or delete that row.',
-      );
+      showToast('Enter a manual amount for each row requiring manual confirm, or delete that row.', 'error');
       return;
     }
 
@@ -425,7 +421,7 @@ export default function RecipeDetailsScreen() {
           entry.amount > 0,
       );
     if (cleanedIngredients.length === 0) {
-      Alert.alert('No ingredients selected', 'Add at least one ingredient to update inventory.');
+      showToast('Add at least one ingredient to update inventory.', 'error');
       return;
     }
     try {
@@ -451,15 +447,15 @@ export default function RecipeDetailsScreen() {
       await refreshInventory();
       invalidateStats();
       const consumedCount = Array.isArray(data.inventory_updates) ? data.inventory_updates.length : 0;
-      Alert.alert(
-        'Inventory updated',
+      showToast(
         consumedCount > 0
           ? `Marked ${consumedCount} inventory items as consumed.`
           : 'No matching inventory items were consumed.',
+        consumedCount > 0 ? 'success' : 'info',
       );
       setConsumeEditorVisible(false);
     } catch (e: any) {
-      Alert.alert('Could not update inventory', e?.message || 'Try again in a moment.');
+      showToast(e?.message || 'Could not update inventory. Try again in a moment.', 'error');
     } finally {
       setConsuming(false);
     }

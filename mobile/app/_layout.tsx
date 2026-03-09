@@ -18,6 +18,7 @@ import { SettingsProvider } from "@/context/settings-context";
 import { initializeNotifications, weeklySummaryNotification } from "@/utils/notifications";
 import { useAuth } from "@/context/auth-context";
 import { ToastProvider } from "@/context/toast-context";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import * as Notifications from "expo-notifications";
 import { addNotificationToHistory } from "@/utils/notification-history";
 
@@ -78,15 +79,17 @@ export default function RootLayout() {
   const { GestureHandlerRootView } = require('react-native-gesture-handler');
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <AuthProvider>
-        <SettingsProvider>
-          <InventoryProvider>
-            <ToastProvider>
-              <RootLayoutInner />
-            </ToastProvider>
-          </InventoryProvider>
-        </SettingsProvider>
-      </AuthProvider>
+      <ErrorBoundary>
+        <AuthProvider>
+          <SettingsProvider>
+            <InventoryProvider>
+              <ToastProvider>
+                <RootLayoutInner />
+              </ToastProvider>
+            </InventoryProvider>
+          </SettingsProvider>
+        </AuthProvider>
+      </ErrorBoundary>
     </GestureHandlerRootView>
   );
 }

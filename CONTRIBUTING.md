@@ -165,8 +165,6 @@ python -m ruff ...
 
 ## Tests: When You Need to Add Them
 
-Short answer: **yes, usually for behavior changes**.
-
 ### Add/Update Tests When
 
 - You fix a bug

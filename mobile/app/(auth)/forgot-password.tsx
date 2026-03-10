@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import * as Linking from "expo-linking";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { supabase } from "@/lib/supabase";
@@ -83,7 +84,10 @@ export default function ForgotPasswordScreen() {
     setAlert(null);
 
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(trimmed);
+      const redirectTo = Linking.createURL("/(auth)/reset-password");
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
+        redirectTo,
+      });
       if (error) {
         showAlert("error", error.message);
       } else {

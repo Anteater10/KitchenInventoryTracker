@@ -240,11 +240,7 @@ export default function ScannedItemsList({
     setSubmitting(false);
 
     if (failed.length > 0) {
-      Alert.alert(
-        "Some items failed",
-        `Could not add: ${failed.join(", ")}`,
-        [{ text: "OK" }]
-      );
+      showToast(`Could not add: ${failed.join(", ")}`, "error");
     }
 
     if (added.length > 0) {

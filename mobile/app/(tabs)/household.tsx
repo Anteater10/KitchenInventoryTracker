@@ -410,11 +410,7 @@ export default function HouseholdTabScreen() {
   const handleLeaveHousehold = (householdId: string, name: string, role: string) => {
     setError(null);
     if (role === "owner") {
-      Alert.alert(
-        "Cannot leave",
-        "Transfer ownership to another member first.",
-        [{ text: "OK" }],
-      );
+      showToast("Transfer ownership to another member first.", "error");
       return;
     }
 

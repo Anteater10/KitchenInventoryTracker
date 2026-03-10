@@ -13,8 +13,11 @@ import {
   StyleSheet,
   ScrollView,
   Animated,
+  Linking,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useCameraPermissions } from "expo-camera";
 import BarcodeScanner from "./BarcodeScanner";
 import ReceiptCapture from "./ReceiptCapture";
 import { ThemedText } from "../../themed-text";
@@ -52,6 +55,8 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
     const colorScheme = useColorScheme() ?? "light";
     const theme = Colors[colorScheme];
     const { showToast } = useToast();
+    const [permission, requestPermission] = useCameraPermissions();
+    const [showPermissionPrompt, setShowPermissionPrompt] = useState(false);
     const [CameraOpen, setCameraOpen] = useState(false);
     const [mode, setMode] = useState<"barcode" | "receipt">("barcode");
     const [scannedItems, setScannedItems] = useState<ScannedProduct[]>([]);
@@ -82,10 +87,34 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
     }, [overlayOpacity]);
 
     const openCamera = useCallback(async () => {
+      if (!permission?.granted) {
+        setShowPermissionPrompt(true);
+        return;
+      }
       setMode("barcode");
       setScannedItems([]);
       setCameraOpen(true);
-    }, []);
+    }, [permission]);
+
+    const handleGrantPermission = useCallback(async () => {
+      // If user already denied via the native prompt, we can't re-ask — send to Settings
+      if (permission && !permission.canAskAgain) {
+        if (Platform.OS === "ios") {
+          await Linking.openURL("app-settings:");
+        } else {
+          await Linking.openSettings();
+        }
+        setShowPermissionPrompt(false);
+        return;
+      }
+      const result = await requestPermission();
+      setShowPermissionPrompt(false);
+      if (result.granted) {
+        setMode("barcode");
+        setScannedItems([]);
+        setCameraOpen(true);
+      }
+    }, [permission, requestPermission]);
 
     const openScanReview = useCallback((items: ScannedProduct[], toastMessage?: string) => {
       setScannedItems(items);
@@ -143,6 +172,46 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
         >
           <Ionicons name="camera-outline" size={24} color="#fff" />
         </Pressable>
+
+        {/* Camera Permission Prompt */}
+        <Modal visible={showPermissionPrompt} transparent animationType="fade">
+          <View style={styles.permOverlay}>
+            <View style={[styles.permCard, { backgroundColor: theme.background }]}>
+              <View style={[styles.permIconCircle, { backgroundColor: Colors.light.tint + "18" }]}>
+                <Ionicons name="camera" size={36} color={Colors.light.tint} />
+              </View>
+              <ThemedText style={styles.permTitle}>Camera Access</ThemedText>
+              <ThemedText style={[styles.permBody, { color: theme.icon }]}>
+                {permission && !permission.canAskAgain
+                  ? "Camera access was previously denied. Please enable it in your device settings to scan barcodes and receipts."
+                  : "KIT needs camera access to scan barcodes and receipts so you can quickly add items to your kitchen inventory."}
+              </ThemedText>
+              <Pressable
+                onPress={handleGrantPermission}
+                style={({ pressed }) => [
+                  styles.permBtnPrimary,
+                  { backgroundColor: Colors.light.tint },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <ThemedText style={styles.permBtnPrimaryText}>
+                  {permission && !permission.canAskAgain ? "Open Settings" : "Allow Camera"}
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                onPress={() => setShowPermissionPrompt(false)}
+                style={({ pressed }) => [
+                  styles.permBtnSecondary,
+                  pressed && { opacity: 0.6 },
+                ]}
+              >
+                <ThemedText style={[styles.permBtnSecondaryText, { color: theme.icon }]}>
+                  Not Now
+                </ThemedText>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
 
         <Modal visible={CameraOpen} animationType="slide">
           <View style={{ flex: 1, backgroundColor: "black" }}>
@@ -360,6 +429,61 @@ const styles = StyleSheet.create({
   formModalScrollContent: {
     flexGrow: 1,
     paddingBottom: 32,
+  },
+  permOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+  },
+  permCard: {
+    width: "100%",
+    borderRadius: 20,
+    paddingHorizontal: 28,
+    paddingTop: 32,
+    paddingBottom: 24,
+    alignItems: "center",
+  },
+  permIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+  },
+  permTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  permBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  permBtnPrimary: {
+    width: "100%",
+    paddingVertical: 15,
+    borderRadius: 14,
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  permBtnPrimaryText: {
+    color: "#fff",
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  permBtnSecondary: {
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  permBtnSecondaryText: {
+    fontSize: 15,
+    fontWeight: "500",
   },
 });
 

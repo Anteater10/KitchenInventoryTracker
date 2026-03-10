@@ -174,73 +174,86 @@ export default function ScannedItemsList({
     if (selectedItems.length === 0 || submitting) return;
     setSubmitting(true);
 
-    const added: Item[] = [];
-    const failed: string[] = [];
-
-    for (const product of selectedItems) {
-      let expiration_date = product.expiration_date;
-      if (!expiration_date && product.name.trim()) {
-        const baseDate = product.purchase_date ? (parseLocalDate(product.purchase_date) ?? new Date()) : new Date();
-        const days = guessShelfLifeDays(product.name);
-        if (days != null) {
-          expiration_date = toISODateLocal(addDays(baseDate, days));
+    const results = await Promise.all(
+      selectedItems.map(async (product) => {
+        let expiration_date = product.expiration_date;
+        if (!expiration_date && product.name.trim()) {
+          const baseDate = product.purchase_date
+            ? parseLocalDate(product.purchase_date) ?? new Date()
+            : new Date();
+          const days = guessShelfLifeDays(product.name);
+          if (days != null) {
+            expiration_date = toISODateLocal(addDays(baseDate, days));
+          }
         }
-      }
-      const guessedCategoryName = getGuessedCategory(product.name);
-      const category_id = findCategoryIdByName(guessedCategoryName) ?? otherCategoryId;
-      const payload = {
-        household_id: householdId,
-        name: product.name.trim(),
-        category_id,
-        quantity: product.quantity,
-        unit: product.raw?.unit ?? "ea",
-        purchase_date: product.purchase_date,
-        expiration_date: expiration_date ?? null,
-      };
-
-      try {
-        const res = await fetch(`${API_BASE_URL}/items`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(session?.access_token
-              ? { Authorization: `Bearer ${session.access_token}` }
-              : {}),
-          },
-          body: JSON.stringify(payload),
-        });
-
-        const data = await res.json();
-
-        if (!res.ok || data.ok === false) {
-          failed.push(product.name);
-          continue;
-        }
-
-        const newItem: Item = {
-          id: data.item.id,
-          household_id: data.item.household_id,
-          name: data.item.display_name,
-          category_id: data.item.category_id ?? null,
-          category: data.item.category ?? UNCATEGORIZED_LABEL,
-          quantity: data.item.quantity,
-          unit: data.item.unit,
-          purchase_date: data.item.purchase_date,
-          expiration_date: data.item.expiration_date ?? null,
+        const guessedCategoryName = getGuessedCategory(product.name);
+        const category_id = findCategoryIdByName(guessedCategoryName) ?? otherCategoryId;
+        const payload = {
+          household_id: householdId,
+          name: product.name.trim(),
+          category_id,
+          quantity: product.quantity,
+          unit: product.raw?.unit ?? "ea",
+          purchase_date: product.purchase_date,
+          expiration_date: expiration_date ?? null,
         };
 
-        added.push(newItem);
-        scheduleNotificationsForItem(newItem);
-        await setDateAdded(newItem.id, new Date().toISOString());
-      } catch {
-        failed.push(product.name);
-      }
-    }
+        try {
+          const res = await fetch(`${API_BASE_URL}/items`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(session?.access_token
+                ? { Authorization: `Bearer ${session.access_token}` }
+                : {}),
+            },
+            body: JSON.stringify(payload),
+          });
+
+          const data = await res.json();
+
+          if (!res.ok || data.ok === false) {
+            return { status: "failed" as const, name: product.name };
+          }
+
+          const newItem: Item = {
+            id: data.item.id,
+            household_id: data.item.household_id,
+            name: data.item.display_name,
+            category_id: data.item.category_id ?? null,
+            category: data.item.category ?? UNCATEGORIZED_LABEL,
+            quantity: data.item.quantity,
+            unit: data.item.unit,
+            purchase_date: data.item.purchase_date,
+            expiration_date: data.item.expiration_date ?? null,
+          };
+
+          scheduleNotificationsForItem(newItem);
+          await setDateAdded(newItem.id, new Date().toISOString());
+
+          return { status: "added" as const, item: newItem };
+        } catch {
+          return { status: "failed" as const, name: product.name };
+        }
+      })
+    );
 
     setSubmitting(false);
 
-    if (failed.length > 0) {
-      showToast(`Could not add: ${failed.join(", ")}`, "error");
+    const added: Item[] = [];
+    const failedNames: string[] = [];
+
+    results.forEach((result) => {
+      if (!result) return;
+      if (result.status === "added") {
+        added.push(result.item);
+      } else if (result.status === "failed") {
+        failedNames.push(result.name);
+      }
+    });
+
+    if (failedNames.length > 0) {
+      showToast(`Could not add: ${failedNames.join(", ")}`, "error");
     }
 
     if (added.length > 0) {

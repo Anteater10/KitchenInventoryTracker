@@ -466,8 +466,9 @@ export default function InventoryScreen() {
 
       setPendingRemove((prev) => {
         if (prev) {
+          // Commit any previously pending removal immediately so it doesn't get lost
+          // when the user deletes multiple items quickly.
           commitPendingRemove(prev);
-          upsertItem(prev.item);
         }
         return { item, token };
       });

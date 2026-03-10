@@ -321,7 +321,7 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
                 : styles.dateTextLight,
             ]}
           >
-            {daysLeft !== null ? `${daysLeft}d` : "—"}
+            {daysLeft !== null ? `${daysLeft}d` : "N/A"}
           </ThemedText>
         </View>
       </Pressable>

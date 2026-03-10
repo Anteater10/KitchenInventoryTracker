@@ -13,6 +13,8 @@ import {
   StyleSheet,
   ScrollView,
   Animated,
+  ActivityIndicator,
+  InteractionManager,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import BarcodeScanner from "./BarcodeScanner";
@@ -26,6 +28,14 @@ import type { Item } from "@/types/item";
 import ScannedItemEditForm from "./ScannedItemEditForm";
 import { receiptDataToScannedProducts } from "@/utils/receiptToScannedProducts";
 import { useToast } from "@/context/toast-context";
+import { useAuth } from "@/context/auth-context";
+import { API_BASE_URL, useInventory } from "@/context/inventory-context";
+import { scheduleNotificationsForItem } from "@/utils/notifications.native";
+import { setDateAdded } from "@/utils/dateAddedStorage";
+import { UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
+import { formatLocalDateString, parseLocalDate, toISODateLocal } from "@/utils/dateUtils";
+import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
+import { getGuessedCategory } from "@/utils/categorization";
 
 
 
@@ -49,6 +59,8 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
   function CameraButton(
     { onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
 
+    const { session } = useAuth();
+    const { categories } = useInventory();
     const colorScheme = useColorScheme() ?? "light";
     const theme = Colors[colorScheme];
     const { showToast } = useToast();
@@ -61,6 +73,18 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
     const insets = useSafeAreaInsets();
     const [editingItem, setEditingItem] = useState<ScannedProduct | null>(null);
     const overlayOpacity = useRef(new Animated.Value(0)).current;
+    const [backgroundAddCount, setBackgroundAddCount] = useState<number | null>(null);
+
+    const findCategoryIdByName = useCallback(
+      (rawName: string): string | null => {
+        const normalized = rawName.trim().toLowerCase();
+        if (!normalized) return null;
+        const match = categories.find((c) => c.name.trim().toLowerCase() === normalized);
+        return match?.id ?? null;
+      },
+      [categories],
+    );
+    const otherCategoryId = categories.find((c) => c.name === "Other")?.id ?? null;
 
     useEffect(() => {
       if (editingItem) {
@@ -122,6 +146,126 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
       return `${y}-${m}-${d}`;
     }, []);
 
+    const handleAddSelectedInBackground = useCallback(
+      async (selected: ScannedProduct[]) => {
+        if (selected.length === 0) return;
+
+        setBackgroundAddCount(selected.length);
+        const startedMessage =
+          selected.length === 1
+            ? "Adding 1 item from receipt..."
+            : `Adding ${selected.length} items from receipt...`;
+        showToast(startedMessage, "success");
+
+        InteractionManager.runAfterInteractions(() => {
+          (async () => {
+            const results = await Promise.all(
+              selected.map(async (product) => {
+                let expiration_date = product.expiration_date;
+                if (!expiration_date && product.name.trim()) {
+                  const baseDate = product.purchase_date
+                    ? parseLocalDate(product.purchase_date) ?? new Date()
+                    : new Date();
+                  const days = guessShelfLifeDays(product.name);
+                  if (days != null) {
+                    expiration_date = toISODateLocal(addDays(baseDate, days));
+                  }
+                }
+
+                const guessedCategoryName = getGuessedCategory(product.name);
+                const category_id = findCategoryIdByName(guessedCategoryName) ?? otherCategoryId;
+
+                const payload = {
+                  household_id: householdId,
+                  name: product.name.trim(),
+                  category_id,
+                  quantity: product.quantity,
+                  unit: product.raw?.unit ?? "ea",
+                  purchase_date: product.purchase_date,
+                  expiration_date: expiration_date ?? null,
+                };
+
+                try {
+                  const res = await fetch(`${API_BASE_URL}/items`, {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      ...(session?.access_token
+                        ? { Authorization: `Bearer ${session.access_token}` }
+                        : {}),
+                    },
+                    body: JSON.stringify(payload),
+                  });
+
+                  const data = await res.json();
+
+                  if (!res.ok || data.ok === false) {
+                    return { status: "failed" as const, name: product.name };
+                  }
+
+                  const newItem: Item = {
+                    id: data.item.id,
+                    household_id: data.item.household_id,
+                    name: data.item.display_name,
+                    category_id: data.item.category_id ?? null,
+                    category: data.item.category ?? UNCATEGORIZED_LABEL,
+                    quantity: data.item.quantity,
+                    unit: data.item.unit,
+                    purchase_date: data.item.purchase_date,
+                    expiration_date: data.item.expiration_date ?? null,
+                  };
+
+                  scheduleNotificationsForItem(newItem);
+                  await setDateAdded(newItem.id, new Date().toISOString());
+
+                  return { status: "added" as const, item: newItem };
+                } catch {
+                  return { status: "failed" as const, name: product.name };
+                }
+              }),
+            );
+
+            try {
+              const added: Item[] = [];
+              const failedNames: string[] = [];
+
+              results.forEach((result) => {
+                if (!result) return;
+                if (result.status === "added") {
+                  added.push(result.item);
+                } else if (result.status === "failed") {
+                  failedNames.push(result.name);
+                }
+              });
+
+              if (failedNames.length > 0) {
+                showToast(`Could not add: ${failedNames.join(", ")}`, "error");
+              }
+
+              if (added.length > 0) {
+                onItemsAdded(added);
+                const doneMessage =
+                  added.length === 1
+                    ? "1 item added to inventory"
+                    : `${added.length} items added to inventory`;
+                showToast(doneMessage, "success");
+              }
+            } finally {
+              setBackgroundAddCount(null);
+            }
+          })();
+        });
+      },
+      [
+        householdId,
+        session?.access_token,
+        findCategoryIdByName,
+        otherCategoryId,
+        showToast,
+        onItemsAdded,
+      ],
+    );
+
     const handleAddManualItem = useCallback(() => {
       const blank: ScannedProduct = {
         scanId: `manual-${Date.now()}`,
@@ -137,12 +281,38 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
     return (
       <>
         <Pressable
-          onPress={openCamera}
-          style={({ pressed }) => [styles.pill, pressed && styles.pillActive]}
+          onPress={backgroundAddCount ? undefined : openCamera}
+          disabled={Boolean(backgroundAddCount)}
+          style={styles.pill}
           accessibilityLabel="Open camera"
         >
-          <Ionicons name="camera-outline" size={24} color="#fff" />
+          {backgroundAddCount ? (
+            <>
+              <ActivityIndicator size="small" color="#fff" />
+              <ThemedText style={styles.pillText} numberOfLines={1}>
+                {backgroundAddCount === 1
+                  ? "Adding 1 item..."
+                  : `Adding ${backgroundAddCount} items...`}
+              </ThemedText>
+            </>
+          ) : (
+            <Ionicons name="camera-outline" size={24} color="#fff" />
+          )}
         </Pressable>
+
+        {/* Lightweight, non-blocking overlay banner while receipt items are being added */}
+        {backgroundAddCount && (
+          <View pointerEvents="none" style={styles.addingBannerOverlay}>
+            <View style={[styles.addingBannerCard, { backgroundColor: theme.background }]}>
+              <ActivityIndicator size="small" color={Colors.light.tint} />
+              <ThemedText style={styles.addingBannerTitle} numberOfLines={2}>
+                {backgroundAddCount === 1
+                  ? "Adding 1 item from receipt..."
+                  : `Adding ${backgroundAddCount} items from receipt...`}
+              </ThemedText>
+            </View>
+          </View>
+        )}
 
         <Modal visible={CameraOpen} animationType="slide">
           <View style={{ flex: 1, backgroundColor: "black" }}>
@@ -255,6 +425,14 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
               }
               toastMessageOnMount={toastMessageOnMount}
               onToastMessageShown={() => setToastMessageOnMount(null)}
+              onAddSelectedRequest={(selected) => {
+                // Close the scanned list immediately so the UI never feels frozen,
+                // then run the add flow in the background.
+                setShowList(false);
+                setScannedItems([]);
+                setToastMessageOnMount(null);
+                void handleAddSelectedInBackground(selected);
+              }}
             />
 
             {/* Edit overlay inside same modal — fades in/out, list visible behind */}
@@ -304,12 +482,46 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
     backgroundColor: Colors.light.tint,
+    gap: 8,
   },
   pillActive: { opacity: 0.85 },
+  pillDisabled: { opacity: 0.9 },
+  pillText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  addingBannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+  },
+  addingBannerCard: {
+    maxWidth: 420,
+    width: "90%",
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  addingBannerTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600",
+  },
 
   segmentedToggleContainer: {
     flexDirection: "row",

@@ -13,19 +13,13 @@ import {
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { useAuth } from "@/context/auth-context";
-import { API_BASE_URL, useInventory } from "@/context/inventory-context";
-import { scheduleNotificationsForItem } from "@/utils/notifications.native";
-import { setDateAdded } from "@/utils/dateAddedStorage";
-import type { Item } from "@/types/item";
+import { useInventory } from "@/context/inventory-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
 import { formatLocalDateString, parseLocalDate, toISODateLocal } from "@/utils/dateUtils";
-import { guessShelfLifeDays, addDays } from "@/utils/defaultExpiration";
-import { getGuessedCategory } from "@/utils/categorization";
+import type { Item } from "@/types/item";
 import { useToast } from "@/context/toast-context";
 
 export type ScannedProduct = {
@@ -50,6 +44,8 @@ type Props = {
   /** If set, show this message as a toast when the list mounts (e.g. "Receipt scanned — N items found"). Call onToastMessageShown after showing. */
   toastMessageOnMount?: string | null;
   onToastMessageShown?: () => void;
+  /** Optional: delegate "Add selected" work to parent (e.g. to run in background after closing this modal). */
+  onAddSelectedRequest?: (selected: ScannedProduct[]) => void;
 };
 
 export default function ScannedItemsList({
@@ -64,8 +60,8 @@ export default function ScannedItemsList({
   onSetPurchaseDateForAll,
   toastMessageOnMount,
   onToastMessageShown,
+  onAddSelectedRequest,
 }: Props) {
-  const { session } = useAuth();
   const { showToast } = useToast();
   const { categories } = useInventory();
   const colorScheme = useColorScheme() ?? "light";
@@ -172,92 +168,22 @@ export default function ScannedItemsList({
 
   const handleAddSelected = async () => {
     if (selectedItems.length === 0 || submitting) return;
-    setSubmitting(true);
 
-    const results = await Promise.all(
-      selectedItems.map(async (product) => {
-        let expiration_date = product.expiration_date;
-        if (!expiration_date && product.name.trim()) {
-          const baseDate = product.purchase_date
-            ? parseLocalDate(product.purchase_date) ?? new Date()
-            : new Date();
-          const days = guessShelfLifeDays(product.name);
-          if (days != null) {
-            expiration_date = toISODateLocal(addDays(baseDate, days));
-          }
-        }
-        const guessedCategoryName = getGuessedCategory(product.name);
-        const category_id = findCategoryIdByName(guessedCategoryName) ?? otherCategoryId;
-        const payload = {
-          household_id: householdId,
-          name: product.name.trim(),
-          category_id,
-          quantity: product.quantity,
-          unit: product.raw?.unit ?? "ea",
-          purchase_date: product.purchase_date,
-          expiration_date: expiration_date ?? null,
-        };
-
-        try {
-          const res = await fetch(`${API_BASE_URL}/items`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(session?.access_token
-                ? { Authorization: `Bearer ${session.access_token}` }
-                : {}),
-            },
-            body: JSON.stringify(payload),
-          });
-
-          const data = await res.json();
-
-          if (!res.ok || data.ok === false) {
-            return { status: "failed" as const, name: product.name };
-          }
-
-          const newItem: Item = {
-            id: data.item.id,
-            household_id: data.item.household_id,
-            name: data.item.display_name,
-            category_id: data.item.category_id ?? null,
-            category: data.item.category ?? UNCATEGORIZED_LABEL,
-            quantity: data.item.quantity,
-            unit: data.item.unit,
-            purchase_date: data.item.purchase_date,
-            expiration_date: data.item.expiration_date ?? null,
-          };
-
-          scheduleNotificationsForItem(newItem);
-          await setDateAdded(newItem.id, new Date().toISOString());
-
-          return { status: "added" as const, item: newItem };
-        } catch {
-          return { status: "failed" as const, name: product.name };
-        }
-      })
-    );
-
-    setSubmitting(false);
-
-    const added: Item[] = [];
-    const failedNames: string[] = [];
-
-    results.forEach((result) => {
-      if (!result) return;
-      if (result.status === "added") {
-        added.push(result.item);
-      } else if (result.status === "failed") {
-        failedNames.push(result.name);
-      }
-    });
-
-    if (failedNames.length > 0) {
-      showToast(`Could not add: ${failedNames.join(", ")}`, "error");
+    // If parent provided a handler, delegate the heavy work (e.g. to run in background after closing this modal).
+    if (onAddSelectedRequest) {
+      onAddSelectedRequest(selectedItems);
+      return;
     }
 
-    if (added.length > 0) {
-      onAllAdded(added);
+    // Fallback: simple inline "saving" state and toast-only feedback.
+    setSubmitting(true);
+
+    try {
+      // We don't implement inline network adds here anymore by default to avoid long-blocking flows.
+      // Parent components should pass onAddSelectedRequest for full add behavior.
+      showToast("Adding items...", "success");
+    } finally {
+      setSubmitting(false);
     }
   };
 

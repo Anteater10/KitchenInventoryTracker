@@ -25,7 +25,7 @@ import { addNotificationToHistory } from "@/utils/notification-history";
 function RootLayoutInner() {
   const router = useRouter();
   const segments = useSegments();
-  const { session, loading } = useAuth();
+  const { session, loading, isPasswordRecovery } = useAuth();
 
   useEffect(() => {
     const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -56,9 +56,15 @@ function RootLayoutInner() {
       return;
     }
 
+    // Password recovery — send to reset screen instead of main app
+    if (isPasswordRecovery) {
+      router.replace("/(auth)/reset-password");
+      return;
+    }
+
     // Authenticated users should not stay on auth screens.
     if (inAuthGroup) router.replace("/(tabs)");
-  }, [session, loading, segments, router]);
+  }, [session, loading, segments, router, isPasswordRecovery]);
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }

@@ -22,6 +22,8 @@ jest.mock("expo-web-browser", () => ({
 jest.mock("expo-linking", () => ({
   __esModule: true,
   createURL: jest.fn(() => "myapp://auth-callback"),
+  getInitialURL: jest.fn().mockResolvedValue(null),
+  addEventListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 
 jest.mock("@/lib/supabase", () => {

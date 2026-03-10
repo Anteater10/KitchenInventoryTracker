@@ -2,7 +2,9 @@
 # Route handlers; auth logic (verify_google_id_token, create_app_jwt) lives in main for test compatibility.
 
 import os
+import re
 
+import requests as http_requests
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -11,6 +13,47 @@ router = APIRouter()
 
 class GoogleAuthRequest(BaseModel):
     id_token: str = Field(..., min_length=10)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=1)
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordRequest):
+    """
+    Request a password reset email via Supabase.
+    Always returns 200 regardless of whether the email exists to prevent enumeration.
+    """
+    import app.main as main_mod
+
+    email = payload.email.strip().lower()
+    if not _EMAIL_RE.match(email):
+        return {"ok": True, "message": "If an account exists, a reset link has been sent."}
+
+    supabase_url = main_mod.SUPABASE_URL
+    supabase_anon_key = main_mod.SUPABASE_ANON_KEY
+
+    if not supabase_url or not supabase_anon_key:
+        return {"ok": True, "message": "If an account exists, a reset link has been sent."}
+
+    try:
+        http_requests.post(
+            f"{supabase_url}/auth/v1/recover",
+            json={"email": email},
+            headers={
+                "apikey": supabase_anon_key,
+                "Content-Type": "application/json",
+            },
+            timeout=8,
+        )
+    except Exception:
+        pass
+
+    return {"ok": True, "message": "If an account exists, a reset link has been sent."}
 
 
 @router.post("/google")

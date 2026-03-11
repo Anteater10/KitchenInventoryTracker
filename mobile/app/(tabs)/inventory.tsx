@@ -89,6 +89,10 @@ function mapApiItemToInventoryItem(raw: any, fallback: Item): Item {
       typeof raw?.added_by_display_name === "string"
         ? raw.added_by_display_name
         : (raw?.added_by_display_name ?? fallback.added_by_display_name ?? null),
+    added_by_avatar_url:
+      typeof raw?.added_by_avatar_url === "string"
+        ? raw.added_by_avatar_url
+        : (raw?.added_by_avatar_url ?? fallback.added_by_avatar_url ?? null),
   };
 }
 
@@ -1158,7 +1162,7 @@ const styles = StyleSheet.create({
   },
   swipeActionOuterLeft: {
     alignItems: "flex-end",
-    paddingRight: 6,
+    paddingRight: 4,
   },
   swipeActionOuterRight: {
     alignItems: "flex-end",

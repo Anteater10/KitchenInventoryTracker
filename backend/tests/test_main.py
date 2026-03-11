@@ -202,8 +202,8 @@ class TestGetHouseholdInventory:
         mock_prof = MagicMock()
         mock_prof.status_code = 200
         mock_prof.json.return_value = [
-            {"user_id": "u1", "display_name": "Alice"},
-            {"user_id": "u2", "display_name": ""},
+            {"user_id": "u1", "display_name": "Alice", "avatar_url": "avatars/u1.png"},
+            {"user_id": "u2", "display_name": "", "avatar_url": None},
         ]
 
         def side_effect(url, **kwargs):
@@ -228,8 +228,11 @@ class TestGetHouseholdInventory:
         eggs = next(i for i in items if i["id"] == "i2")
         bread = next(i for i in items if i["id"] == "i3")
         assert milk["added_by_display_name"] == "Alice"
+        assert milk["added_by_avatar_url"] == "avatars/u1.png"
         assert eggs["added_by_display_name"] is None  # no profile name; N+1 email fallback removed
+        assert eggs["added_by_avatar_url"] is None
         assert bread["added_by_display_name"] is None
+        assert bread["added_by_avatar_url"] is None
 
 
 class TestCreateItem:

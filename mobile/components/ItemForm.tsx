@@ -76,7 +76,7 @@ export type ItemFormProps = ItemFormAddProps | ItemFormEditProps | ItemFormScanE
 export default function ItemForm(props: ItemFormProps) {
   const isAdd = props.mode === "add";
   const isScanEdit = props.mode === "scan-edit";
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   const { categories } = useInventory();
   const { showToast } = useToast();
   const colorScheme = useColorScheme() ?? "light";
@@ -357,6 +357,8 @@ export default function ItemForm(props: ItemFormProps) {
         unit: data.item.unit,
         purchase_date: data.item.purchase_date,
         expiration_date: data.item.expiration_date ?? null,
+        added_by_display_name: (profile?.display_name ?? "").trim() || null,
+        added_by_avatar_url: (profile?.avatar_url ?? "").trim() || null,
       };
       props.onItemAdded?.(newItem);
       scheduleNotificationsForItem(newItem);

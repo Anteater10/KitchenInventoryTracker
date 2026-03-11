@@ -1162,7 +1162,7 @@ const styles = StyleSheet.create({
   },
   swipeActionOuterLeft: {
     alignItems: "flex-end",
-    paddingRight: 6,
+    paddingRight: 4,
   },
   swipeActionOuterRight: {
     alignItems: "flex-end",

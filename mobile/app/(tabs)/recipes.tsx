@@ -20,6 +20,9 @@ import { useAuth } from "@/context/auth-context";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Ionicons } from "@expo/vector-icons";
+import { sortRecipesByFootprint, scoreRecipe } from "@/utils/recipeFootprint";
+import type { SortMode } from "@/utils/recipeFootprint";
+import type { FootprintInfo } from "@/components/recipeCard";
 
 const isHundredPercentMatch = (recipe: Recipe): boolean =>
   Number(recipe.kit_match?.score ?? recipe.score ?? 0) >= 100;
@@ -59,6 +62,12 @@ const toMappedRecipe = (item: any): Recipe => {
   };
 };
 
+const FOOTPRINT_PILLS: { mode: Exclude<SortMode, "default">; label: string; color: string }[] = [
+  { mode: "carbon", label: "🌿 Carbon", color: "#f59e0b" },
+  { mode: "land",   label: "🌱 Land",   color: "#22c55e" },
+  { mode: "water",  label: "💧 Water",  color: "#3b82f6" },
+];
+
 export default function RecipesScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const router = useRouter();
@@ -71,6 +80,7 @@ export default function RecipesScreen() {
   const [showMakeableOnly, setShowMakeableOnly] = useState(false);
   const [loadingSuggested, setLoadingSuggested] = useState(true);
   const [loadingSearch, setLoadingSearch] = useState(false);
+  const [footprintSort, setFootprintSort] = useState<SortMode>("default");
   const [refreshing, setRefreshing] = useState(false);
   const [searchRefreshing, setSearchRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -104,8 +114,7 @@ export default function RecipesScreen() {
           throw new Error(data.message || "Failed to load recipes");
         }
 
-        let mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
-
+        const mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
         mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
         setSuggestedRecipes(mapped);
       } catch (err: any) {
@@ -214,10 +223,21 @@ export default function RecipesScreen() {
     .map((n) => n.trim())
     .filter((n) => n.length > 0);
 
-  const filteredRecipes = useMemo(() => {
-    if (!showMakeableOnly) return suggestedRecipes;
-    return suggestedRecipes.filter(isHundredPercentMatch);
-  }, [suggestedRecipes, showMakeableOnly]);
+  const filteredRecipes = useMemo((): Recipe[] => {
+    const base = showMakeableOnly
+      ? suggestedRecipes.filter(isHundredPercentMatch)
+      : suggestedRecipes;
+    return sortRecipesByFootprint(base as any[], footprintSort) as Recipe[];
+  }, [suggestedRecipes, showMakeableOnly, footprintSort]);
+
+  const getFootprintForRecipe = (recipe: Recipe): FootprintInfo | undefined => {
+    if (footprintSort === "default") return undefined;
+    const scores = scoreRecipe(recipe as any);
+    const valueMap = { carbon: scores.co2_kg, land: scores.land_m2, water: scores.water_l };
+    const value = valueMap[footprintSort];
+    if (value === 0) return undefined;
+    return { mode: footprintSort, value };
+  };
 
   const emptyStateMessage = showMakeableOnly
     ? "No 100% match recipes found. Try turning off this filter to see more options."
@@ -286,7 +306,7 @@ export default function RecipesScreen() {
               style={[
                 styles.searchInput,
                 { color: colorScheme === "dark" ? "#f3f4f6" : "#111827" },
-              ]}
+              ]}      
               clearButtonMode="while-editing"
             />
           </View>
@@ -314,11 +334,10 @@ export default function RecipesScreen() {
                   style={[
                     styles.pillText,
                     showMakeableOnly && styles.pillTextActive,
-                    showMakeableOnly &&
-                      colorScheme === "light" && { color: "#111827" },
+                    showMakeableOnly && colorScheme === "light" && { color: "#111827" },
                   ]}
                 >
-                  Can make now
+                  Can Make Now
                 </ThemedText>
                 {showMakeableOnly && (
                   <Ionicons
@@ -329,8 +348,35 @@ export default function RecipesScreen() {
                   />
                 )}
               </Pressable>
+
+              {FOOTPRINT_PILLS.map((opt) => {
+                const active = footprintSort === opt.mode;
+                return (
+                  <Pressable
+                    key={opt.mode}
+                    onPress={() => setFootprintSort(active ? "default" : opt.mode)}
+                    style={[
+                      styles.filterPill,
+                      active && {
+                        backgroundColor: opt.color + "22",
+                        borderColor: opt.color,
+                        borderWidth: 1,
+                      },
+                    ]}
+                  >
+                    <ThemedText
+                      style={[
+                        styles.pillText,
+                        active && { color: opt.color, fontWeight: "600" },
+                      ]}
+                    >
+                      {opt.label}
+                    </ThemedText>
+                  </Pressable>
+                );
+              })}
             </ScrollView>
-          </View>
+      </View>
 
           {loadingSuggested && suggestedRecipes.length === 0 ? (
             <View style={styles.loadingContainer}>
@@ -401,6 +447,7 @@ export default function RecipesScreen() {
           renderItem={({ item }) => (
             <RecipeCard
               recipe={item}
+              footprint={getFootprintForRecipe(item)}
               onPress={() =>
                 router.push({
                   pathname: "/recipes/[id]",
@@ -530,10 +577,7 @@ const styles = StyleSheet.create({
     color: "white",
     fontWeight: "600",
   },
-  closeIcon: {
-    marginLeft: 6,
-    opacity: 0.8,
-  },
+
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -586,5 +630,9 @@ const styles = StyleSheet.create({
     width: "35%",
     borderRadius: 6,
     backgroundColor: "rgba(150,150,150,0.2)",
+  },
+  closeIcon: {
+    marginLeft: 6,
+    opacity: 0.8,
   },
 });

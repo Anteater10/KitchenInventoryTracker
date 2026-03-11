@@ -11,15 +11,11 @@ import {
   setNotificationsEnabled,
   getNotificationTime,
   setNotificationTime,
-  getThemePreference,
-  setThemePreference,
   DEFAULT_WARNING_BUFFER,
   DEFAULT_NOTIFICATION_TIME,
-  DEFAULT_THEME_PREFERENCE,
   KEY_WARNING_BUFFER,
   KEY_NOTIFICATIONS_ENABLED,
   KEY_NOTIFICATION_TIME,
-  KEY_THEME_PREFERENCE,
 } from "../../utils/settingsStorage";
 
 const mockGetItem = AsyncStorage.getItem as jest.Mock;
@@ -166,36 +162,3 @@ describe("setNotificationTime", () => {
   });
 });
 
-describe("getThemePreference", () => {
-  it('returns "system" by default', async () => {
-    mockGetItem.mockResolvedValue(null);
-    expect(await getThemePreference()).toBe(DEFAULT_THEME_PREFERENCE);
-  });
-
-  it('returns "light" when stored', async () => {
-    mockGetItem.mockResolvedValue("light");
-    expect(await getThemePreference()).toBe("light");
-  });
-
-  it('returns "dark" when stored', async () => {
-    mockGetItem.mockResolvedValue("dark");
-    expect(await getThemePreference()).toBe("dark");
-  });
-
-  it('returns "system" for invalid value', async () => {
-    mockGetItem.mockResolvedValue("sepia");
-    expect(await getThemePreference()).toBe("system");
-  });
-
-  it("returns default on error", async () => {
-    mockGetItem.mockRejectedValue(new Error("fail"));
-    expect(await getThemePreference()).toBe(DEFAULT_THEME_PREFERENCE);
-  });
-});
-
-describe("setThemePreference", () => {
-  it("stores the theme value", async () => {
-    await setThemePreference("dark");
-    expect(mockSetItem).toHaveBeenCalledWith(KEY_THEME_PREFERENCE, "dark");
-  });
-});

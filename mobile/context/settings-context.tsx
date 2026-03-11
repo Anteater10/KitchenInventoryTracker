@@ -6,7 +6,6 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { useColorScheme as useRNColorScheme } from "react-native";
 import {
   DEFAULT_NOTIFICATION_TIME,
   DEFAULT_WARNING_BUFFER,
@@ -18,8 +17,6 @@ import {
   setWarningBuffer,
 } from "@/utils/settingsStorage";
 
-type ThemePreference = "system" | "light" | "dark";
-
 type SettingsContextValue = {
   warningBuffer: number;
   setWarningBuffer: (value: number) => Promise<void>;
@@ -27,8 +24,6 @@ type SettingsContextValue = {
   setNotificationsEnabled: (value: boolean) => Promise<void>;
   notificationTime: string;
   setNotificationTime: (value: string) => Promise<void>;
-  themePreference: ThemePreference;
-  setThemePreference: (value: ThemePreference) => void;
   refreshSettings: () => Promise<void>;
 };
 
@@ -45,8 +40,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [notificationTime, setNotificationTimeState] = useState<string>(
     DEFAULT_NOTIFICATION_TIME,
   );
-  const [themePreference, setThemePreferenceState] =
-    useState<ThemePreference>("system");
 
   const refreshSettings = useCallback(async () => {
     try {
@@ -94,13 +87,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const handleSetThemePreference = useCallback(
-    (value: ThemePreference) => {
-      setThemePreferenceState(value);
-    },
-    [],
-  );
-
   const value = useMemo<SettingsContextValue>(
     () => ({
       warningBuffer,
@@ -109,19 +95,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       setNotificationsEnabled: handleSetNotificationsEnabled,
       notificationTime,
       setNotificationTime: handleSetNotificationTime,
-      themePreference,
-      setThemePreference: handleSetThemePreference,
       refreshSettings,
     }),
     [
       warningBuffer,
       notificationsEnabled,
       notificationTime,
-      themePreference,
       handleSetWarningBuffer,
       handleSetNotificationsEnabled,
       handleSetNotificationTime,
-      handleSetThemePreference,
       refreshSettings,
     ],
   );

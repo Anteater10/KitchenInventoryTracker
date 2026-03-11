@@ -7,7 +7,6 @@ import {
   Pressable,
   TouchableWithoutFeedback,
   View,
-  useColorScheme as useRNColorScheme,
   Alert,
   ScrollView,
 } from "react-native";
@@ -27,11 +26,6 @@ import { useToast } from "@/context/toast-context";
 import { useAuth } from "@/context/auth-context";
 import type { InventoryCategory } from "@/types/category";
 import { DEFAULT_CATEGORIES } from "@/utils/categoryMapping";
-
-const APPEARANCE_SWITCH_TRACK = {
-  false: "rgba(120,120,120,0.35)",
-  true: "#34C759",
-} as const;
 
 const CATEGORY_NAME_MAX = 40;
 
@@ -60,8 +54,6 @@ export default function SettingsScreen() {
     setNotificationsEnabled,
     notificationTime,
     setNotificationTime,
-    themePreference,
-    setThemePreference,
   } = useSettings();
   const {
     categories,
@@ -72,14 +64,7 @@ export default function SettingsScreen() {
   } = useInventory();
 
   const colorScheme = useColorScheme() ?? "light";
-  const systemScheme = useRNColorScheme() ?? "light";
   const theme = Colors[colorScheme];
-
-  const appearanceOverride = themePreference !== "system";
-  const [switchValue, setSwitchValue] = useState(appearanceOverride);
-  React.useEffect(() => {
-    setSwitchValue(appearanceOverride);
-  }, [appearanceOverride]);
 
   const [bufferInput, setBufferInput] = useState<string>(
     String(warningBuffer ?? 3),
@@ -442,31 +427,6 @@ export default function SettingsScreen() {
                 </Text>
               </Pressable>
             )}
-          </View>
-
-          <View style={styles.section}>
-            <ThemedText style={styles.sectionTitle}>Appearance</ThemedText>
-            <View style={styles.toggleRow}>
-              <ThemedText style={styles.toggleLabel}>Light/Dark mode</ThemedText>
-              <Switch
-                value={switchValue}
-                onValueChange={(isOn) => {
-                  setSwitchValue(isOn);
-                  const delay = Platform.OS === "ios" ? 120 : 80;
-                  setTimeout(() => {
-                    if (isOn) {
-                      const opposite =
-                        systemScheme === "dark" ? "light" : "dark";
-                      setThemePreference(opposite);
-                    } else {
-                      setThemePreference("system");
-                    }
-                  }, delay);
-                }}
-                trackColor={APPEARANCE_SWITCH_TRACK}
-                thumbColor="#fff"
-              />
-            </View>
           </View>
 
           <View style={styles.section}>
@@ -931,28 +891,5 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#111827",
     fontSize: 16,
-  },
-  themeRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 8,
-  },
-  themeChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.6)",
-  },
-  themeChipActive: {
-    backgroundColor: "rgba(59,130,246,0.15)",
-    borderColor: "#3B82F6",
-  },
-  themeChipText: {
-    fontSize: 13,
-    fontWeight: "500",
-  },
-  themeChipTextActive: {
-    fontWeight: "600",
   },
 });

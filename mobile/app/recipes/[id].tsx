@@ -21,17 +21,13 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/context/toast-context";
 import { normalizeIngredientName } from "@/utils/ingredientMatching";
-
-type DetailedIngredient = {
-  name?: string;
-  original?: string;
-  amount?: number | null;
-  unit?: string;
-};
-
-type DraftIngredient = DetailedIngredient & {
-  manualAmountInput?: string;
-};
+import {
+  normalizeUnit,
+  convertAmount,
+  areUnitsCompatible,
+  type DetailedIngredient,
+  type DraftIngredient,
+} from '@/utils/consumeHelpers';
 
 const getSingleParamValue = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -238,79 +234,6 @@ export default function RecipeDetailsScreen() {
       if (bWords.has(word)) return true;
     }
     return false;
-  };
-
-  const normalizeUnit = (unit: string | null | undefined): string => {
-    const raw = String(unit ?? '').trim().toLowerCase();
-    if (!raw) return '';
-    const map: Record<string, string> = {
-      each: 'ea',
-      item: 'ea',
-      items: 'ea',
-      piece: 'ea',
-      pieces: 'ea',
-      clove: 'ea',
-      cloves: 'ea',
-      teaspoons: 'tsp',
-      teaspoon: 'tsp',
-      tsps: 'tsp',
-      tablespoons: 'tbsp',
-      tablespoon: 'tbsp',
-      tbsps: 'tbsp',
-      'fl oz': 'fl_oz',
-      floz: 'fl_oz',
-      fluidounce: 'fl_oz',
-      fluidounces: 'fl_oz',
-      fluid_ounce: 'fl_oz',
-      fluid_ounces: 'fl_oz',
-      cups: 'cup',
-      pounds: 'lb',
-      pound: 'lb',
-      ounces: 'oz',
-      ounce: 'oz',
-      grams: 'g',
-      liters: 'l',
-      litres: 'l',
-      milliliters: 'ml',
-      millilitres: 'ml',
-    };
-    return map[raw] ?? raw;
-  };
-
-  const UNIT_TO_BASE: Record<string, { kind: 'vol' | 'mass' | 'each'; factor: number }> = {
-    g: { kind: 'mass', factor: 1 },
-    kg: { kind: 'mass', factor: 1000 },
-    oz: { kind: 'mass', factor: 28.349523125 },
-    lb: { kind: 'mass', factor: 453.59237 },
-    ml: { kind: 'vol', factor: 1 },
-    l: { kind: 'vol', factor: 1000 },
-    fl_oz: { kind: 'vol', factor: 29.5735295625 },
-    tsp: { kind: 'vol', factor: 4.92892159375 },
-    tbsp: { kind: 'vol', factor: 14.78676478125 },
-    cup: { kind: 'vol', factor: 236.5882365 },
-    ea: { kind: 'each', factor: 1 },
-  };
-
-  const unitKind = (unit: string): 'vol' | 'mass' | 'each' | null => {
-    const normalized = normalizeUnit(unit);
-    return UNIT_TO_BASE[normalized]?.kind ?? null;
-  };
-
-  const convertAmount = (amount: number, fromUnit: string, toUnit: string): number | null => {
-    const from = UNIT_TO_BASE[normalizeUnit(fromUnit)];
-    const to = UNIT_TO_BASE[normalizeUnit(toUnit)];
-    if (!from || !to) return null;
-    if (from.kind !== to.kind) return null;
-    const base = amount * from.factor;
-    return base / to.factor;
-  };
-
-  const areUnitsCompatible = (recipeUnit: string, inventoryUnit: string): boolean => {
-    const a = normalizeUnit(recipeUnit);
-    const b = normalizeUnit(inventoryUnit);
-    if (!a || !b) return true;
-    if (a === b) return true;
-    return unitKind(a) !== null && unitKind(a) === unitKind(b);
   };
 
   const inventoryAmountForIngredient = (

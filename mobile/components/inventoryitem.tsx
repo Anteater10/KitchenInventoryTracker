@@ -1,6 +1,6 @@
 // mobile/components/inventoryitem.tsx
-import React, { useState } from "react";
-import { StyleSheet, View, Pressable, Modal } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { StyleSheet, View, Pressable, Modal, Image } from "react-native";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
 import { Item } from "../types/item";
@@ -17,6 +17,7 @@ import DateLabelTooltip from "./DateLabelTooltip";
 import { getCategoryIcon } from "../utils/categoryMapping";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
+import { avatarUrlToRenderUrl } from "@/lib/avatar";
 
 const parseHexColor = (hex: string): { r: number; g: number; b: number } | null => {
   const normalized = hex.trim().replace("#", "");
@@ -90,6 +91,7 @@ interface InventoryItemProps {
 const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
+  const theme = Colors[colorScheme];
   const daysLeft = calculateDaysToExpiration(item.expiration_date);
   const withinWarning = isWithinWarningBuffer(daysLeft, warningBuffer ?? 3);
   const status = getExpirationStatusFromDate(item.expiration_date) ?? "UNKNOWN";
@@ -146,25 +148,30 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
         ? "device date added"
         : "purchase date";
 
-  const unitLabel = item.unit && item.unit !== "ea" ? item.unit : "";
-  const qtyText = `Qty: ${item.quantity}${unitLabel}`;
+  const formatUnitForDisplay = (unit?: string): string => {
+    const normalized = (unit ?? "").trim();
+    if (!normalized || normalized === "ea") return "";
+    return normalized.replace(/_/g, " ");
+  };
 
-  const subtitle = (() => {
-    if (item.expiration_date == null) {
-      return `${qtyText} • No expiration date`;
-    }
-    if (daysLeft === null) {
-      return `${qtyText} • Expiration: unknown`;
-    }
-    if (withinWarning) {
-      const label = daysLeft === 1 ? "day" : "days";
-      return `${qtyText} • Expiring in ${daysLeft} ${label}`;
-    }
-    return `${qtyText} • ${daysLeft}d left`;
-  })();
+  const unitLabel = formatUnitForDisplay(item.unit);
+  const qtyValue = item.quantity > 999 ? "999+" : item.quantity;
+  const qtyText = `Qty: ${qtyValue}${unitLabel ? ` ${unitLabel}` : ""}`;
 
   const [fridgeModalVisible, setFridgeModalVisible] = useState(false);
+  const [addedByModalVisible, setAddedByModalVisible] = useState(false);
+  const [addedByAvatarFailed, setAddedByAvatarFailed] = useState(false);
   const showFridgeButton = item.expiration_date == null;
+  const addedByName = (item.added_by_display_name ?? "").trim();
+
+  const addedByAvatarRenderUrl = useMemo(
+    () => avatarUrlToRenderUrl(item.added_by_avatar_url ?? ""),
+    [item.added_by_avatar_url],
+  );
+
+  useEffect(() => {
+    setAddedByAvatarFailed(false);
+  }, [item.added_by_avatar_url]);
 
   const addedLabel =
     resolvedDateAdded != null
@@ -172,6 +179,16 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
       : null;
   const daysInFridgeLabel =
     daysInFridge != null ? String(daysInFridge) : null;
+
+  const modalCardStyle = [
+    styles.modalCard,
+    {
+      backgroundColor: colorScheme === "dark" ? "#262626" : "#fff",
+      borderColor: colorScheme === "dark" ? "rgba(255,255,255,0.12)" : "rgba(17,24,39,0.12)",
+      borderWidth: 1,
+    },
+  ];
+  const modalCloseColor = colorScheme === "dark" ? "#E5E7EB" : "#333";
 
   return (
     <ThemedView
@@ -193,13 +210,11 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
           style={styles.modalOverlay}
           onPress={() => setFridgeModalVisible(false)}
         >
-          <Pressable style={styles.modalCard} onPress={() => {}}>
+          <Pressable style={modalCardStyle} onPress={() => {}}>
             <View style={styles.modalHeader}>
               <ThemedText
                 type="defaultSemiBold"
                 style={styles.modalTitle}
-                lightColor="#1a1a1a"
-                darkColor="#1a1a1a"
               >
                 Fridge info
               </ThemedText>
@@ -208,19 +223,55 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                 style={({ pressed }) => [pressed && { opacity: 0.6 }]}
               >
-                <Ionicons name="close" size={24} color="#333" />
+                <Ionicons name="close" size={24} color={modalCloseColor} />
               </Pressable>
             </View>
 
             <View style={styles.modalBody}>
-              <ThemedText style={styles.modalRow} lightColor="#333" darkColor="#333">
+              <ThemedText style={styles.modalRow}>
                 Added: {addedLabel ?? "Unknown"}
               </ThemedText>
-              <ThemedText style={styles.modalRow} lightColor="#333" darkColor="#333">
+              <ThemedText style={styles.modalRow}>
                 Days in fridge: {daysInFridgeLabel ?? "Unknown"}
               </ThemedText>
-              <ThemedText style={styles.modalSource} lightColor="#666" darkColor="#666">
+              <ThemedText style={[styles.modalSource, { color: theme.icon }]}>
                 Source: {fridgeInfoSourceLabel}
+              </ThemedText>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={addedByModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAddedByModalVisible(false)}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setAddedByModalVisible(false)}
+        >
+          <Pressable style={modalCardStyle} onPress={() => {}}>
+            <View style={styles.modalHeader}>
+              <ThemedText
+                type="defaultSemiBold"
+                style={styles.modalTitle}
+              >
+                Added by
+              </ThemedText>
+              <Pressable
+                onPress={() => setAddedByModalVisible(false)}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={({ pressed }) => [pressed && { opacity: 0.6 }]}
+              >
+                <Ionicons name="close" size={24} color={modalCloseColor} />
+              </Pressable>
+            </View>
+
+            <View style={styles.modalBody}>
+              <ThemedText style={styles.modalRow}>
+                {item.name} was added by {addedByName || "Unknown"}
               </ThemedText>
             </View>
           </Pressable>
@@ -238,7 +289,7 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
           <View style={styles.textDetails}>
             <View style={styles.nameRow}>
               <ThemedText type="defaultSemiBold" numberOfLines={1}>
-                {item.name}
+                {item.name.length > 16 ? `${item.name.slice(0, 16)}...` : item.name}
               </ThemedText>
 
               {(withinWarning || (daysLeft ?? 0) < 0) && (
@@ -246,16 +297,61 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
               )}
 
               <DateLabelTooltip itemName={item.name} />
+
+              {(addedByName || (item.added_by_avatar_url ?? "").trim()) ? (
+                <Pressable
+                  onPress={() => setAddedByModalVisible(true)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={({ pressed }) => [
+                    styles.addedByAvatarButton,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  {addedByAvatarRenderUrl && !addedByAvatarFailed ? (
+                    <Image
+                      source={{ uri: addedByAvatarRenderUrl }}
+                      style={styles.addedByAvatarImg}
+                      onError={() => setAddedByAvatarFailed(true)}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="person-circle-outline"
+                      size={18}
+                      color={colorScheme === "dark" ? "#E5E7EB" : "#2563EB"}
+                    />
+                  )}
+                </Pressable>
+              ) : null}
             </View>
 
-            <ThemedText
-              style={[
-                styles.subtext,
-                colorScheme === "dark" && styles.subtextDark,
-              ]}
-            >
-              {subtitle}
-            </ThemedText>
+            <View style={styles.subtitleRow}>
+              <ThemedText
+                style={[
+                  styles.subtext,
+                  colorScheme === "dark" && styles.subtextDark,
+                ]}
+              >
+                {qtyText}
+              </ThemedText>
+
+              {showFridgeButton && (
+                <>
+                  <ThemedText
+                    style={[
+                      styles.subtext,
+                      colorScheme === "dark" && styles.subtextDark,
+                    ]}
+                  >
+                    {" • "}
+                  </ThemedText>
+                  <Pressable onPress={() => setFridgeModalVisible(true)}>
+                    <ThemedText type="link" style={styles.fridgeButtonLabel}>
+                      Days in fridge
+                    </ThemedText>
+                  </Pressable>
+                </>
+              )}
+            </View>
 
             <View
               style={[
@@ -273,31 +369,6 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
               </ThemedText>
             </View>
 
-            {item.added_by_display_name ? (
-              <ThemedText
-                style={[
-                  styles.addedByText,
-                  colorScheme === "dark" && styles.addedByTextDark,
-                ]}
-              >
-                Added by {item.added_by_display_name}
-              </ThemedText>
-            ) : null}
-
-            {showFridgeButton && (
-              <Pressable
-                onPress={() => setFridgeModalVisible(true)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                style={({ pressed }) => [
-                  styles.fridgeButtonWrap,
-                  pressed && { opacity: 0.7 },
-                ]}
-              >
-                <ThemedText type="link" style={styles.fridgeButtonLabel}>
-                  Check fridge days
-                </ThemedText>
-              </Pressable>
-            )}
           </View>
         </View>
         <View
@@ -412,18 +483,21 @@ const styles = StyleSheet.create({
   categoryChipTextDark: {
     color: "#E5E7EB",
   },
-  addedByText: {
-    fontSize: 12,
-    opacity: 0.5,
+  addedByAvatarButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 2,
   },
-  addedByTextDark: {
-    opacity: 0.3,
+  addedByAvatarImg: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
   },
   dateContainer: {
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    marginRight: 8,
+    marginRight: 0,
   },
   dateText: {
     fontSize: 11,
@@ -447,11 +521,8 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#888",
   },
-  fridgeButtonWrap: {
-    marginTop: 0,
-  },
   fridgeButtonLabel: {
-    fontSize: 13,
+    fontSize: 12,
     lineHeight: 18,
     textDecorationLine: "underline",
     color: Colors.light.tint,
@@ -491,4 +562,9 @@ const styles = StyleSheet.create({
     opacity: 0.6,
     marginTop: 8,
   },
+  subtitleRow: {
+  flexDirection: "row",
+  alignItems: "center",
+  flexWrap: "wrap",
+},
 });

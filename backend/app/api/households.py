@@ -410,13 +410,14 @@ def get_household_inventory(household_id: str, request: Request):
     if categories:
         items = decorate_items_with_category_labels(items, categories)
 
-    # Resolve created_by → display name (profile name, then email prefix fallback)
+    # Resolve created_by → display name + avatar_url (profile data)
     creator_ids = list({it.get("created_by") for it in items if it.get("created_by")})
     names_by_id: dict = {}
+    avatars_by_id: dict = {}
     if creator_ids and m.SUPABASE_KEY:
         ids_param = ",".join(creator_ids)
         prof_r = requests.get(
-            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name",
+            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name,avatar_url",
             headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
             timeout=5,
         )
@@ -425,6 +426,9 @@ def get_household_inventory(household_id: str, request: Request):
                 name = (p.get("display_name") or "").strip()
                 if name:
                     names_by_id[p["user_id"]] = name
+                avatar_url = (p.get("avatar_url") or "").strip()
+                if avatar_url:
+                    avatars_by_id[p["user_id"]] = avatar_url
 
         # Creators without a profile display_name remain unnamed.
         # Previously this made N individual auth API calls to get email prefixes —
@@ -433,6 +437,9 @@ def get_household_inventory(household_id: str, request: Request):
     for it in items:
         it["added_by_display_name"] = (
             names_by_id.get(it.get("created_by")) if it.get("created_by") else None
+        )
+        it["added_by_avatar_url"] = (
+            avatars_by_id.get(it.get("created_by")) if it.get("created_by") else None
         )
     return {"ok": True, "household_id": household_id, "items": items}
 

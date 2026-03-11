@@ -23,6 +23,25 @@ export function useInventoryRealtime({
 }: UseInventoryRealtimeParams): void {
   const channelRef = useRef<RealtimeChannel | null>(null);
 
+  const mergeAddedByFields = (prevItem: Item, nextItem: Item): Item => {
+    // Realtime payloads are raw DB rows and do not include joined profile fields.
+    // Preserve any already-known added_by_* values unless the next item explicitly has them.
+    const nextName =
+      typeof (nextItem as any).added_by_display_name === "string"
+        ? ((nextItem as any).added_by_display_name as string).trim()
+        : null;
+    const nextAvatar =
+      typeof (nextItem as any).added_by_avatar_url === "string"
+        ? ((nextItem as any).added_by_avatar_url as string).trim()
+        : null;
+
+    return {
+      ...nextItem,
+      added_by_display_name: nextName || (prevItem.added_by_display_name ?? null),
+      added_by_avatar_url: nextAvatar || (prevItem.added_by_avatar_url ?? null),
+    };
+  };
+
   useEffect(() => {
     if (!householdId) return;
 
@@ -44,10 +63,11 @@ export function useInventoryRealtime({
 
           // Idempotent: if item already exists (optimistic add), replace it
           setItems((prev) => {
-            const exists = prev.some((it) => it.id === newItem.id);
-            return exists
-              ? prev.map((it) => (it.id === newItem.id ? newItem : it))
-              : [...prev, newItem];
+            const existing = prev.find((it) => it.id === newItem.id);
+            const merged = existing ? mergeAddedByFields(existing, newItem) : newItem;
+            return existing
+              ? prev.map((it) => (it.id === merged.id ? merged : it))
+              : [...prev, merged];
           });
         }
       )
@@ -72,12 +92,11 @@ export function useInventoryRealtime({
           const updatedItem = mapInventoryItem(row);
 
           setItems((prev) => {
-            const exists = prev.some((it) => it.id === updatedItem.id);
-            return exists
-              ? prev.map((it) =>
-                  it.id === updatedItem.id ? updatedItem : it
-                )
-              : [...prev, updatedItem];
+            const existing = prev.find((it) => it.id === updatedItem.id);
+            const merged = existing ? mergeAddedByFields(existing, updatedItem) : updatedItem;
+            return existing
+              ? prev.map((it) => (it.id === merged.id ? merged : it))
+              : [...prev, merged];
           });
         }
       )

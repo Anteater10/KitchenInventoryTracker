@@ -45,8 +45,6 @@ jest.mock("@/context/settings-context", () => {
     setNotificationsEnabled: jest.fn(),
     notificationTime: "08:00",
     setNotificationTime: jest.fn(),
-    themePreference: "system",
-    setThemePreference: jest.fn(),
     refreshSettings: jest.fn(),
   };
   return {

@@ -117,24 +117,90 @@ export type InventoryAmountResult =
 export type InventoryAmountFn = (ingredient: DetailedIngredient) => InventoryAmountResult;
 
 // ---------------------------------------------------------------------------
-// buildDraftBuckets — stub (RED phase)
+// buildDraftBuckets — COOK-01 + COOK-02
 // ---------------------------------------------------------------------------
 
+/**
+ * Classifies each ingredient into one of two buckets:
+ *  - autoResolved: sufficient inventory or compatible unit conversion
+ *  - needsAttention: not found, ambiguous unit mismatch, or insufficient quantity
+ *
+ * @param ingredients   List of recipe ingredients (at the current serving scale)
+ * @param inventoryAmountFn  Pure callback (same signature as the inline function in [id].tsx)
+ * @param servingScale  selectedServings / baseServings — used to compute baseAmount per ingredient
+ */
 export const buildDraftBuckets = (
-  _ingredients: DetailedIngredient[],
-  _inventoryAmountFn: InventoryAmountFn,
-  _servingScale: number,
+  ingredients: DetailedIngredient[],
+  inventoryAmountFn: InventoryAmountFn,
+  servingScale: number,
 ): DraftBuckets => {
-  return { needsAttention: [], autoResolved: [] };
+  const needsAttention: BucketedIngredient[] = [];
+  const autoResolved: BucketedIngredient[] = [];
+
+  for (const ingredient of ingredients) {
+    const scaledAmount = Number(ingredient.amount ?? 0);
+    const baseAmount = scaledAmount / (servingScale || 1);
+    const snapshot = inventoryAmountFn(ingredient);
+
+    if (snapshot.status === 'not_found') {
+      needsAttention.push({ ...ingredient, baseAmount });
+      continue;
+    }
+
+    if (snapshot.status === 'unit_mismatch') {
+      if (snapshot.inventoryUnits.length === 1) {
+        const targetUnit = snapshot.inventoryUnits[0];
+        const converted = convertAmount(scaledAmount, ingredient.unit ?? '', targetUnit);
+        if (converted !== null) {
+          autoResolved.push({
+            ...ingredient,
+            amount: converted,
+            unit: targetUnit,
+            baseAmount: converted / (servingScale || 1),
+            wasConverted: true,
+            convertedFromUnit: ingredient.unit,
+          });
+        } else {
+          needsAttention.push({ ...ingredient, baseAmount });
+        }
+      } else {
+        // Multiple inventory units — ambiguous, cannot auto-resolve
+        needsAttention.push({ ...ingredient, baseAmount });
+      }
+      continue;
+    }
+
+    // status === 'ok'
+    if (scaledAmount > snapshot.amount) {
+      // Insufficient inventory quantity
+      needsAttention.push({ ...ingredient, baseAmount });
+    } else {
+      autoResolved.push({ ...ingredient, baseAmount });
+    }
+  }
+
+  return { needsAttention, autoResolved };
 };
 
 // ---------------------------------------------------------------------------
-// formatServingLabel — stub (RED phase)
+// formatServingLabel — COOK-03
 // ---------------------------------------------------------------------------
 
+/**
+ * Produces a human-readable label for the selected serving count and scale.
+ * Examples:
+ *   formatServingLabel(4, 2) → "Cooking 4 servings (2x recipe)"
+ *   formatServingLabel(1, 4) → "Cooking 1 serving (0.3x recipe)"
+ */
 export const formatServingLabel = (
-  _selectedServings: number,
-  _baseServings: number,
+  selectedServings: number,
+  baseServings: number,
 ): string => {
-  return '';
+  const scale = selectedServings / (baseServings || 1);
+  // Format scale: integer → no decimal, otherwise 1 decimal place
+  const scaleText = Number.isInteger(scale)
+    ? String(scale)
+    : scale.toFixed(1);
+  const servingWord = selectedServings === 1 ? 'serving' : 'servings';
+  return `Cooking ${selectedServings} ${servingWord} (${scaleText}x recipe)`;
 };

@@ -311,7 +311,9 @@ class TestCreateItem:
                 },
                 headers={"Authorization": "Bearer fake-jwt"},
             )
-            sent_body = mpost.call_args.kwargs.get("json") or mpost.call_args[1].get("json")
+            # First call is item insert, second is event write
+            first_call = mpost.call_args_list[0]
+            sent_body = first_call.kwargs.get("json") or first_call[1].get("json")
             assert sent_body["created_by"] == "user-abc"
 
 
@@ -866,3 +868,315 @@ class TestValidation:
                 headers={"Authorization": "Bearer x"},
             )
         assert r.status_code == 422
+
+
+class TestTransferOwnership:
+    def test_401_when_no_auth(self, client):
+        r = client.post("/households/hh-1/transfer-ownership", json={"target_user_id": "u2"})
+        assert r.status_code == 401
+
+    def test_403_when_not_owner(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+        ):
+            r = client.post(
+                "/households/hh-1/transfer-ownership",
+                json={"target_user_id": "u2"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+        assert "owner" in r.json()["message"].lower()
+
+    def test_400_when_self_transfer(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+        ):
+            r = client.post(
+                "/households/hh-1/transfer-ownership",
+                json={"target_user_id": "user-1"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 400
+
+    def test_404_when_target_not_member(self, client):
+        roles = iter(["owner", None])
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch(
+                "app.main.get_user_role_in_household",
+                side_effect=lambda uid, hid: next(roles),
+            ),
+        ):
+            r = client.post(
+                "/households/hh-1/transfer-ownership",
+                json={"target_user_id": "user-2"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 404
+
+    def test_200_swaps_roles(self, client):
+        roles = iter(["owner", "member"])
+        with (
+            patch("app.main.get_user_id", return_value="owner-id"),
+            patch(
+                "app.main.get_user_role_in_household",
+                side_effect=lambda uid, hid: next(roles),
+            ),
+            patch("app.main.requests.patch") as mpatch,
+        ):
+            mpatch.return_value = MagicMock(status_code=204)
+            r = client.post(
+                "/households/hh-1/transfer-ownership",
+                json={"target_user_id": "user-2"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+        assert mpatch.call_count == 2
+
+    def test_500_rolls_back_if_promote_fails(self, client):
+        roles = iter(["owner", "member"])
+        responses = iter(
+            [
+                MagicMock(status_code=204),  # demote succeeds
+                MagicMock(status_code=500),  # promote fails
+                MagicMock(status_code=204),  # rollback
+            ]
+        )
+        with (
+            patch("app.main.get_user_id", return_value="owner-id"),
+            patch(
+                "app.main.get_user_role_in_household",
+                side_effect=lambda uid, hid: next(roles),
+            ),
+            patch(
+                "app.main.requests.patch",
+                side_effect=lambda *a, **kw: next(responses),
+            ) as mpatch,
+        ):
+            r = client.post(
+                "/households/hh-1/transfer-ownership",
+                json={"target_user_id": "user-2"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 500
+        assert mpatch.call_count == 3
+
+
+class TestUpdateMemberRole:
+    def test_401_when_no_auth(self, client):
+        r = client.request("PATCH", "/households/hh-1/members/u2", json_body={"role": "viewer"})
+        assert r.status_code == 401
+
+    def test_403_when_not_owner(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+        ):
+            r = client.request(
+                "PATCH",
+                "/households/hh-1/members/u2",
+                json_body={"role": "viewer"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+
+    def test_400_when_self_update(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+        ):
+            r = client.request(
+                "PATCH",
+                "/households/hh-1/members/user-1",
+                json_body={"role": "viewer"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 400
+
+    def test_404_when_target_not_member(self, client):
+        roles = iter(["owner", None])
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch(
+                "app.main.get_user_role_in_household",
+                side_effect=lambda uid, hid: next(roles),
+            ),
+        ):
+            r = client.request(
+                "PATCH",
+                "/households/hh-1/members/u2",
+                json_body={"role": "viewer"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 404
+
+    def test_422_when_invalid_role(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+        ):
+            r = client.request(
+                "PATCH",
+                "/households/hh-1/members/u2",
+                json_body={"role": "owner"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 422
+
+    def test_200_updates_role(self, client):
+        roles = iter(["owner", "member"])
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch(
+                "app.main.get_user_role_in_household",
+                side_effect=lambda uid, hid: next(roles),
+            ),
+            patch("app.main.requests.patch") as mpatch,
+        ):
+            mpatch.return_value = MagicMock(status_code=204)
+            r = client.request(
+                "PATCH",
+                "/households/hh-1/members/u2",
+                json_body={"role": "viewer"},
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+
+
+class TestRemoveMember:
+    def test_401_when_no_auth(self, client):
+        r = client.delete("/households/hh-1/members/u2")
+        assert r.status_code == 401
+
+    def test_403_when_not_owner(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+        ):
+            r = client.delete(
+                "/households/hh-1/members/u2",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+
+    def test_400_when_self_remove(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="owner"),
+        ):
+            r = client.delete(
+                "/households/hh-1/members/user-1",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 400
+
+    def test_404_when_target_not_member(self, client):
+        roles = iter(["owner", None])
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch(
+                "app.main.get_user_role_in_household",
+                side_effect=lambda uid, hid: next(roles),
+            ),
+        ):
+            r = client.delete(
+                "/households/hh-1/members/u2",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 404
+
+    def test_200_removes_member(self, client):
+        roles = iter(["owner", "member"])
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch(
+                "app.main.get_user_role_in_household",
+                side_effect=lambda uid, hid: next(roles),
+            ),
+            patch("app.main.requests.delete") as mdel,
+        ):
+            mdel.return_value = MagicMock(status_code=204)
+            r = client.delete(
+                "/households/hh-1/members/u2",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+
+
+class TestGetHouseholdActivity:
+    def test_401_when_no_auth(self, client):
+        r = client.get("/households/hh-1/activity")
+        assert r.status_code == 401
+
+    def test_403_when_not_member(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value=None),
+        ):
+            r = client.get(
+                "/households/hh-1/activity",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 403
+
+    def test_200_empty_events(self, client):
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.requests.get") as mget,
+        ):
+            mget.return_value = MagicMock(status_code=200)
+            mget.return_value.json.return_value = []
+            r = client.get(
+                "/households/hh-1/activity",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+        assert r.json()["events"] == []
+
+    def test_200_enriched_events(self, client):
+        def get_side_effect(url, **kwargs):
+            mock = MagicMock()
+            mock.status_code = 200
+            if "inventory_events" in url:
+                mock.json.return_value = [
+                    {
+                        "id": "ev-1",
+                        "performed_by": "u1",
+                        "item_id": "item-1",
+                        "event_type": "consumed",
+                        "created_at": "2026-03-10T12:00:00Z",
+                        "delta_quantity": 2,
+                        "unit": "ea",
+                        "notes": None,
+                    }
+                ]
+            elif "profiles" in url:
+                mock.json.return_value = [{"user_id": "u1", "display_name": "Alice"}]
+            elif "inventory_items" in url:
+                mock.json.return_value = [{"id": "item-1", "display_name": "Milk"}]
+            else:
+                mock.json.return_value = []
+            return mock
+
+        with (
+            patch("app.main.get_user_id", return_value="user-1"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.requests.get", side_effect=get_side_effect),
+        ):
+            r = client.get(
+                "/households/hh-1/activity",
+                headers={"Authorization": "Bearer fake-jwt"},
+            )
+        assert r.status_code == 200
+        data = r.json()
+        assert data["ok"] is True
+        assert len(data["events"]) == 1
+        assert data["events"][0]["performer_display_name"] == "Alice"
+        assert data["events"][0]["item_display_name"] == "Milk"

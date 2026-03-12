@@ -45,7 +45,7 @@ import { getGuessedCategory } from "@/utils/categorization";
 export type CameraMode = "barcode" | "receipt";
 
 export type CameraButtonHandle = {
-  openCamera: () => Promise<void>;
+  openCamera: (initialMode?: CameraMode) => Promise<void>;
   /** Open the scan-review list with these items (e.g. from file upload). Optionally show a toast when the list opens. */
   openScanReview: (items: ScannedProduct[], toastMessage?: string) => void;
 };
@@ -110,12 +110,12 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
       }).start(() => setEditingItem(null));
     }, [overlayOpacity]);
 
-    const openCamera = useCallback(async () => {
+    const openCamera = useCallback(async (initialMode: CameraMode = "barcode") => {
       if (!permission?.granted) {
         setShowPermissionPrompt(true);
         return;
       }
-      setMode("barcode");
+      setMode(initialMode);
       setScannedItems([]);
       setCameraOpen(true);
     }, [permission]);
@@ -310,7 +310,7 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
     return (
       <>
         <Pressable
-          onPress={backgroundAddCount ? undefined : openCamera}
+          onPress={backgroundAddCount ? undefined : () => void openCamera()}
           disabled={Boolean(backgroundAddCount)}
           style={styles.pill}
           accessibilityLabel="Open camera"

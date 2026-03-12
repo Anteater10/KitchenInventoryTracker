@@ -1,6 +1,6 @@
 // mobile/components/inventoryitem.tsx
 import React, { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View, Pressable, Modal, Image } from "react-native";
+import { StyleSheet, View, Pressable, Modal, Image, TextInput } from "react-native";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
 import { Item } from "../types/item";
@@ -81,14 +81,26 @@ const tightenBgForDark = (rgba: string): string => {
   return `rgba(${r.trim()},${g.trim()},${b.trim()},0.18)`;
 };
 
+export interface ConsumeModeProps {
+  amount: number;
+  maxAmount: number;
+  unit: string;
+  compatibleUnits?: string[];
+  onUnitChange?: (unit: string) => void;
+  onAmountChange: (text: string) => void;
+  onStep: (delta: number) => void;
+  selected: boolean;
+}
+
 interface InventoryItemProps {
   item: Item;
   onPress?: () => void;
   onDeletePress?: () => void;
   dateAdded?: string | null;
+  consumeMode?: ConsumeModeProps;
 }
 
-const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDeletePress, dateAdded }: InventoryItemProps) {
+const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDeletePress, dateAdded, consumeMode }: InventoryItemProps) {
   const { warningBuffer } = useSettings();
   const colorScheme = useColorScheme() ?? "light";
   const theme = Colors[colorScheme];
@@ -161,6 +173,7 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
   const [fridgeModalVisible, setFridgeModalVisible] = useState(false);
   const [addedByModalVisible, setAddedByModalVisible] = useState(false);
   const [addedByAvatarFailed, setAddedByAvatarFailed] = useState(false);
+  const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const showFridgeButton = item.expiration_date == null;
   const addedByName = (item.added_by_display_name ?? "").trim();
 
@@ -189,6 +202,149 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
     },
   ];
   const modalCloseColor = colorScheme === "dark" ? "#E5E7EB" : "#333";
+
+  if (consumeMode) {
+    const isDark = colorScheme === "dark";
+
+    return (
+      <ThemedView
+        style={[
+          styles.container,
+          {
+            backgroundColor: consumeMode.selected
+              ? (isDark ? "rgba(34,197,94,0.12)" : "rgba(34,197,94,0.08)")
+              : cardBackground,
+            borderLeftColor: consumeMode.selected ? "#22C55E" : colors.border,
+          },
+        ]}
+      >
+        <Pressable
+          style={styles.consumePressable}
+          onPress={onPress}
+          android_ripple={{ color: "rgba(0,0,0,0.05)" }}
+        >
+          {/* Selection indicator */}
+          <View style={styles.consumeCheckbox}>
+            {consumeMode.selected ? (
+              <Ionicons testID="consume-check" name="checkbox" size={22} color="#22C55E" />
+            ) : (
+              <Ionicons testID="consume-uncheck" name="square-outline" size={22} color={isDark ? "#6B7280" : "#9CA3AF"} />
+            )}
+          </View>
+
+          {/* Item info */}
+          <View style={styles.consumeInfo}>
+            <ThemedText type="defaultSemiBold" numberOfLines={1} style={styles.consumeName}>
+              {item.name.length > 20 ? `${item.name.slice(0, 20)}...` : item.name}
+            </ThemedText>
+            <ThemedText style={[styles.consumeAvailable, { color: isDark ? "#9CA3AF" : "#6B7280" }]}>
+              Available: {consumeMode.maxAmount} {consumeMode.unit}
+            </ThemedText>
+          </View>
+
+          {/* Stepper */}
+          <View testID="consume-stepper" style={styles.consumeStepper}>
+            <Pressable
+              testID="consume-step-minus"
+              onPress={() => consumeMode.onStep(-1)}
+              style={({ pressed }) => [
+                styles.consumeStepButton,
+                { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" },
+                pressed && { opacity: 0.6 },
+              ]}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Ionicons name="remove" size={16} color={isDark ? "#E5E7EB" : "#374151"} />
+            </Pressable>
+
+            <TextInput
+              testID="consume-amount-input"
+              style={[
+                styles.consumeAmountInput,
+                {
+                  color: isDark ? "#F9FAFB" : "#111827",
+                  backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+                  borderColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)",
+                },
+              ]}
+              value={String(consumeMode.amount)}
+              onChangeText={consumeMode.onAmountChange}
+              keyboardType="decimal-pad"
+              selectTextOnFocus
+            />
+
+            <Pressable
+              testID="consume-step-plus"
+              onPress={() => consumeMode.onStep(1)}
+              style={({ pressed }) => [
+                styles.consumeStepButton,
+                { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" },
+                pressed && { opacity: 0.6 },
+              ]}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Ionicons name="add" size={16} color={isDark ? "#E5E7EB" : "#374151"} />
+            </Pressable>
+
+            {/* Unit label / picker */}
+            {consumeMode.compatibleUnits && consumeMode.onUnitChange ? (
+              <View testID="consume-unit-picker">
+                <Pressable
+                  onPress={() => setUnitPickerOpen(!unitPickerOpen)}
+                  style={({ pressed }) => [
+                    styles.consumeUnitButton,
+                    { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <ThemedText style={styles.consumeUnitLabel}>{consumeMode.unit}</ThemedText>
+                  <Ionicons name="chevron-down" size={12} color={isDark ? "#9CA3AF" : "#6B7280"} />
+                </Pressable>
+                <Modal
+                  visible={unitPickerOpen}
+                  transparent
+                  animationType="fade"
+                  onRequestClose={() => setUnitPickerOpen(false)}
+                >
+                  <Pressable
+                    style={styles.unitPickerOverlay}
+                    onPress={() => setUnitPickerOpen(false)}
+                  >
+                    <View style={[
+                      styles.unitPickerCard,
+                      { backgroundColor: isDark ? "#1F2937" : "#FFFFFF", borderColor: isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.12)" },
+                    ]}>
+                      <ThemedText style={styles.unitPickerTitle}>Select Unit</ThemedText>
+                      {consumeMode.compatibleUnits.map((u) => (
+                        <Pressable
+                          key={u}
+                          onPress={() => {
+                            consumeMode.onUnitChange!(u);
+                            setUnitPickerOpen(false);
+                          }}
+                          style={({ pressed }) => [
+                            styles.consumeUnitOption,
+                            u === consumeMode.unit && { backgroundColor: isDark ? "rgba(34,197,94,0.15)" : "rgba(34,197,94,0.1)" },
+                            pressed && { opacity: 0.7 },
+                          ]}
+                        >
+                          <ThemedText style={[styles.consumeUnitOptionText, u === consumeMode.unit && { fontWeight: "700" }]}>
+                            {u}
+                          </ThemedText>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </Pressable>
+                </Modal>
+              </View>
+            ) : (
+              <ThemedText style={[styles.consumeUnitLabel, { marginLeft: 4 }]}>{consumeMode.unit}</ThemedText>
+            )}
+          </View>
+        </Pressable>
+      </ThemedView>
+    );
+  }
 
   return (
     <ThemedView
@@ -563,8 +719,101 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   subtitleRow: {
-  flexDirection: "row",
-  alignItems: "center",
-  flexWrap: "wrap",
-},
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+  },
+  consumePressable: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    gap: 8,
+  },
+  consumeCheckbox: {
+    justifyContent: "center",
+    alignItems: "center",
+    width: 28,
+  },
+  consumeInfo: {
+    flex: 1,
+    flexShrink: 1,
+    gap: 2,
+  },
+  consumeName: {
+    fontSize: 14,
+  },
+  consumeAvailable: {
+    fontSize: 11,
+  },
+  consumeStepper: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  consumeStepButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  consumeAmountInput: {
+    width: 52,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 1,
+    textAlign: "center",
+    fontSize: 13,
+    fontWeight: "600",
+    paddingVertical: 0,
+    paddingHorizontal: 4,
+  },
+  consumeUnitButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  consumeUnitLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  unitPickerOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 40,
+  },
+  unitPickerCard: {
+    minWidth: 160,
+    maxWidth: 240,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  unitPickerTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    opacity: 0.6,
+  },
+  consumeUnitOption: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  consumeUnitOptionText: {
+    fontSize: 13,
+  },
 });

@@ -11,7 +11,7 @@ export const isPantryStaple = (value: string | null | undefined): boolean => {
   return false;
 };
 
-const namesLikelyMatch = (a: string, b: string): boolean => {
+export const namesLikelyMatch = (a: string, b: string): boolean => {
   if (a === b) return true;
   if (!a || !b) return false;
   if (a.includes(b) || b.includes(a)) return true;

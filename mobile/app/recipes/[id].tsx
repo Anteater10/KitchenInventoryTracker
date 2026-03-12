@@ -115,6 +115,7 @@ export default function RecipeDetailsScreen() {
   const [ingredientGroups, setIngredientGroups] = useState<IngredientGroup[]>([]);
   const [modalView, setModalView] = useState<'review' | 'summary'>('review');
   const [consumeSummary, setConsumeSummary] = useState<ConsumeResponse | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Record<number, boolean>>({});
 
   const missingToBuy = useMemo(() => parseStringArrayParam(missingIngredients), [missingIngredients]);
 
@@ -610,7 +611,7 @@ export default function RecipeDetailsScreen() {
             {/* SUMMARY VIEW — COOK-04 */}
             {modalView === 'summary' && consumeSummary ? (
               <>
-                <ThemedText style={styles.modalTitle}>Consumption Summary</ThemedText>
+                <ThemedText style={[styles.modalTitle, { flex: 0, marginBottom: 8 }]}>Consumption Summary</ThemedText>
                 <ScrollView style={styles.modalList} contentContainerStyle={{ paddingBottom: 8 }}>
                   {consumeSummary.ingredients_applied.map((item, idx) => (
                     <View key={`applied-${idx}`} style={styles.summaryRow}>
@@ -714,19 +715,29 @@ export default function RecipeDetailsScreen() {
                       <View key={`group-${name}-${groupIdx}`} style={[styles.ingredientGroupContainer, {
                         borderColor: colorScheme === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(75,85,99,0.18)',
                       }]}>
-                        {/* Ingredient header */}
+                        {/* Ingredient header — pressable to collapse/expand */}
                         <View style={styles.ingredientGroupHeader}>
-                          <View style={{ flex: 1 }}>
-                            <ThemedText style={styles.ingredientGroupName}>{name}</ThemedText>
-                            <View style={styles.ingredientGroupProgress}>
-                              <ThemedText style={[styles.ingredientGroupProgressText, { color: statusColor }]}>
-                                {formatAmount(group.totalSelectedInRecipeUnit)} of {formatAmount(group.scaledAmount)} {unit} selected
-                              </ThemedText>
-                              <View style={[styles.progressBar, { backgroundColor: colorScheme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
-                                <View style={[styles.progressBarFill, { width: `${progressPct}%`, backgroundColor: statusColor }]} />
+                          <Pressable
+                            onPress={() => setExpandedGroups(prev => ({ ...prev, [groupIdx]: !prev[groupIdx] }))}
+                            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                          >
+                            <Ionicons
+                              name={expandedGroups[groupIdx] ? 'chevron-down' : 'chevron-forward'}
+                              size={16}
+                              color={colorScheme === 'dark' ? '#9CA3AF' : '#6B7280'}
+                            />
+                            <View style={{ flex: 1 }}>
+                              <ThemedText style={styles.ingredientGroupName}>{name}</ThemedText>
+                              <View style={styles.ingredientGroupProgress}>
+                                <ThemedText style={[styles.ingredientGroupProgressText, { color: statusColor }]}>
+                                  {formatAmount(group.totalSelectedInRecipeUnit)} of {formatAmount(group.scaledAmount)} {unit} selected
+                                </ThemedText>
+                                <View style={[styles.progressBar, { backgroundColor: colorScheme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
+                                  <View style={[styles.progressBarFill, { width: `${progressPct}%`, backgroundColor: statusColor }]} />
+                                </View>
                               </View>
                             </View>
-                          </View>
+                          </Pressable>
                           <Pressable
                             onPress={() => removeIngredientGroup(groupIdx)}
                             style={({ pressed }) => [styles.deleteIngredientButton, pressed && { opacity: 0.7 }]}
@@ -736,8 +747,8 @@ export default function RecipeDetailsScreen() {
                           </Pressable>
                         </View>
 
-                        {/* Matched inventory cards */}
-                        {group.matchedItems.length > 0 ? (
+                        {/* Matched inventory cards — collapsible */}
+                        {expandedGroups[groupIdx] && (group.matchedItems.length > 0 ? (
                           group.matchedItems.map((mi, itemIdx) => {
                             const nativeUnit = mi.item.unit ?? '';
                             const displayUnit = mi.displayUnit ?? nativeUnit;
@@ -783,7 +794,7 @@ export default function RecipeDetailsScreen() {
                             <Ionicons name="alert-circle-outline" size={18} color="#EF4444" />
                             <ThemedText style={styles.noMatchText}>Not in inventory</ThemedText>
                           </View>
-                        )}
+                        ))}
                       </View>
                     );
                   })}

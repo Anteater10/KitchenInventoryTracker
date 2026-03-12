@@ -51,6 +51,7 @@ export type CameraButtonHandle = {
 };
 
 type Props = {
+  showPill?: boolean;
   onSuccess: (result: { data: any; mode: "barcode" | "receipt" }) => void;
   onError: (errorMessage: string) => void;
   onPrefillItem: (item: ScannedProduct) => void;
@@ -60,7 +61,7 @@ type Props = {
 
 const CameraButton = forwardRef<CameraButtonHandle, Props>(
   function CameraButton(
-    { onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
+    { showPill = true, onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
 
     const { session } = useAuth();
     const { categories } = useInventory();
@@ -309,38 +310,42 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
 
     return (
       <>
-        <Pressable
-          onPress={backgroundAddCount ? undefined : () => void openCamera()}
-          disabled={Boolean(backgroundAddCount)}
-          style={styles.pill}
-          accessibilityLabel="Open camera"
-        >
-          {backgroundAddCount ? (
-            <>
-              <ActivityIndicator size="small" color="#fff" />
-              <ThemedText style={styles.pillText} numberOfLines={1}>
-                {backgroundAddCount === 1
-                  ? "Adding 1 item..."
-                  : `Adding ${backgroundAddCount} items...`}
-              </ThemedText>
-            </>
-          ) : (
-            <Ionicons name="camera-outline" size={24} color="#fff" />
-          )}
-        </Pressable>
+        {showPill && (
+          <>
+            <Pressable
+              onPress={backgroundAddCount ? undefined : () => void openCamera()}
+              disabled={Boolean(backgroundAddCount)}
+              style={styles.pill}
+              accessibilityLabel="Open camera"
+            >
+              {backgroundAddCount ? (
+                <>
+                  <ActivityIndicator size="small" color="#fff" />
+                  <ThemedText style={styles.pillText} numberOfLines={1}>
+                    {backgroundAddCount === 1
+                      ? "Adding 1 item..."
+                      : `Adding ${backgroundAddCount} items...`}
+                  </ThemedText>
+                </>
+              ) : (
+                <Ionicons name="camera-outline" size={24} color="#fff" />
+              )}
+            </Pressable>
 
-        {/* Lightweight, non-blocking overlay banner while receipt items are being added */}
-        {backgroundAddCount && (
-          <View pointerEvents="none" style={styles.addingBannerOverlay}>
-            <View style={[styles.addingBannerCard, { backgroundColor: theme.background }]}>
-              <ActivityIndicator size="small" color={Colors.light.tint} />
-              <ThemedText style={styles.addingBannerTitle} numberOfLines={2}>
-                {backgroundAddCount === 1
-                  ? "Adding 1 item from receipt..."
-                  : `Adding ${backgroundAddCount} items from receipt...`}
-              </ThemedText>
-            </View>
-          </View>
+            {/* Lightweight, non-blocking overlay banner while receipt items are being added */}
+            {backgroundAddCount && (
+              <View pointerEvents="none" style={styles.addingBannerOverlay}>
+                <View style={[styles.addingBannerCard, { backgroundColor: theme.background }]}>
+                  <ActivityIndicator size="small" color={Colors.light.tint} />
+                  <ThemedText style={styles.addingBannerTitle} numberOfLines={2}>
+                    {backgroundAddCount === 1
+                      ? "Adding 1 item from receipt..."
+                      : `Adding ${backgroundAddCount} items from receipt...`}
+                  </ThemedText>
+                </View>
+              </View>
+            )}
+          </>
         )}
 
         {/* Camera Permission Prompt */}

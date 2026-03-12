@@ -24,8 +24,9 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 
 const FAB_SIZE = 56;
 const BUBBLE_SIZE = 48;
-const BUBBLE_OFFSET_Y = 80;
-const LONG_PRESS_MS = 300;
+const BUBBLE_OFFSET_Y = 70;
+const BUBBLE_OFFSET_X = 50;
+const LONG_PRESS_MS = 150;
 
 const SPRING_CONFIG = {
   damping: 12,
@@ -33,7 +34,8 @@ const SPRING_CONFIG = {
   mass: 0.8,
 };
 
-const BUBBLE_HIT_RADIUS = 40;
+// isHovering: 0 = none, 1 = barcode (up-left), 2 = receipt (up-right)
+const SWIPE_UP_THRESHOLD = 30;
 
 type FabMenuProps = {
   colorScheme: "light" | "dark";
@@ -62,8 +64,8 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
   const navigateToManualAdd = useCallback(() => {
     if (tapDebounce.current) return;
     tapDebounce.current = true;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     router.push({ pathname: "/(tabs)/inventory", params: { add: "1" } });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setTimeout(() => { tapDebounce.current = false; }, 300);
   }, [router]);
 
@@ -83,19 +85,21 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
     }, 160);
   }, [progress, isHovering, setOverlayContent]);
 
-  const openCamera = useCallback(() => {
+  const openCamera = useCallback((mode: "barcode" | "receipt") => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     closeMenu();
     setTimeout(() => {
-      cameraRef.current?.openCamera();
+      cameraRef.current?.openCamera(mode);
     }, 200);
   }, [closeMenu]);
 
   // ── Gestures ──────────────────────────────────────────
 
-  const tap = Gesture.Tap().onEnd(() => {
-    runOnJS(navigateToManualAdd)();
-  });
+  const tap = Gesture.Tap()
+    .maxDuration(LONG_PRESS_MS)
+    .onEnd(() => {
+      runOnJS(navigateToManualAdd)();
+    });
 
   const pan = Gesture.Pan()
     .activateAfterLongPress(LONG_PRESS_MS)
@@ -103,16 +107,19 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
       runOnJS(openMenu)();
     })
     .onUpdate((event) => {
-      const bubbleCenterY = -BUBBLE_OFFSET_Y;
-      const bubbleCenterX = 0;
-      const dx = event.x - FAB_SIZE / 2 - bubbleCenterX;
-      const dy = event.y - FAB_SIZE / 2 - bubbleCenterY;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      isHovering.value = distance <= BUBBLE_HIT_RADIUS ? 1 : 0;
+      const dy = event.y - FAB_SIZE / 2;
+      if (dy < -SWIPE_UP_THRESHOLD) {
+        const dx = event.x - FAB_SIZE / 2;
+        isHovering.value = dx < 0 ? 1 : 2; // 1 = barcode (left), 2 = receipt (right)
+      } else {
+        isHovering.value = 0;
+      }
     })
     .onEnd(() => {
       if (isHovering.value === 1) {
-        runOnJS(openCamera)();
+        runOnJS(openCamera)("barcode");
+      } else if (isHovering.value === 2) {
+        runOnJS(openCamera)("receipt");
       } else {
         runOnJS(closeMenu)();
       }
@@ -143,8 +150,8 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
       closeMenu();
       return true;
     };
-    BackHandler.addEventListener("hardwareBackPress", handler);
-    return () => BackHandler.removeEventListener("hardwareBackPress", handler);
+    const sub = BackHandler.addEventListener("hardwareBackPress", handler);
+    return () => sub.remove();
   }, [menuOpen, closeMenu]);
 
   // ── Auto-dismiss on route change ──────────────────────
@@ -168,8 +175,10 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
 
   const handleAccessibilityAction = useCallback(
     (event: { nativeEvent: { actionName: string } }) => {
-      if (event.nativeEvent.actionName === "openCamera") {
-        cameraRef.current?.openCamera();
+      if (event.nativeEvent.actionName === "openBarcode") {
+        cameraRef.current?.openCamera("barcode");
+      } else if (event.nativeEvent.actionName === "openReceipt") {
+        cameraRef.current?.openCamera("receipt");
       }
     },
     [],
@@ -189,12 +198,13 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
               colorScheme === "dark" && { backgroundColor: theme.background },
             ]}
             accessibilityLabel={
-              menuOpen ? "Close quick-action menu" : "Add item. Hold for camera."
+              menuOpen ? "Close quick-action menu" : "Add item. Hold for scanner."
             }
             accessibilityRole="button"
             accessibilityActions={[
               { name: "activate", label: "Add item manually" },
-              { name: "openCamera", label: "Open camera scanner" },
+              { name: "openBarcode", label: "Open barcode scanner" },
+              { name: "openReceipt", label: "Open receipt scanner" },
             ]}
             onAccessibilityAction={handleAccessibilityAction}
           >
@@ -253,21 +263,49 @@ function FabOverlay({
     opacity: interpolate(progress.value, [0, 1], [0, 0.35]),
   }));
 
-  const bubbleStyle = useAnimatedStyle(() => {
+  // Barcode bubble (up-left) — hover when isHovering === 1
+  const barcodeBubbleStyle = useAnimatedStyle(() => {
     const translateY = interpolate(progress.value, [0, 1], [0, -BUBBLE_OFFSET_Y]);
+    const translateX = interpolate(progress.value, [0, 1], [0, -BUBBLE_OFFSET_X]);
     const opacity = interpolate(progress.value, [0, 0.3, 1], [0, 0, 1]);
     const baseScale = interpolate(progress.value, [0, 0.5, 1], [0.3, 0.8, 1]);
-    const hoverScale = interpolate(isHovering.value, [0, 1], [1, 1.15]);
+    const isActive = isHovering.value === 1 ? 1 : 0;
+    const hoverScale = interpolate(isActive, [0, 1], [1, 1.15]);
     return {
-      transform: [{ translateY }, { scale: baseScale * hoverScale }],
+      transform: [{ translateX }, { translateY }, { scale: baseScale * hoverScale }],
       opacity,
     };
   });
 
-  const bubbleBgStyle = useAnimatedStyle(() => {
-    const r = interpolate(isHovering.value, [0, 1], [0, 30]);
+  const barcodeBgStyle = useAnimatedStyle(() => {
+    const isActive = isHovering.value === 1 ? 1 : 0;
+    const r = interpolate(isActive, [0, 1], [0, 30]);
     return {
-      backgroundColor: isHovering.value > 0.5
+      backgroundColor: isActive > 0.5
+        ? `rgb(${50 + r}, ${130 + r}, ${246})`
+        : Colors.light.tint,
+    };
+  });
+
+  // Receipt bubble (up-right) — hover when isHovering === 2
+  const receiptBubbleStyle = useAnimatedStyle(() => {
+    const translateY = interpolate(progress.value, [0, 1], [0, -BUBBLE_OFFSET_Y]);
+    const translateX = interpolate(progress.value, [0, 1], [0, BUBBLE_OFFSET_X]);
+    const opacity = interpolate(progress.value, [0, 0.3, 1], [0, 0, 1]);
+    const baseScale = interpolate(progress.value, [0, 0.5, 1], [0.3, 0.8, 1]);
+    const isActive = isHovering.value === 2 ? 1 : 0;
+    const hoverScale = interpolate(isActive, [0, 1], [1, 1.15]);
+    return {
+      transform: [{ translateX }, { translateY }, { scale: baseScale * hoverScale }],
+      opacity,
+    };
+  });
+
+  const receiptBgStyle = useAnimatedStyle(() => {
+    const isActive = isHovering.value === 2 ? 1 : 0;
+    const r = interpolate(isActive, [0, 1], [0, 30]);
+    return {
+      backgroundColor: isActive > 0.5
         ? `rgb(${50 + r}, ${130 + r}, ${246})`
         : Colors.light.tint,
     };
@@ -285,11 +323,18 @@ function FabOverlay({
       </Pressable>
 
       <View style={styles.bubbleAnchor} pointerEvents="box-none">
-        <Animated.View style={[styles.bubblePosition, bubbleStyle]}>
-          <Animated.View style={[styles.bubbleCircle, bubbleBgStyle]}>
-            <Ionicons name="camera-outline" size={22} color="#fff" />
+        <Animated.View style={[styles.bubblePosition, barcodeBubbleStyle]}>
+          <Animated.View style={[styles.bubbleCircle, barcodeBgStyle]}>
+            <Ionicons name="barcode-outline" size={22} color="#fff" />
           </Animated.View>
-          <Text style={[styles.bubbleLabel, { color: theme.text }]}>Camera</Text>
+          <Text style={[styles.bubbleLabel, { color: theme.text }]}>Barcode</Text>
+        </Animated.View>
+
+        <Animated.View style={[styles.bubblePosition, receiptBubbleStyle]}>
+          <Animated.View style={[styles.bubbleCircle, receiptBgStyle]}>
+            <Ionicons name="receipt-outline" size={22} color="#fff" />
+          </Animated.View>
+          <Text style={[styles.bubbleLabel, { color: theme.text }]}>Receipt</Text>
         </Animated.View>
       </View>
     </>
@@ -345,6 +390,7 @@ const styles = StyleSheet.create({
   },
 
   bubblePosition: {
+    position: "absolute",
     alignItems: "center",
     gap: 6,
   },

@@ -240,6 +240,40 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
             <ThemedText style={[styles.consumeAvailable, { color: isDark ? "#9CA3AF" : "#6B7280" }]}>
               Available: {consumeMode.maxAmount} {consumeMode.unit}
             </ThemedText>
+            {/* Metadata row: added-by + expiration */}
+            <View style={styles.consumeMeta}>
+              {addedByName ? (
+                <View style={styles.consumeAddedBy}>
+                  {addedByAvatarRenderUrl && !addedByAvatarFailed ? (
+                    <Image
+                      source={{ uri: addedByAvatarRenderUrl }}
+                      style={styles.consumeAvatar}
+                      onError={() => setAddedByAvatarFailed(true)}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="person-circle-outline"
+                      size={14}
+                      color={isDark ? "#9CA3AF" : "#6B7280"}
+                    />
+                  )}
+                  <ThemedText style={[styles.consumeMetaText, { color: isDark ? "#9CA3AF" : "#6B7280" }]}>
+                    {addedByName}
+                  </ThemedText>
+                </View>
+              ) : null}
+              <View style={[
+                styles.consumeExpPill,
+                {
+                  backgroundColor: isDark ? "rgba(15,23,42,0.7)" : "rgba(0,0,0,0.06)",
+                  borderColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)",
+                },
+              ]}>
+                <ThemedText style={[styles.consumeMetaText, { color: isDark ? "#D1D5DB" : "#374151", fontWeight: "700" }]}>
+                  {daysLeft !== null ? `${daysLeft}d` : "No exp."}
+                </ThemedText>
+              </View>
+            </View>
           </View>
 
           {/* Stepper */}
@@ -746,6 +780,31 @@ const styles = StyleSheet.create({
   },
   consumeAvailable: {
     fontSize: 11,
+  },
+  consumeMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 3,
+  },
+  consumeAddedBy: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  consumeAvatar: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
+  consumeMetaText: {
+    fontSize: 10,
+  },
+  consumeExpPill: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 6,
+    borderWidth: 1,
   },
   consumeStepper: {
     flexDirection: "row",

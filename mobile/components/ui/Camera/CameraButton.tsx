@@ -45,12 +45,13 @@ import { getGuessedCategory } from "@/utils/categorization";
 export type CameraMode = "barcode" | "receipt";
 
 export type CameraButtonHandle = {
-  openCamera: () => Promise<void>;
+  openCamera: (initialMode?: CameraMode) => Promise<void>;
   /** Open the scan-review list with these items (e.g. from file upload). Optionally show a toast when the list opens. */
   openScanReview: (items: ScannedProduct[], toastMessage?: string) => void;
 };
 
 type Props = {
+  showPill?: boolean;
   onSuccess: (result: { data: any; mode: "barcode" | "receipt" }) => void;
   onError: (errorMessage: string) => void;
   onPrefillItem: (item: ScannedProduct) => void;
@@ -60,7 +61,7 @@ type Props = {
 
 const CameraButton = forwardRef<CameraButtonHandle, Props>(
   function CameraButton(
-    { onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
+    { showPill = true, onSuccess, onError, onPrefillItem, onItemsAdded, householdId }, ref) {
 
     const { session } = useAuth();
     const { categories } = useInventory();
@@ -110,12 +111,12 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
       }).start(() => setEditingItem(null));
     }, [overlayOpacity]);
 
-    const openCamera = useCallback(async () => {
+    const openCamera = useCallback(async (initialMode: CameraMode = "barcode") => {
       if (!permission?.granted) {
         setShowPermissionPrompt(true);
         return;
       }
-      setMode("barcode");
+      setMode(initialMode);
       setScannedItems([]);
       setCameraOpen(true);
     }, [permission]);
@@ -309,38 +310,42 @@ const CameraButton = forwardRef<CameraButtonHandle, Props>(
 
     return (
       <>
-        <Pressable
-          onPress={backgroundAddCount ? undefined : openCamera}
-          disabled={Boolean(backgroundAddCount)}
-          style={styles.pill}
-          accessibilityLabel="Open camera"
-        >
-          {backgroundAddCount ? (
-            <>
-              <ActivityIndicator size="small" color="#fff" />
-              <ThemedText style={styles.pillText} numberOfLines={1}>
-                {backgroundAddCount === 1
-                  ? "Adding 1 item..."
-                  : `Adding ${backgroundAddCount} items...`}
-              </ThemedText>
-            </>
-          ) : (
-            <Ionicons name="camera-outline" size={24} color="#fff" />
-          )}
-        </Pressable>
+        {showPill && (
+          <>
+            <Pressable
+              onPress={backgroundAddCount ? undefined : () => void openCamera()}
+              disabled={Boolean(backgroundAddCount)}
+              style={styles.pill}
+              accessibilityLabel="Open camera"
+            >
+              {backgroundAddCount ? (
+                <>
+                  <ActivityIndicator size="small" color="#fff" />
+                  <ThemedText style={styles.pillText} numberOfLines={1}>
+                    {backgroundAddCount === 1
+                      ? "Adding 1 item..."
+                      : `Adding ${backgroundAddCount} items...`}
+                  </ThemedText>
+                </>
+              ) : (
+                <Ionicons name="camera-outline" size={24} color="#fff" />
+              )}
+            </Pressable>
 
-        {/* Lightweight, non-blocking overlay banner while receipt items are being added */}
-        {backgroundAddCount && (
-          <View pointerEvents="none" style={styles.addingBannerOverlay}>
-            <View style={[styles.addingBannerCard, { backgroundColor: theme.background }]}>
-              <ActivityIndicator size="small" color={Colors.light.tint} />
-              <ThemedText style={styles.addingBannerTitle} numberOfLines={2}>
-                {backgroundAddCount === 1
-                  ? "Adding 1 item from receipt..."
-                  : `Adding ${backgroundAddCount} items from receipt...`}
-              </ThemedText>
-            </View>
-          </View>
+            {/* Lightweight, non-blocking overlay banner while receipt items are being added */}
+            {backgroundAddCount && (
+              <View pointerEvents="none" style={styles.addingBannerOverlay}>
+                <View style={[styles.addingBannerCard, { backgroundColor: theme.background }]}>
+                  <ActivityIndicator size="small" color={Colors.light.tint} />
+                  <ThemedText style={styles.addingBannerTitle} numberOfLines={2}>
+                    {backgroundAddCount === 1
+                      ? "Adding 1 item from receipt..."
+                      : `Adding ${backgroundAddCount} items from receipt...`}
+                  </ThemedText>
+                </View>
+              </View>
+            )}
+          </>
         )}
 
         {/* Camera Permission Prompt */}

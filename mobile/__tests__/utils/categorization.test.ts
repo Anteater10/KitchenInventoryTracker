@@ -68,4 +68,28 @@ describe("getGuessedCategory", () => {
   it('returns "Beverage" for "coconut water" (multi-word phrase)', () => {
     expect(getGuessedCategory("coconut water")).toBe("Beverage");
   });
+
+  it('returns "Produce" for "sweet potato"', () => {
+    expect(getGuessedCategory("sweet potato")).toBe("Produce");
+  });
+
+  it('returns "Protein" for "tempeh"', () => {
+    expect(getGuessedCategory("tempeh")).toBe("Protein");
+  });
+
+  it('returns "Dairy" for "goat cheese"', () => {
+    expect(getGuessedCategory("goat cheese")).toBe("Dairy");
+  });
+
+  it('returns "Pantry" for "soy sauce"', () => {
+    expect(getGuessedCategory("soy sauce")).toBe("Pantry");
+  });
+
+  it('returns "Protein" for "jerky"', () => {
+    expect(getGuessedCategory("jerky")).toBe("Protein");
+  });
+
+  it('returns "Beverage" for "protein shake"', () => {
+    expect(getGuessedCategory("protein shake")).toBe("Beverage");
+  });
 });

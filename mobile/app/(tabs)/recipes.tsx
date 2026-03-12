@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  TextInput,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
@@ -19,6 +20,9 @@ import { useAuth } from "@/context/auth-context";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Ionicons } from "@expo/vector-icons";
+import { sortRecipesByFootprint, scoreRecipe } from "@/utils/recipeFootprint";
+import type { SortMode } from "@/utils/recipeFootprint";
+import type { FootprintInfo } from "@/components/recipeCard";
 
 const isHundredPercentMatch = (recipe: Recipe): boolean =>
   Number(recipe.kit_match?.score ?? recipe.score ?? 0) >= 100;
@@ -58,24 +62,39 @@ const toMappedRecipe = (item: any): Recipe => {
   };
 };
 
+const FOOTPRINT_PILLS: { mode: Exclude<SortMode, "default">; label: string; color: string }[] = [
+  { mode: "carbon", label: "🌿 Carbon", color: "#f59e0b" },
+  { mode: "land",   label: "🌱 Land",   color: "#22c55e" },
+  { mode: "water",  label: "💧 Water",  color: "#3b82f6" },
+];
+
 export default function RecipesScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const router = useRouter();
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [activeTab, setActiveTab] = useState<"suggested" | "search">("suggested");
+  const [suggestedRecipes, setSuggestedRecipes] = useState<Recipe[]>([]);
+  const [searchResults, setSearchResults] = useState<Recipe[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+  const [lastSearchQuery, setLastSearchQuery] = useState("");
   const [showMakeableOnly, setShowMakeableOnly] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loadingSuggested, setLoadingSuggested] = useState(true);
+  const [loadingSearch, setLoadingSearch] = useState(false);
+  const [footprintSort, setFootprintSort] = useState<SortMode>("default");
   const [refreshing, setRefreshing] = useState(false);
+  const [searchRefreshing, setSearchRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [searchErrorMessage, setSearchErrorMessage] = useState<string | null>(null);
   const { items, householdId, refreshInventory } = useInventory();
   const { session } = useAuth();
 
   const fetchByIngredients = useCallback(
     async (ingredients: string[]) => {
-      setLoading(true);
+      setLoadingSuggested(true);
       setErrorMessage(null);
       try {
         if (!householdId) {
-          setRecipes([]);
+          setSuggestedRecipes([]);
           setErrorMessage("Select a household to see recipes.");
           return;
         }
@@ -95,17 +114,71 @@ export default function RecipesScreen() {
           throw new Error(data.message || "Failed to load recipes");
         }
 
-        let mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
-
+        const mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
         mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-        setRecipes(mapped);
+        setSuggestedRecipes(mapped);
       } catch (err: any) {
         setErrorMessage(err?.message ?? "Failed to load recipes");
       } finally {
-        setLoading(false);
+        setLoadingSuggested(false);
       }
     },
     [householdId, session?.access_token],
+  );
+
+  const fetchSearchRecipes = useCallback(
+    async (
+      query: string,
+      opts?: {
+        force?: boolean;
+        isRefresh?: boolean;
+      },
+    ) => {
+      const trimmed = query.trim();
+      if (!trimmed) {
+        setSearchResults([]);
+        setSearchErrorMessage(null);
+        setLastSearchQuery("");
+        return;
+      }
+      if (!opts?.force && trimmed === lastSearchQuery) {
+        return;
+      }
+
+      if (opts?.isRefresh) {
+        setSearchRefreshing(true);
+      } else {
+        setLoadingSearch(true);
+      }
+      setSearchErrorMessage(null);
+
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/recipes/search?query=${encodeURIComponent(trimmed)}&number=10`,
+          {
+            headers: session?.access_token
+              ? { Authorization: `Bearer ${session.access_token}` }
+              : undefined,
+          },
+        );
+        const data = await res.json();
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.message || "Failed to search recipes");
+        }
+        const mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
+        setSearchResults(mapped);
+        setLastSearchQuery(trimmed);
+      } catch (err: any) {
+        setSearchErrorMessage(err?.message ?? "Failed to search recipes");
+      } finally {
+        if (opts?.isRefresh) {
+          setSearchRefreshing(false);
+        } else {
+          setLoadingSearch(false);
+        }
+      }
+    },
+    [lastSearchQuery, session?.access_token],
   );
 
   useEffect(() => {
@@ -115,13 +188,34 @@ export default function RecipesScreen() {
       .map((n) => n.trim())
       .filter((n) => n.length > 0);
     if (names.length === 0) {
-      setRecipes([]);
-      setLoading(false);
+      setSuggestedRecipes([]);
+      setLoadingSuggested(false);
       setErrorMessage("Add inventory items to get recipe suggestions.");
       return;
     }
     fetchByIngredients(names);
   }, [items, fetchByIngredients]);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    if (activeTab !== "search") return;
+    const query = debouncedSearchQuery.trim();
+    if (!query) {
+      setSearchResults([]);
+      setSearchErrorMessage(null);
+      setLastSearchQuery("");
+      setLoadingSearch(false);
+      return;
+    }
+    void fetchSearchRecipes(query);
+  }, [activeTab, debouncedSearchQuery, fetchSearchRecipes]);
 
   const ingredientNames = items
     .map((it) => it.name)
@@ -129,14 +223,31 @@ export default function RecipesScreen() {
     .map((n) => n.trim())
     .filter((n) => n.length > 0);
 
-  const filteredRecipes = useMemo(() => {
-    if (!showMakeableOnly) return recipes;
-    return recipes.filter(isHundredPercentMatch);
-  }, [recipes, showMakeableOnly]);
+  const filteredRecipes = useMemo((): Recipe[] => {
+    const base = showMakeableOnly
+      ? suggestedRecipes.filter(isHundredPercentMatch)
+      : suggestedRecipes;
+    return sortRecipesByFootprint(base as any[], footprintSort) as Recipe[];
+  }, [suggestedRecipes, showMakeableOnly, footprintSort]);
+
+  const getFootprintForRecipe = (recipe: Recipe): FootprintInfo | undefined => {
+    if (footprintSort === "default") return undefined;
+    const scores = scoreRecipe(recipe as any);
+    const valueMap = { carbon: scores.co2_kg, land: scores.land_m2, water: scores.water_l };
+    const value = valueMap[footprintSort];
+    if (value === 0) return undefined;
+    return { mode: footprintSort, value };
+  };
 
   const emptyStateMessage = showMakeableOnly
     ? "No 100% match recipes found. Try turning off this filter to see more options."
     : errorMessage ?? "Add items close to expiring to generate recipes.";
+
+  const searchEmptyStateMessage =
+    searchErrorMessage ??
+    (searchQuery.trim().length === 0
+      ? "Search by recipe name or ingredient."
+      : "Try another search term.");
 
   return (
     <ThemedView style={styles.container}>
@@ -146,55 +257,197 @@ export default function RecipesScreen() {
         showProfileButton
       />
 
-      <View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterBar}
+      <View style={styles.segmentedRow}>
+        <Pressable
+          onPress={() => setActiveTab("suggested")}
+          style={[
+            styles.segmentButton,
+            activeTab === "suggested" && styles.segmentButtonActive,
+          ]}
         >
-          <Pressable
-            onPress={() => setShowMakeableOnly((prev) => !prev)}
+          <ThemedText
             style={[
-              styles.filterPill,
-              showMakeableOnly && styles.filterPillActive,
-              colorScheme === "light" &&
-                showMakeableOnly && { backgroundColor: "rgba(0, 122, 255, 0.12)" },
+              styles.segmentButtonText,
+              activeTab === "suggested" && styles.segmentButtonTextActive,
             ]}
           >
-            <ThemedText
-              style={[
-                styles.pillText,
-                showMakeableOnly && styles.pillTextActive,
-                showMakeableOnly &&
-                  colorScheme === "light" && { color: "#111827" },
-              ]}
-            >
-              Can make now
-            </ThemedText>
-            {showMakeableOnly && (
-              <Ionicons
-                name="close-circle"
-                size={14}
-                color={colorScheme === "light" ? "#111827" : "white"}
-                style={styles.closeIcon}
-              />
-            )}
-          </Pressable>
-        </ScrollView>
+            Suggested
+          </ThemedText>
+        </Pressable>
+        <Pressable
+          onPress={() => setActiveTab("search")}
+          style={[
+            styles.segmentButton,
+            activeTab === "search" && styles.segmentButtonActive,
+          ]}
+        >
+          <ThemedText
+            style={[
+              styles.segmentButtonText,
+              activeTab === "search" && styles.segmentButtonTextActive,
+            ]}
+          >
+            Search
+          </ThemedText>
+        </Pressable>
       </View>
 
-      {loading && recipes.length === 0 ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.light.tint} />
-          <ThemedText style={styles.loadingText}>Finding recipes...</ThemedText>
+      {activeTab === "search" && (
+        <View style={styles.searchContainer}>
+          <View style={styles.searchInputWrapper}>
+            <Ionicons name="search" size={18} color="rgba(120,120,120,0.9)" />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={() => void fetchSearchRecipes(searchQuery, { force: true })}
+              placeholder="Search recipes..."
+              placeholderTextColor="rgba(120,120,120,0.9)"
+              returnKeyType="search"
+              style={[
+                styles.searchInput,
+                { color: colorScheme === "dark" ? "#f3f4f6" : "#111827" },
+              ]}      
+              clearButtonMode="while-editing"
+            />
+          </View>
+        </View>
+      )}
+
+      {activeTab === "suggested" ? (
+        <>
+          <View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterBar}
+            >
+              <Pressable
+                onPress={() => setShowMakeableOnly((prev) => !prev)}
+                style={[
+                  styles.filterPill,
+                  showMakeableOnly && styles.filterPillActive,
+                  colorScheme === "light" &&
+                    showMakeableOnly && { backgroundColor: "rgba(0, 122, 255, 0.12)" },
+                ]}
+              >
+                <ThemedText
+                  style={[
+                    styles.pillText,
+                    showMakeableOnly && styles.pillTextActive,
+                    showMakeableOnly && colorScheme === "light" && { color: "#111827" },
+                  ]}
+                >
+                  Can Make Now
+                </ThemedText>
+                {showMakeableOnly && (
+                  <Ionicons
+                    name="close-circle"
+                    size={14}
+                    color={colorScheme === "light" ? "#111827" : "white"}
+                    style={styles.closeIcon}
+                  />
+                )}
+              </Pressable>
+
+              {FOOTPRINT_PILLS.map((opt) => {
+                const active = footprintSort === opt.mode;
+                return (
+                  <Pressable
+                    key={opt.mode}
+                    onPress={() => setFootprintSort(active ? "default" : opt.mode)}
+                    style={[
+                      styles.filterPill,
+                      active && {
+                        backgroundColor: opt.color + "22",
+                        borderColor: opt.color,
+                        borderWidth: 1,
+                      },
+                    ]}
+                  >
+                    <ThemedText
+                      style={[
+                        styles.pillText,
+                        active && { color: opt.color, fontWeight: "600" },
+                      ]}
+                    >
+                      {opt.label}
+                    </ThemedText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+      </View>
+
+          {loadingSuggested && suggestedRecipes.length === 0 ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={Colors.light.tint} />
+              <ThemedText style={styles.loadingText}>Finding recipes...</ThemedText>
+            </View>
+          ) : (
+            <FlatList
+              data={filteredRecipes}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <RecipeCard
+                  recipe={item}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/recipes/[id]",
+                      params: {
+                        id: item.id,
+                        canMakeNow: String(isHundredPercentMatch(item)),
+                        usedIngredientsDetailed: JSON.stringify(item.usedIngredients ?? []),
+                        missingIngredients: JSON.stringify(
+                          (item.kit_match?.missing ?? []).filter(Boolean),
+                        ),
+                        missedIngredientsDetailed: JSON.stringify(item.missedIngredients ?? []),
+                      },
+                    })
+                  }
+                />
+              )}
+              onRefresh={async () => {
+                setRefreshing(true);
+                try {
+                  await refreshInventory();
+                  await fetchByIngredients(ingredientNames);
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
+              refreshing={refreshing}
+              ListEmptyComponent={
+                <View style={styles.emptyContainer}>
+                  <ThemedText style={styles.emptyTitle}>
+                    {showMakeableOnly ? "No makeable recipes found" : "No recipes yet"}
+                  </ThemedText>
+                  <ThemedText style={styles.emptySubtitle}>
+                    {emptyStateMessage}
+                  </ThemedText>
+                </View>
+              }
+              contentContainerStyle={styles.list}
+            />
+          )}
+        </>
+      ) : loadingSearch && searchResults.length === 0 ? (
+        <View style={styles.list}>
+          {[0, 1, 2].map((item) => (
+            <View key={item} style={styles.skeletonCard}>
+              <View style={styles.skeletonLineLg} />
+              <View style={styles.skeletonLineMd} />
+              <View style={styles.skeletonLineSm} />
+            </View>
+          ))}
         </View>
       ) : (
         <FlatList
-          data={filteredRecipes}
+          data={searchResults}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
             <RecipeCard
               recipe={item}
+              footprint={getFootprintForRecipe(item)}
               onPress={() =>
                 router.push({
                   pathname: "/recipes/[id]",
@@ -212,22 +465,19 @@ export default function RecipesScreen() {
             />
           )}
           onRefresh={async () => {
-            setRefreshing(true);
-            try {
-              await refreshInventory();
-              await fetchByIngredients(ingredientNames);
-            } finally {
-              setRefreshing(false);
+            if (searchQuery.trim().length === 0) {
+              return;
             }
+            await fetchSearchRecipes(searchQuery, { force: true, isRefresh: true });
           }}
-          refreshing={refreshing}
+          refreshing={searchRefreshing}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <ThemedText style={styles.emptyTitle}>
-                {showMakeableOnly ? "No makeable recipes found" : "No recipes yet"}
+                {searchQuery.trim().length > 0 ? "No recipes found" : "Search recipes"}
               </ThemedText>
               <ThemedText style={styles.emptySubtitle}>
-                {emptyStateMessage}
+                {searchEmptyStateMessage}
               </ThemedText>
             </View>
           }
@@ -240,6 +490,34 @@ export default function RecipesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  segmentedRow: {
+    flexDirection: "row",
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 6,
+    borderRadius: 12,
+    backgroundColor: "rgba(150,150,150,0.12)",
+    padding: 4,
+    gap: 4,
+  },
+  segmentButton: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: "center",
+    borderRadius: 10,
+  },
+  segmentButtonActive: {
+    backgroundColor: Colors.light.tint,
+  },
+  segmentButtonText: {
+    fontSize: 13,
+    fontWeight: "600",
+    opacity: 0.8,
+  },
+  segmentButtonTextActive: {
+    color: "#fff",
+    opacity: 1,
+  },
   header: {
     paddingTop: 60,
     paddingHorizontal: 20,
@@ -257,6 +535,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(150,150,150,0.2)",
+  },
+  searchContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 2,
+  },
+  searchInputWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(150,150,150,0.4)",
+    backgroundColor: "rgba(150,150,150,0.08)",
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 15,
   },
   filterPill: {
     paddingHorizontal: 10,
@@ -279,10 +577,7 @@ const styles = StyleSheet.create({
     color: "white",
     fontWeight: "600",
   },
-  closeIcon: {
-    marginLeft: 6,
-    opacity: 0.8,
-  },
+
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -307,5 +602,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     opacity: 0.6,
     textAlign: "center",
+  },
+  skeletonCard: {
+    borderRadius: 16,
+    marginBottom: 12,
+    padding: 16,
+    backgroundColor: "rgba(150,150,150,0.15)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(150,150,150,0.2)",
+  },
+  skeletonLineLg: {
+    height: 16,
+    width: "70%",
+    borderRadius: 6,
+    marginBottom: 10,
+    backgroundColor: "rgba(150,150,150,0.25)",
+  },
+  skeletonLineMd: {
+    height: 12,
+    width: "90%",
+    borderRadius: 6,
+    marginBottom: 10,
+    backgroundColor: "rgba(150,150,150,0.2)",
+  },
+  skeletonLineSm: {
+    height: 12,
+    width: "35%",
+    borderRadius: 6,
+    backgroundColor: "rgba(150,150,150,0.2)",
+  },
+  closeIcon: {
+    marginLeft: 6,
+    opacity: 0.8,
   },
 });

@@ -45,8 +45,6 @@ jest.mock("@/context/settings-context", () => {
     setNotificationsEnabled: jest.fn(),
     notificationTime: "08:00",
     setNotificationTime: jest.fn(),
-    themePreference: "system",
-    setThemePreference: jest.fn(),
     refreshSettings: jest.fn(),
   };
   return {
@@ -109,81 +107,34 @@ describe("LoginScreen (rendered)", () => {
     expect(mockPush).toHaveBeenCalledWith("/(auth)/signup");
   });
 
-  it("does not send one-time code when email is missing", () => {
+  it("navigates to forgot-password screen when link is pressed", () => {
     const { getByText } = render(<LoginScreen />);
 
     fireEvent.press(getByText("Forgot password?"));
 
-    expect(mockSendEmailOtp).not.toHaveBeenCalled();
-  });
-
-  it("hides one-time code section until code email is requested", () => {
-    const { queryByPlaceholderText, queryByText } = render(<LoginScreen />);
-
-    expect(queryByPlaceholderText("12345678")).toBeNull();
-    expect(queryByText("Sign in with code")).toBeNull();
-  });
-
-  it("sends one-time code with trimmed address and shows confirmation", async () => {
-    mockSendEmailOtp.mockResolvedValueOnce(null);
-
-    const { getByPlaceholderText, getByText, findByText } = render(<LoginScreen />);
-
-    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
-    fireEvent.press(getByText("Forgot password?"));
-
-    await waitFor(() => {
-      expect(mockSendEmailOtp).toHaveBeenCalledTimes(1);
-      expect(mockSendEmailOtp).toHaveBeenCalledWith("user@example.com");
-    });
-
-    expect(await findByText("If the email exists, a one-time code was sent.")).toBeTruthy();
-  });
-
-  it("shows the same confirmation when otp send fails", async () => {
-    mockSendEmailOtp.mockResolvedValueOnce("User not found");
-
-    const { getByPlaceholderText, getByText, findByText, queryByText } = render(<LoginScreen />);
-
-    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "user@example.com");
-    fireEvent.press(getByText("Forgot password?"));
-
-    expect(await findByText("If the email exists, a one-time code was sent.")).toBeTruthy();
-    expect(queryByText("User not found")).toBeNull();
-  });
-
-  it("submits one-time code login with trimmed email and code", async () => {
-    mockSignInWithEmailOtp.mockResolvedValueOnce(null);
-
-    const { getByPlaceholderText, getByText } = render(<LoginScreen />);
-
-    fireEvent.changeText(getByPlaceholderText("you@domain.com"), "  user@example.com ");
-    fireEvent.press(getByText("Forgot password?"));
-    fireEvent.changeText(getByPlaceholderText("12345678"), " 654321 ");
-    fireEvent.press(getByText("Sign in with code"));
-
-    await waitFor(() => {
-      expect(mockSignInWithEmailOtp).toHaveBeenCalledTimes(1);
-      expect(mockSignInWithEmailOtp).toHaveBeenCalledWith("user@example.com", "654321");
-    });
+    expect(mockPush).toHaveBeenCalledWith("/(auth)/forgot-password");
   });
 
   it("auto-dismisses alert after 5 seconds", async () => {
     jest.useFakeTimers();
-    mockSendEmailOtp.mockResolvedValueOnce(null);
+    mockSignIn.mockResolvedValueOnce("Invalid login");
 
-    const { getByPlaceholderText, getByText, findByText, queryByText } = render(<LoginScreen />);
+    const { getByPlaceholderText, getAllByText, findByText, queryByText } = render(<LoginScreen />);
 
     fireEvent.changeText(getByPlaceholderText("you@domain.com"), "user@example.com");
-    fireEvent.press(getByText("Forgot password?"));
-    expect(await findByText("If the email exists, a one-time code was sent.")).toBeTruthy();
+    fireEvent.changeText(getByPlaceholderText("••••••••"), "password123");
+
+    const signInButtons = getAllByText("Sign in");
+    fireEvent.press(signInButtons[signInButtons.length - 1]);
+
+    expect(await findByText("Invalid login")).toBeTruthy();
 
     act(() => {
       jest.advanceTimersByTime(5000);
     });
 
     await waitFor(() => {
-      expect(queryByText("If the email exists, a one-time code was sent.")).toBeNull();
+      expect(queryByText("Invalid login")).toBeNull();
     });
   });
 });

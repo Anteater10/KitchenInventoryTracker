@@ -10,6 +10,7 @@ export type Item = {
   quantity: number;
   unit?: string;
   added_by_display_name?: string | null;
+  added_by_avatar_url?: string | null;
 };
 
 export type ItemPayload = {

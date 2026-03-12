@@ -19,13 +19,16 @@ import { SettingsProvider } from "@/context/settings-context";
 import { initializeNotifications, weeklySummaryNotification } from "@/utils/notifications";
 import { useAuth } from "@/context/auth-context";
 import { ToastProvider } from "@/context/toast-context";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import * as Notifications from "expo-notifications";
 import { addNotificationToHistory } from "@/utils/notification-history";
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { OverlayPortalProvider } from "@/components/OverlayPortal";
 
 function RootLayoutInner() {
   const router = useRouter();
   const segments = useSegments();
-  const { session, loading } = useAuth();
+  const { session, loading, isPasswordRecovery } = useAuth();
 
   useEffect(() => {
     const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -56,9 +59,15 @@ function RootLayoutInner() {
       return;
     }
 
+    // Password recovery — send to reset screen instead of main app
+    if (isPasswordRecovery) {
+      router.replace("/(auth)/reset-password");
+      return;
+    }
+
     // Authenticated users should not stay on auth screens.
     if (inAuthGroup) router.replace("/(tabs)");
-  }, [session, loading, segments, router]);
+  }, [session, loading, segments, router, isPasswordRecovery]);
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }
@@ -160,19 +169,22 @@ export default function RootLayout() {
     })();
   }, []);
 
-  const { GestureHandlerRootView } = require('react-native-gesture-handler');
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <AuthProvider>
-        <SettingsProvider>
-          <InventoryProvider>
-            <ToastProvider>
-              <RootLayoutInner />
-              <SessionExpiredOverlay />
-            </ToastProvider>
-          </InventoryProvider>
-        </SettingsProvider>
-      </AuthProvider>
+      <ErrorBoundary>
+        <OverlayPortalProvider>
+          <AuthProvider>
+            <SettingsProvider>
+              <InventoryProvider>
+                <ToastProvider>
+                  <RootLayoutInner />
+                  <SessionExpiredOverlay />
+                </ToastProvider>
+              </InventoryProvider>
+            </SettingsProvider>
+          </AuthProvider>
+        </OverlayPortalProvider>
+      </ErrorBoundary>
     </GestureHandlerRootView>
   );
 }

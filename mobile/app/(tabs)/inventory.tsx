@@ -89,6 +89,10 @@ function mapApiItemToInventoryItem(raw: any, fallback: Item): Item {
       typeof raw?.added_by_display_name === "string"
         ? raw.added_by_display_name
         : (raw?.added_by_display_name ?? fallback.added_by_display_name ?? null),
+    added_by_avatar_url:
+      typeof raw?.added_by_avatar_url === "string"
+        ? raw.added_by_avatar_url
+        : (raw?.added_by_avatar_url ?? fallback.added_by_avatar_url ?? null),
   };
 }
 
@@ -129,15 +133,12 @@ export default function InventoryScreen() {
     if (params.add === "1") {
       router.replace("/(tabs)/inventory");
       if (!canEdit) {
-        Alert.alert(
-          "View only",
-          "You don't have permission to add or edit items in this household.",
-        );
+        showToast("You don't have permission to add or edit items in this household.", "error");
         return;
       }
       setIsManualAddVisible(true);
     }
-  }, [params.add, canEdit, router]);
+  }, [params.add, canEdit, router, showToast]);
 
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -301,7 +302,7 @@ export default function InventoryScreen() {
       );
 
       if (response.status === 403) {
-        Alert.alert("Permission denied", "You don't have permission to edit items in this household.");
+        showToast("You don't have permission to edit items in this household.", "error");
         return;
       }
 
@@ -326,7 +327,7 @@ export default function InventoryScreen() {
         }
       }
     } catch {
-      Alert.alert("Error", "Failed to save changes to the server.");
+      showToast("Failed to save changes to the server.", "error");
     } finally {
       setEditModalVisible(false);
       setTimeout(() => setEditingItem(null), 320);
@@ -469,8 +470,9 @@ export default function InventoryScreen() {
 
       setPendingRemove((prev) => {
         if (prev) {
+          // Commit any previously pending removal immediately so it doesn't get lost
+          // when the user deletes multiple items quickly.
           commitPendingRemove(prev);
-          upsertItem(prev.item);
         }
         return { item, token };
       });
@@ -521,11 +523,7 @@ export default function InventoryScreen() {
       const result = await updateItemStatusOnServer(item, status);
       if (!result.ok) {
         upsertItem(item);
-        if (result.permissionDenied) {
-          Alert.alert("Permission denied", result.message);
-        } else {
-          Alert.alert("Error", result.message);
-        }
+        showToast(result.message, "error");
         return;
       }
 
@@ -536,7 +534,7 @@ export default function InventoryScreen() {
         queueUndo({ token: actionToken, item: result.item, status });
       }
     },
-    [deleteItem, dismissUndo, invalidateStats, queueUndo, updateItemStatusOnServer, upsertItem],
+    [deleteItem, dismissUndo, invalidateStats, queueUndo, showToast, updateItemStatusOnServer, upsertItem],
   );
 
   const handleUndo = useCallback(async () => {
@@ -1164,7 +1162,7 @@ const styles = StyleSheet.create({
   },
   swipeActionOuterLeft: {
     alignItems: "flex-end",
-    paddingRight: 6,
+    paddingRight: 4,
   },
   swipeActionOuterRight: {
     alignItems: "flex-end",

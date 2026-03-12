@@ -320,6 +320,189 @@ def leave_household(household_id: str, request: Request):
     return {"ok": True, "message": "You have left the household."}
 
 
+class TransferOwnershipBody(BaseModel):
+    target_user_id: str = Field(..., min_length=1)
+
+
+@router.post("/{household_id}/transfer-ownership")
+def transfer_ownership(household_id: str, payload: TransferOwnershipBody, request: Request):
+    """Transfer household ownership from the current owner to another member."""
+    m = _main()
+    user_id = m.get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401, content={"ok": False, "message": "Missing or invalid authorization"}
+        )
+    if not m.SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+    role = m.get_user_role_in_household(user_id, household_id)
+    if role != "owner":
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Only the owner can transfer ownership."},
+        )
+    if payload.target_user_id == user_id:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "message": "You are already the owner."},
+        )
+    target_role = m.get_user_role_in_household(payload.target_user_id, household_id)
+    if target_role is None:
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": "Target user is not a member of this household."},
+        )
+    svc = {
+        "apikey": m.SUPABASE_KEY,
+        "Authorization": f"Bearer {m.SUPABASE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    demote_r = requests.patch(
+        f"{m.SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{user_id}",
+        headers=svc,
+        json={"role": "member"},
+        timeout=8,
+    )
+    if demote_r.status_code not in (200, 204):
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Failed to demote current owner."},
+        )
+    promote_r = requests.patch(
+        f"{m.SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{payload.target_user_id}",
+        headers=svc,
+        json={"role": "owner"},
+        timeout=8,
+    )
+    if promote_r.status_code not in (200, 204):
+        # Attempt rollback: re-promote original owner
+        requests.patch(
+            f"{m.SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{user_id}",
+            headers=svc,
+            json={"role": "owner"},
+            timeout=8,
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "ok": False,
+                "message": "Failed to promote target user. Ownership rolled back.",
+            },
+        )
+    return {"ok": True, "message": "Ownership transferred successfully."}
+
+
+class UpdateMemberRoleBody(BaseModel):
+    role: str = Field(..., pattern="^(member|viewer)$")
+
+
+@router.patch("/{household_id}/members/{target_user_id}")
+def update_member_role(
+    household_id: str, target_user_id: str, payload: UpdateMemberRoleBody, request: Request
+):
+    """Update the role of a household member. Only the owner may do this."""
+    m = _main()
+    user_id = m.get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401, content={"ok": False, "message": "Missing or invalid authorization"}
+        )
+    if not m.SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+    role = m.get_user_role_in_household(user_id, household_id)
+    if role != "owner":
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Only the owner can update member roles."},
+        )
+    if target_user_id == user_id:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "message": "Use transfer ownership instead."},
+        )
+    target_role = m.get_user_role_in_household(target_user_id, household_id)
+    if target_role is None:
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": "Target user is not a member of this household."},
+        )
+    svc = {
+        "apikey": m.SUPABASE_KEY,
+        "Authorization": f"Bearer {m.SUPABASE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    patch_r = requests.patch(
+        f"{m.SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{target_user_id}",
+        headers=svc,
+        json={"role": payload.role},
+        timeout=8,
+    )
+    if patch_r.status_code not in (200, 204):
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Failed to update member role."},
+        )
+    return {"ok": True, "message": f"Role updated to {payload.role}."}
+
+
+@router.delete("/{household_id}/members/{target_user_id}")
+def remove_member(household_id: str, target_user_id: str, request: Request):
+    """Remove a member from a household. Only the owner may do this."""
+    m = _main()
+    user_id = m.get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401, content={"ok": False, "message": "Missing or invalid authorization"}
+        )
+    if not m.SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+    role = m.get_user_role_in_household(user_id, household_id)
+    if role != "owner":
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Only the owner can remove members."},
+        )
+    if target_user_id == user_id:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "message": "You cannot remove yourself from the household."},
+        )
+    target_role = m.get_user_role_in_household(target_user_id, household_id)
+    if target_role is None:
+        return JSONResponse(
+            status_code=404,
+            content={"ok": False, "message": "Target user is not a member of this household."},
+        )
+    svc = {
+        "apikey": m.SUPABASE_KEY,
+        "Authorization": f"Bearer {m.SUPABASE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    del_r = requests.delete(
+        f"{m.SUPABASE_URL}/rest/v1/household_memberships?household_id=eq.{household_id}&user_id=eq.{target_user_id}",
+        headers=svc,
+        timeout=8,
+    )
+    if del_r.status_code not in (200, 204):
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Failed to remove member."},
+        )
+    return {"ok": True, "message": "Member removed from household."}
+
+
 @router.get("/{household_id}/members")
 def get_household_members(household_id: str, request: Request):
     """Return members of a household with display names and emails."""
@@ -392,6 +575,95 @@ def get_household_members(household_id: str, request: Request):
     return {"ok": True, "members": members}
 
 
+@router.get("/{household_id}/activity")
+def get_household_activity(
+    household_id: str,
+    request: Request,
+    offset: int = 0,
+    limit: int = 50,
+):
+    """Return a paginated activity feed of inventory events for a household."""
+    m = _main()
+    user_id = m.get_user_id(request)
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "message": "Missing or invalid authorization"},
+        )
+    if not m.SUPABASE_KEY:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "message": "Backend missing SUPABASE_SERVICE_ROLE_KEY"},
+        )
+    role = m.get_user_role_in_household(user_id, household_id)
+    if role is None:
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "message": "Not a member of this household"},
+        )
+    limit = min(max(1, limit), 100)
+    events_r = requests.get(
+        f"{m.SUPABASE_URL}/rest/v1/inventory_events"
+        f"?household_id=eq.{household_id}"
+        f"&select=id,item_id,event_type,delta_quantity,unit,performed_by,notes,created_at"
+        f"&order=created_at.desc"
+        f"&offset={offset}"
+        f"&limit={limit}",
+        headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+        timeout=8,
+    )
+    if events_r.status_code != 200:
+        return JSONResponse(
+            status_code=502,
+            content={"ok": False, "message": "Failed to fetch activity feed"},
+        )
+    events = events_r.json() if isinstance(events_r.json(), list) else []
+
+    # Batch-resolve performed_by → display names from profiles
+    performer_ids = list({ev.get("performed_by") for ev in events if ev.get("performed_by")})
+    names_by_performer: dict = {}
+    if performer_ids and m.SUPABASE_KEY:
+        ids_param = ",".join(performer_ids)
+        prof_r = requests.get(
+            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name",
+            headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+            timeout=5,
+        )
+        if prof_r.status_code == 200:
+            for p in prof_r.json():
+                name = (p.get("display_name") or "").strip()
+                if name:
+                    names_by_performer[p["user_id"]] = name
+
+    # Batch-resolve item_id → display names from inventory_items
+    item_ids = list({ev.get("item_id") for ev in events if ev.get("item_id")})
+    names_by_item: dict = {}
+    if item_ids and m.SUPABASE_KEY:
+        ids_param = ",".join(item_ids)
+        items_r = requests.get(
+            f"{m.SUPABASE_URL}/rest/v1/inventory_items?id=in.({ids_param})&select=id,display_name",
+            headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
+            timeout=5,
+        )
+        if items_r.status_code == 200:
+            for it in items_r.json():
+                display = (it.get("display_name") or "").strip()
+                if display:
+                    names_by_item[it["id"]] = display
+
+    for ev in events:
+        ev["performer_display_name"] = names_by_performer.get(ev.get("performed_by"))
+        ev["item_display_name"] = names_by_item.get(ev.get("item_id"))
+
+    return {
+        "ok": True,
+        "household_id": household_id,
+        "offset": offset,
+        "limit": limit,
+        "events": events,
+    }
+
+
 @router.get("/{household_id}/inventory")
 def get_household_inventory(household_id: str, request: Request):
     m = _main()
@@ -410,13 +682,14 @@ def get_household_inventory(household_id: str, request: Request):
     if categories:
         items = decorate_items_with_category_labels(items, categories)
 
-    # Resolve created_by → display name (profile name, then email prefix fallback)
+    # Resolve created_by → display name + avatar_url (profile data)
     creator_ids = list({it.get("created_by") for it in items if it.get("created_by")})
     names_by_id: dict = {}
+    avatars_by_id: dict = {}
     if creator_ids and m.SUPABASE_KEY:
         ids_param = ",".join(creator_ids)
         prof_r = requests.get(
-            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name",
+            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name,avatar_url",
             headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
             timeout=5,
         )
@@ -425,6 +698,9 @@ def get_household_inventory(household_id: str, request: Request):
                 name = (p.get("display_name") or "").strip()
                 if name:
                     names_by_id[p["user_id"]] = name
+                avatar_url = (p.get("avatar_url") or "").strip()
+                if avatar_url:
+                    avatars_by_id[p["user_id"]] = avatar_url
 
         # Creators without a profile display_name remain unnamed.
         # Previously this made N individual auth API calls to get email prefixes —
@@ -433,6 +709,9 @@ def get_household_inventory(household_id: str, request: Request):
     for it in items:
         it["added_by_display_name"] = (
             names_by_id.get(it.get("created_by")) if it.get("created_by") else None
+        )
+        it["added_by_avatar_url"] = (
+            avatars_by_id.get(it.get("created_by")) if it.get("created_by") else None
         )
     return {"ok": True, "household_id": household_id, "items": items}
 

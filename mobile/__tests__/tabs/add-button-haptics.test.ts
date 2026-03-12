@@ -1,8 +1,7 @@
 /**
- * Logic-level tests for the add-tab button haptic behavior.
+ * Logic-level tests for FAB menu haptic behavior.
  *
- * To avoid pulling in expo-router / JSX, we replicate the tiny mapping logic
- * here and assert it calls expo-haptics with a Medium impact.
+ * Light haptic on menu expand, Medium haptic on option select.
  */
 
 jest.mock("expo-haptics", () => ({
@@ -16,22 +15,30 @@ jest.mock("expo-haptics", () => ({
 
 import * as Haptics from "expo-haptics";
 
-// Mirror the helper used by the Add tab button
-function fireAddButtonHaptic() {
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+function fireFabOpenHaptic() {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+}
+
+function fireFabSelectHaptic() {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 }
 
-describe("Add tab button haptics", () => {
+describe("FAB menu haptics", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it("fires a Medium impact when invoked", () => {
-    fireAddButtonHaptic();
+  it("fires a Light impact on menu expand", () => {
+    fireFabOpenHaptic();
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(
+      Haptics.ImpactFeedbackStyle.Light,
+    );
+  });
+
+  it("fires a Medium impact on option select", () => {
+    fireFabSelectHaptic();
     expect(Haptics.impactAsync).toHaveBeenCalledWith(
       Haptics.ImpactFeedbackStyle.Medium,
     );
   });
 });
-

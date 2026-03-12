@@ -248,12 +248,11 @@ export default function LoginScreen() {
                 </Pressable>
               </View>
               <Pressable
-                style={[styles.forgotBtn, otpSending && styles.btnDisabled]}
-                onPress={handleSendOtp}
-                disabled={otpSending || otpSubmitting || submitting || googleSubmitting}
+                style={styles.forgotBtn}
+                onPress={() => router.push("/(auth)/forgot-password")}
               >
                 <ThemedText style={[styles.forgotText, { color: c.link }]}>
-                  {otpSending ? "Sending one-time code..." : "Forgot password?"}
+                  Forgot password?
                 </ThemedText>
               </Pressable>
             </View>

@@ -49,7 +49,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 
 jest.mock("expo-image-picker", () => ({}));
 jest.mock("expo-document-picker", () => ({}));
-jest.mock("expo-camera", () => ({ CameraView: "CameraView", useCameraPermissions: () => [null, jest.fn()] }));
+jest.mock("expo-camera", () => ({ CameraView: "CameraView", useCameraPermissions: () => [{ granted: false, canAskAgain: true }, jest.fn()] }));
 jest.mock("expo-constants", () => ({ default: { expoConfig: null } }));
 
 jest.mock("@/utils/notifications.native", () => ({

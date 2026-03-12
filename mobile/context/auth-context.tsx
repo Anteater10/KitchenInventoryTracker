@@ -39,6 +39,8 @@ type AuthCtx = {
   acknowledgeSessionExpiry: () => Promise<void>;
   /** Attempt to refresh the session token. Returns true if successful. */
   refreshSession: () => Promise<boolean>;
+  isPasswordRecovery: boolean;
+  clearPasswordRecovery: () => Promise<void>;
 };
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -84,6 +86,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false);
   // Track whether sign-out was user-initiated so we can distinguish from token expiry.
   const userInitiatedSignOut = useRef(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+
+  const clearPasswordRecovery = async () => {
+    await supabase.auth.signOut();
+    setIsPasswordRecovery(false);
+  };
 
   const hydrateUser = async (nextSession: Session | null) => {
     setSession(nextSession);
@@ -148,12 +156,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSessionExpired(true);
       }
       userInitiatedSignOut.current = false;
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(true);
+      }
       hydrateUser(nextSession);
     });
 
     return () => {
       mounted = false;
       subscription.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Handle deep links carrying recovery tokens (e.g. password reset email link)
+  // Supports both implicit flow (#access_token=...) and PKCE flow (?code=...)
+  useEffect(() => {
+    const handleDeepLink = async (event: { url: string }) => {
+      const url = event.url;
+      if (!url) return;
+
+      // PKCE flow: Supabase redirects with ?code=... query parameter
+      const queryString = url.split("?")[1]?.split("#")[0];
+      if (queryString) {
+        const queryParams = new URLSearchParams(queryString);
+        const code = queryParams.get("code");
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) {
+            console.error("Failed to exchange recovery code:", error.message);
+          }
+          // onAuthStateChange will fire PASSWORD_RECOVERY and set the flag
+          return;
+        }
+      }
+
+      // Implicit flow: tokens in URL fragment (#access_token=...&type=recovery)
+      const fragment = url.split("#")[1];
+      if (!fragment) return;
+
+      const params = new URLSearchParams(fragment);
+      const accessToken = params.get("access_token");
+      const refreshToken = params.get("refresh_token");
+      const type = params.get("type");
+
+      if (accessToken && refreshToken && type === "recovery") {
+        setIsPasswordRecovery(true);
+        await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+      }
+    };
+
+    Linking.getInitialURL().then((url) => {
+      if (url) handleDeepLink({ url });
+    });
+
+    const sub = Linking.addEventListener("url", handleDeepLink);
+    return () => {
+      sub.remove();
     };
   }, []);
 
@@ -300,8 +361,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshProfile,
       acknowledgeSessionExpiry,
       refreshSession,
+      isPasswordRecovery,
+      clearPasswordRecovery,
     }),
-    [session, user, profile, memberships, activeHouseholdId, loading, sessionExpired, acknowledgeSessionExpiry, refreshSession]
+    [session, user, profile, memberships, activeHouseholdId, loading, sessionExpired, acknowledgeSessionExpiry, refreshSession, isPasswordRecovery]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

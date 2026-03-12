@@ -53,12 +53,31 @@ describe("defaultExpiration utils", () => {
     it("matches cereal and returns 180 days", () => {
       expect(guessShelfLifeDays("cereal")).toBe(180);
     });
+    it("matches common pantry staples", () => {
+      expect(guessShelfLifeDays("quinoa")).toBe(365);
+      expect(guessShelfLifeDays("black beans")).toBe(365);
+      expect(guessShelfLifeDays("peanut butter")).toBe(30);
+      expect(guessShelfLifeDays("olive oil")).toBe(365);
+      expect(guessShelfLifeDays("soy sauce")).toBe(180);
+      expect(guessShelfLifeDays("canned soup")).toBe(730);
+    });
+    it("matches more inclusions across refrigerated and pantry foods", () => {
+      expect(guessShelfLifeDays("oat milk")).toBe(10);
+      expect(guessShelfLifeDays("deli turkey")).toBe(5);
+      expect(guessShelfLifeDays("sweet potatoes")).toBe(30);
+      expect(guessShelfLifeDays("coconut milk")).toBe(365);
+      expect(guessShelfLifeDays("pickles")).toBe(365);
+      expect(guessShelfLifeDays("coffee beans")).toBe(365);
+    });
+    it("matches frozen items", () => {
+      expect(guessShelfLifeDays("frozen peas")).toBe(5);
+    });
     it("returns null for unknown item", () => {
       expect(guessShelfLifeDays("unknown item")).toBeNull();
       expect(guessShelfLifeDays("random food")).toBeNull();
     });
     it("uses first matching rule when multiple could apply", () => {
-      expect(guessShelfLifeDays("chicken")).toBe(2);
+      expect(guessShelfLifeDays("peanut butter")).toBe(30);
     });
     it("uses word boundary so substrings do not match", () => {
       expect(guessShelfLifeDays("milkshake")).toBeNull();

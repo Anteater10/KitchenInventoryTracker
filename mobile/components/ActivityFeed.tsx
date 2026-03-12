@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
-  RefreshControl,
   StyleSheet,
   View,
 } from "react-native";
@@ -48,8 +46,6 @@ function formatEventText(e: ActivityEvent): string {
 export default function ActivityFeed({ householdId, accessToken, refreshKey }: Props) {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
   const load = useCallback(async () => {
     if (!accessToken) {
       setLoading(false);
@@ -76,12 +72,6 @@ export default function ActivityFeed({ householdId, accessToken, refreshKey }: P
     load();
   }, [load, refreshKey]);
 
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
-
   if (loading && events.length === 0) {
     return (
       <View style={styles.centered}>
@@ -99,14 +89,9 @@ export default function ActivityFeed({ householdId, accessToken, refreshKey }: P
   }
 
   return (
-    <FlatList
-      data={events}
-      keyExtractor={(e) => e.id}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-      }
-      renderItem={({ item }) => (
-        <View style={styles.row}>
+    <View>
+      {events.map((item) => (
+        <View key={item.id} style={styles.row}>
           <ThemedText style={styles.eventText} numberOfLines={2}>
             {formatEventText(item)}
           </ThemedText>
@@ -114,10 +99,8 @@ export default function ActivityFeed({ householdId, accessToken, refreshKey }: P
             {formatRelativeTime(item.created_at)}
           </ThemedText>
         </View>
-      )}
-      scrollEnabled={true}
-      nestedScrollEnabled={true}
-    />
+      ))}
+    </View>
   );
 }
 

@@ -9,6 +9,7 @@ import { useAuth } from "@/context/auth-context";
 import { DEFAULT_CATEGORIES, UNCATEGORIZED_LABEL } from "@/utils/categoryMapping";
 import { mapInventoryItem } from "@/utils/mapInventoryItem";
 import { useInventoryRealtime } from "@/hooks/use-inventory-realtime";
+import { authFetch } from "@/utils/auth-fetch";
 
 // Backend Config
 const API_BASE =
@@ -111,7 +112,7 @@ function upsertItemById(items: Item[], next: Item): Item[] {
 }
 
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
-  const { activeHouseholdId, session } = useAuth();
+  const { activeHouseholdId, session, refreshSession } = useAuth();
 
   const householdId = activeHouseholdId ?? "";
   const [items, setItems] = useState<Item[]>([]);
@@ -124,13 +125,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const [cachedWeeklyStatsHouseholdId, setCachedWeeklyStatsHouseholdId] = useState<string | null>(null);
   const [cachedWeeklyStatsInvalidationVersion, setCachedWeeklyStatsInvalidationVersion] = useState(-1);
 
-  const authHeaders = useMemo(
-    () =>
-      session?.access_token
-        ? { Authorization: `Bearer ${session.access_token}` }
-        : undefined,
-    [session?.access_token]
-  );
+  const accessToken = session?.access_token;
+
+  const onSessionExpired = useCallback(() => {
+    // Attempt refresh — if it fails, auth context sets sessionExpired = true.
+    void refreshSession();
+  }, [refreshSession]);
 
   const invalidateStats = useCallback(() => {
     setStatsInvalidationVersion((v) => v + 1);
@@ -152,9 +152,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     }
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`, {
-        headers: authHeaders,
-      });
+      const response = await authFetch(
+        `${API_BASE_URL}/households/${householdId}/inventory`,
+        undefined,
+        accessToken,
+        onSessionExpired,
+      );
       const data = await response.json();
       if (data.ok) {
         const mappedItems = (data.items ?? []).map((it: any) => mapItem(it));
@@ -166,7 +169,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [authHeaders, householdId]);
+  }, [accessToken, householdId, onSessionExpired]);
 
   const fetchCategories = useCallback(async () => {
     if (!householdId) {
@@ -175,9 +178,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     }
     setCategoriesLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/households/${householdId}/categories`, {
-        headers: authHeaders,
-      });
+      const response = await authFetch(
+        `${API_BASE_URL}/households/${householdId}/categories`,
+        undefined,
+        accessToken,
+        onSessionExpired,
+      );
       const data = await response.json();
       if (data.ok) {
         const mapped = sortCategories((data.categories ?? []).map((c: any) => mapCategory(c)));
@@ -189,7 +195,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setCategoriesLoading(false);
     }
-  }, [authHeaders, householdId]);
+  }, [accessToken, householdId, onSessionExpired]);
 
   useEffect(() => {
     if (!householdId) {
@@ -201,7 +207,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     }
     void fetchInventory();
     void fetchCategories();
-  }, [householdId, fetchCategories, fetchInventory, session?.access_token]);
+  }, [householdId, fetchCategories, fetchInventory, accessToken]);
 
   // Real-time sync: subscribe to inventory_items changes for this household
   useInventoryRealtime({ householdId, setItems, invalidateStats });
@@ -210,9 +216,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     if (!householdId) return;
     setRefreshing(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/households/${householdId}/inventory`, {
-        headers: authHeaders,
-      });
+      const response = await authFetch(
+        `${API_BASE_URL}/households/${householdId}/inventory`,
+        undefined,
+        accessToken,
+        onSessionExpired,
+      );
       const data = await response.json();
       if (data.ok) {
         const mappedItems = (data.items ?? []).map((it: any) => mapItem(it));
@@ -223,7 +232,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setRefreshing(false);
     }
-  }, [authHeaders, householdId]);
+  }, [accessToken, householdId, onSessionExpired]);
 
   const refreshCategories = useCallback(async () => {
     await fetchCategories();
@@ -235,14 +244,16 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Select a household before managing categories." };
       }
       try {
-        const response = await fetch(`${API_BASE_URL}/households/${householdId}/categories`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(authHeaders ?? {}),
+        const response = await authFetch(
+          `${API_BASE_URL}/households/${householdId}/categories`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
           },
-          body: JSON.stringify({ name }),
-        });
+          accessToken,
+          onSessionExpired,
+        );
         const data = await response.json();
         if (!response.ok || data.ok === false) {
           return { ok: false, message: data?.message ?? "Failed to create category." };
@@ -254,7 +265,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Failed to create category." };
       }
     },
-    [authHeaders, householdId]
+    [accessToken, householdId, onSessionExpired]
   );
 
   const renameCategory = useCallback(
@@ -263,16 +274,15 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Select a household before managing categories." };
       }
       try {
-        const response = await fetch(
+        const response = await authFetch(
           `${API_BASE_URL}/households/${householdId}/categories/${categoryId}`,
           {
             method: "PUT",
-            headers: {
-              "Content-Type": "application/json",
-              ...(authHeaders ?? {}),
-            },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name }),
-          }
+          },
+          accessToken,
+          onSessionExpired,
         );
         const data = await response.json();
         if (!response.ok || data.ok === false) {
@@ -295,7 +305,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Failed to rename category." };
       }
     },
-    [authHeaders, householdId]
+    [accessToken, householdId, onSessionExpired]
   );
 
   const deleteCategory = useCallback(
@@ -304,12 +314,11 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Select a household before managing categories." };
       }
       try {
-        const response = await fetch(
+        const response = await authFetch(
           `${API_BASE_URL}/households/${householdId}/categories/${categoryId}`,
-          {
-            method: "DELETE",
-            headers: authHeaders,
-          }
+          { method: "DELETE" },
+          accessToken,
+          onSessionExpired,
         );
         const data = await response.json();
         if (!response.ok || data.ok === false) {
@@ -336,7 +345,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Failed to delete category." };
       }
     },
-    [authHeaders, householdId]
+    [accessToken, householdId, onSessionExpired]
   );
 
   const value = useMemo<InventoryCtx>(

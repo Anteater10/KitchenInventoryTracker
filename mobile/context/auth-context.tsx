@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import * as WebBrowser from "expo-web-browser";
@@ -23,6 +23,7 @@ type AuthCtx = {
   memberships: HouseholdMembership[];
   activeHouseholdId: string | null;
   loading: boolean;
+  sessionExpired: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
   sendEmailOtp: (email: string) => Promise<string | null>;
   signInWithEmailOtp: (email: string, code: string) => Promise<string | null>;
@@ -35,6 +36,9 @@ type AuthCtx = {
   signOut: () => Promise<void>;
   setActiveHouseholdId: (householdId: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
+  acknowledgeSessionExpiry: () => Promise<void>;
+  /** Attempt to refresh the session token. Returns true if successful. */
+  refreshSession: () => Promise<boolean>;
   isPasswordRecovery: boolean;
   clearPasswordRecovery: () => Promise<void>;
 };
@@ -79,6 +83,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [memberships, setMemberships] = useState<HouseholdMembership[]>([]);
   const [activeHouseholdId, setActiveHouseholdIdState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  // Track whether sign-out was user-initiated so we can distinguish from token expiry.
+  const userInitiatedSignOut = useRef(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
   const clearPasswordRecovery = async () => {
@@ -144,6 +151,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })();
 
     const { data: subscription } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      // Detect token expiry: session went away but user didn't explicitly sign out.
+      if (event === "SIGNED_OUT" && !userInitiatedSignOut.current && session) {
+        setSessionExpired(true);
+      }
+      userInitiatedSignOut.current = false;
       if (event === "PASSWORD_RECOVERY") {
         setIsPasswordRecovery(true);
       }
@@ -280,6 +292,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    userInitiatedSignOut.current = true;
     await supabase.auth.signOut();
   };
 
@@ -294,6 +307,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error("Failed to update default household:", error);
     }
   };
+
+  const acknowledgeSessionExpiry = useCallback(async () => {
+    setSessionExpired(false);
+    userInitiatedSignOut.current = true;
+    await supabase.auth.signOut();
+  }, []);
+
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase.auth.refreshSession();
+      if (error || !data.session) {
+        setSessionExpired(true);
+        return false;
+      }
+      return true;
+    } catch {
+      setSessionExpired(true);
+      return false;
+    }
+  }, []);
 
   const refreshProfile = async () => {
     if (!user) return;
@@ -317,6 +350,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       memberships,
       activeHouseholdId,
       loading,
+      sessionExpired,
       signIn,
       sendEmailOtp,
       signInWithEmailOtp,
@@ -325,10 +359,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
       setActiveHouseholdId,
       refreshProfile,
+      acknowledgeSessionExpiry,
+      refreshSession,
       isPasswordRecovery,
       clearPasswordRecovery,
     }),
-    [session, user, profile, memberships, activeHouseholdId, loading, isPasswordRecovery]
+    [session, user, profile, memberships, activeHouseholdId, loading, sessionExpired, acknowledgeSessionExpiry, refreshSession, isPasswordRecovery]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

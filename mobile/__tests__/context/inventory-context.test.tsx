@@ -24,13 +24,20 @@ jest.mock("expo-constants", () => ({
   },
 }));
 
-const mockAuthValue = {
+const mockAuthValue: Record<string, any> = {
   activeHouseholdId: "hh-1",
   session: { access_token: "token-123" },
+  refreshSession: jest.fn().mockResolvedValue(true),
 };
 
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => mockAuthValue,
+}));
+
+jest.mock("@/lib/supabase", () => ({
+  supabase: {
+    auth: { refreshSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }) },
+  },
 }));
 
 jest.mock("@/hooks/use-inventory-realtime", () => ({

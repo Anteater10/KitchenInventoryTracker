@@ -30,6 +30,7 @@ class ConsumeRecipeBody(BaseModel):
     household_id: str = Field(..., min_length=1)
     servings: float = Field(..., gt=0)
     matched_ingredients: list[dict] | None = None
+    item_deductions: list[dict] | None = None
 
 
 def _fetch_recipe_information(recipe_id: int) -> tuple[dict | None, int | None]:
@@ -204,15 +205,27 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
         recipe_servings = 1.0
     scale = float(payload.servings) / recipe_servings
 
+    # When item_deductions are provided we skip ingredients entirely.
+    _item_deductions_provided = (
+        isinstance(payload.item_deductions, list) and len(payload.item_deductions) > 0
+    )
     matched_ingredients = payload.matched_ingredients or []
     use_matched_ingredients = isinstance(matched_ingredients, list) and len(matched_ingredients) > 0
-    ingredient_source = "matched_ingredients" if use_matched_ingredients else "extended_ingredients"
+    if _item_deductions_provided:
+        ingredient_source = "item_deductions"
+    elif use_matched_ingredients:
+        ingredient_source = "matched_ingredients"
+    else:
+        ingredient_source = "extended_ingredients"
     ingredients = (
         matched_ingredients
         if use_matched_ingredients
         else (recipe.get("extendedIngredients") or [])
     )
-    if not isinstance(ingredients, list) or len(ingredients) == 0:
+    # Only check for empty ingredients when NOT using item_deductions path
+    if not _item_deductions_provided and (
+        not isinstance(ingredients, list) or len(ingredients) == 0
+    ):
         return {
             "ok": True,
             "message": "No ingredients found to consume for this recipe.",
@@ -270,121 +283,187 @@ def consume_recipe(recipe_id: int, payload: ConsumeRecipeBody, request: Request)
     ingredient_skipped: list[dict] = []
     deduction_by_batch: dict[str, float] = {}
 
-    for ing in ingredients:
-        if not isinstance(ing, dict):
-            continue
-        name_raw = (
-            ing.get("name")
-            or ing.get("originalName")
-            or ing.get("original")
-            or "Unknown ingredient"
-        )
-        amount = float(ing.get("amount") or 0.0)
-        unit = normalize_unit(ing.get("unit") or "ea")
-        needed_amount = amount * scale
-        if needed_amount <= 0:
-            ingredient_skipped.append(
-                {"ingredient": name_raw, "reason": "non_positive_amount", "needed_amount": 0}
-            )
-            continue
-        need_conv = to_base(needed_amount, unit)
-        if need_conv is None:
-            ingredient_skipped.append(
-                {"ingredient": name_raw, "reason": "unit_not_supported", "unit": unit}
-            )
-            continue
-        need_kind, need_base = need_conv
+    # ------------------------------------------------------------------
+    # Per-item deduction path: when the frontend sends explicit item_ids
+    # and amounts, honour those exactly instead of re-matching by name.
+    # ------------------------------------------------------------------
+    use_item_deductions = (
+        isinstance(payload.item_deductions, list) and len(payload.item_deductions) > 0
+    )
 
-        inv_key = find_inventory_key(str(name_raw), inv_keys)
-        if not inv_key:
-            ingredient_skipped.append(
-                {
-                    "ingredient": name_raw,
-                    "reason": "not_found_in_inventory",
-                    "needed_amount": round(needed_amount, 4),
-                    "unit": unit,
-                }
-            )
-            continue
-
-        candidate_batches = [
-            bid
-            for bid in batches_by_key.get(inv_key, [])
-            if bid in batch_state and batch_state[bid]["kind"] == need_kind
-        ]
-        if len(candidate_batches) == 0:
-            ingredient_skipped.append(
-                {
-                    "ingredient": name_raw,
-                    "reason": "unit_kind_mismatch",
-                    "inventory_key": inv_key,
-                    "needed_amount": round(needed_amount, 4),
-                    "unit": unit,
-                }
-            )
-            continue
-
-        remaining_need = need_base
-        consumed_from_batches = []
-        for batch_id in candidate_batches:
-            batch = batch_state[batch_id]
-            have_base = float(batch["remaining_base_qty"])
-            if have_base <= 1e-9:
+    if use_item_deductions:
+        for deduction in payload.item_deductions:
+            if not isinstance(deduction, dict):
                 continue
-            deduct_base = min(have_base, remaining_need)
+            item_id = str(deduction.get("item_id") or "")
+            amount = float(deduction.get("amount") or 0.0)
+            unit = normalize_unit(str(deduction.get("unit") or "ea"))
+
+            if not item_id or amount <= 0:
+                continue
+
+            batch = batch_state.get(item_id)
+            if not batch:
+                # Item not found in this household's active inventory — skip silently
+                continue
+
+            deduct_conv = to_base(amount, unit)
+            if deduct_conv is None:
+                ingredient_skipped.append(
+                    {"item_id": item_id, "reason": "unit_not_supported", "unit": unit}
+                )
+                continue
+
+            _deduct_kind, deduct_base = deduct_conv
+            have_base = float(batch["remaining_base_qty"])
+            # Clamp deduction to available quantity
+            deduct_base = min(deduct_base, have_base)
             if deduct_base <= 1e-9:
                 continue
+
             batch["remaining_base_qty"] = max(0.0, have_base - deduct_base)
-            deduction_by_batch[batch_id] = (
-                float(deduction_by_batch.get(batch_id, 0.0)) + deduct_base
-            )
-            consumed_from_batches.append(
+            deduction_by_batch[item_id] = float(deduction_by_batch.get(item_id, 0.0)) + deduct_base
+            ingredient_applied.append(
                 {
-                    "item_id": batch_id,
-                    "inventory_name": batch["row"].get("display_name")
-                    or batch["row"].get("canonical_name"),
-                    "deducted_base": round(deduct_base, 6),
-                    "inventory_unit": batch["unit"],
+                    "ingredient": batch["row"].get("display_name")
+                    or batch["row"].get("canonical_name")
+                    or item_id,
+                    "inventory_key": batch["key"],
+                    "requested_amount": round(amount, 4),
+                    "requested_unit": unit,
+                    "deducted_ratio": 1.0,
+                    "fully_covered": True,
+                    "batches": [
+                        {
+                            "item_id": item_id,
+                            "inventory_name": batch["row"].get("display_name")
+                            or batch["row"].get("canonical_name"),
+                            "deducted_base": round(deduct_base, 6),
+                            "inventory_unit": batch["unit"],
+                        }
+                    ],
                 }
             )
-            remaining_need -= deduct_base
-            if remaining_need <= 1e-9:
-                break
 
-        deducted_base_total = need_base - max(remaining_need, 0.0)
-        deducted_ratio = deducted_base_total / need_base if need_base > 0 else 0.0
-        if deducted_base_total <= 1e-9:
-            ingredient_skipped.append(
+    else:
+        # ------------------------------------------------------------------
+        # Legacy name-matching path (when item_deductions is absent/empty).
+        # ------------------------------------------------------------------
+        for ing in ingredients:
+            if not isinstance(ing, dict):
+                continue
+            name_raw = (
+                ing.get("name")
+                or ing.get("originalName")
+                or ing.get("original")
+                or "Unknown ingredient"
+            )
+            amount = float(ing.get("amount") or 0.0)
+            unit = normalize_unit(ing.get("unit") or "ea")
+            needed_amount = amount * scale
+            if needed_amount <= 0:
+                ingredient_skipped.append(
+                    {"ingredient": name_raw, "reason": "non_positive_amount", "needed_amount": 0}
+                )
+                continue
+            need_conv = to_base(needed_amount, unit)
+            if need_conv is None:
+                ingredient_skipped.append(
+                    {"ingredient": name_raw, "reason": "unit_not_supported", "unit": unit}
+                )
+                continue
+            need_kind, need_base = need_conv
+
+            inv_key = find_inventory_key(str(name_raw), inv_keys)
+            if not inv_key:
+                ingredient_skipped.append(
+                    {
+                        "ingredient": name_raw,
+                        "reason": "not_found_in_inventory",
+                        "needed_amount": round(needed_amount, 4),
+                        "unit": unit,
+                    }
+                )
+                continue
+
+            candidate_batches = [
+                bid
+                for bid in batches_by_key.get(inv_key, [])
+                if bid in batch_state and batch_state[bid]["kind"] == need_kind
+            ]
+            if len(candidate_batches) == 0:
+                ingredient_skipped.append(
+                    {
+                        "ingredient": name_raw,
+                        "reason": "unit_kind_mismatch",
+                        "inventory_key": inv_key,
+                        "needed_amount": round(needed_amount, 4),
+                        "unit": unit,
+                    }
+                )
+                continue
+
+            remaining_need = need_base
+            consumed_from_batches = []
+            for batch_id in candidate_batches:
+                batch = batch_state[batch_id]
+                have_base = float(batch["remaining_base_qty"])
+                if have_base <= 1e-9:
+                    continue
+                deduct_base = min(have_base, remaining_need)
+                if deduct_base <= 1e-9:
+                    continue
+                batch["remaining_base_qty"] = max(0.0, have_base - deduct_base)
+                deduction_by_batch[batch_id] = (
+                    float(deduction_by_batch.get(batch_id, 0.0)) + deduct_base
+                )
+                consumed_from_batches.append(
+                    {
+                        "item_id": batch_id,
+                        "inventory_name": batch["row"].get("display_name")
+                        or batch["row"].get("canonical_name"),
+                        "deducted_base": round(deduct_base, 6),
+                        "inventory_unit": batch["unit"],
+                    }
+                )
+                remaining_need -= deduct_base
+                if remaining_need <= 1e-9:
+                    break
+
+            deducted_base_total = need_base - max(remaining_need, 0.0)
+            deducted_ratio = deducted_base_total / need_base if need_base > 0 else 0.0
+            if deducted_base_total <= 1e-9:
+                ingredient_skipped.append(
+                    {
+                        "ingredient": name_raw,
+                        "reason": "insufficient_inventory",
+                        "inventory_key": inv_key,
+                        "needed_amount": round(needed_amount, 4),
+                        "unit": unit,
+                    }
+                )
+                continue
+
+            ingredient_applied.append(
                 {
                     "ingredient": name_raw,
-                    "reason": "insufficient_inventory",
                     "inventory_key": inv_key,
-                    "needed_amount": round(needed_amount, 4),
-                    "unit": unit,
+                    "requested_amount": round(needed_amount, 4),
+                    "requested_unit": unit,
+                    "deducted_ratio": round(deducted_ratio, 4),
+                    "fully_covered": math.isclose(deducted_ratio, 1.0, rel_tol=1e-6, abs_tol=1e-6),
+                    "batches": consumed_from_batches,
                 }
             )
-            continue
-
-        ingredient_applied.append(
-            {
-                "ingredient": name_raw,
-                "inventory_key": inv_key,
-                "requested_amount": round(needed_amount, 4),
-                "requested_unit": unit,
-                "deducted_ratio": round(deducted_ratio, 4),
-                "fully_covered": math.isclose(deducted_ratio, 1.0, rel_tol=1e-6, abs_tol=1e-6),
-                "batches": consumed_from_batches,
-            }
-        )
-        if remaining_need > 1e-9:
-            ingredient_skipped.append(
-                {
-                    "ingredient": name_raw,
-                    "reason": "partially_covered",
-                    "inventory_key": inv_key,
-                    "shortfall_base": round(remaining_need, 6),
-                }
-            )
+            if remaining_need > 1e-9:
+                ingredient_skipped.append(
+                    {
+                        "ingredient": name_raw,
+                        "reason": "partially_covered",
+                        "inventory_key": inv_key,
+                        "shortfall_base": round(remaining_need, 6),
+                    }
+                )
 
     inventory_updates: list[dict] = []
     update_errors: list[dict] = []

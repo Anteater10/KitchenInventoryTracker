@@ -509,3 +509,224 @@ class TestConsumeRecipe:
         assert body["ok"] is False
         assert len(body["update_errors"]) > 0
         assert body["update_errors"][0]["reason"] == "failed_to_mark_consumed"
+
+
+class TestItemDeductions:
+    """Tests for the item_deductions path in POST /recipes/{recipe_id}/consume."""
+
+    def test_item_deductions_full_consumption_marks_consumed(self, client):
+        """item_deductions with full consumption of a batch marks it consumed."""
+
+        def get_side_effect(url, **kwargs):
+            if "spoonacular" in url:
+                return _mock_resp(200, RECIPE_INFO)
+            return _mock_resp(200, INVENTORY_ROWS)
+
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.api.recipes.requests.get", side_effect=get_side_effect),
+            patch("app.api.recipes.requests.patch", return_value=_mock_resp(200, [{}])),
+        ):
+            r = client.post(
+                "/recipes/100/consume",
+                json={
+                    "household_id": "hh-1",
+                    "servings": 2,
+                    "item_deductions": [
+                        # batch-3 has 500g flour; deduct all of it
+                        {"item_id": "batch-3", "amount": 500, "unit": "g"},
+                    ],
+                },
+                headers={"Authorization": _FAKE_JWT},
+            )
+        body = r.json()
+        assert body["ok"] is True
+        updates = body["inventory_updates"]
+        assert len(updates) == 1
+        assert updates[0]["item_id"] == "batch-3"
+        assert updates[0]["action"] == "marked_consumed"
+
+    def test_item_deductions_partial_consumption_splits_batch(self, client):
+        """item_deductions with partial consumption of a batch splits it into consumed + remaining."""
+
+        def get_side_effect(url, **kwargs):
+            if "spoonacular" in url:
+                return _mock_resp(200, RECIPE_INFO)
+            return _mock_resp(200, INVENTORY_ROWS)
+
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.api.recipes.requests.get", side_effect=get_side_effect),
+            patch("app.api.recipes.requests.patch", return_value=_mock_resp(200, [{}])),
+            patch(
+                "app.api.recipes.requests.post",
+                return_value=_mock_resp(201, [{"id": "batch-3-remainder"}]),
+            ),
+        ):
+            r = client.post(
+                "/recipes/100/consume",
+                json={
+                    "household_id": "hh-1",
+                    "servings": 2,
+                    "item_deductions": [
+                        # batch-3 has 500g flour; deduct only 100g → split
+                        {"item_id": "batch-3", "amount": 100, "unit": "g"},
+                    ],
+                },
+                headers={"Authorization": _FAKE_JWT},
+            )
+        body = r.json()
+        assert body["ok"] is True
+        updates = body["inventory_updates"]
+        assert len(updates) == 1
+        assert updates[0]["item_id"] == "batch-3"
+        assert updates[0]["action"] == "split_partial_consumption"
+        assert updates[0]["remaining_quantity"] == pytest.approx(400, abs=1)
+        assert updates[0]["remaining_item_id"] == "batch-3-remainder"
+
+    def test_item_deductions_invalid_item_id_skipped_gracefully(self, client):
+        """item_deductions with an item_id not in the household inventory is skipped gracefully."""
+
+        def get_side_effect(url, **kwargs):
+            if "spoonacular" in url:
+                return _mock_resp(200, RECIPE_INFO)
+            return _mock_resp(200, INVENTORY_ROWS)
+
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.api.recipes.requests.get", side_effect=get_side_effect),
+        ):
+            r = client.post(
+                "/recipes/100/consume",
+                json={
+                    "household_id": "hh-1",
+                    "servings": 2,
+                    "item_deductions": [
+                        # no such item in inventory
+                        {"item_id": "nonexistent-batch", "amount": 100, "unit": "g"},
+                    ],
+                },
+                headers={"Authorization": _FAKE_JWT},
+            )
+        body = r.json()
+        # Should succeed but with no inventory changes
+        assert body["ok"] is True
+        assert body["inventory_updates"] == []
+
+    def test_item_deductions_bypasses_name_matching(self, client):
+        """When item_deductions is provided, name-matching is bypassed entirely.
+
+        Send matched_ingredients with a name that would NOT match any inventory
+        item, but provide a valid item_deductions entry with a real item_id.
+        The deduction should succeed because item_deductions path doesn't name-match.
+        """
+
+        def get_side_effect(url, **kwargs):
+            if "spoonacular" in url:
+                return _mock_resp(200, RECIPE_INFO)
+            return _mock_resp(200, INVENTORY_ROWS)
+
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.api.recipes.requests.get", side_effect=get_side_effect),
+            patch("app.api.recipes.requests.patch", return_value=_mock_resp(200, [{}])),
+            patch(
+                "app.api.recipes.requests.post",
+                return_value=_mock_resp(201, [{"id": "batch-3-remainder"}]),
+            ),
+        ):
+            r = client.post(
+                "/recipes/100/consume",
+                json={
+                    "household_id": "hh-1",
+                    "servings": 2,
+                    # matched_ingredients has a name that would never match inventory
+                    "matched_ingredients": [
+                        {"name": "xyzzy-no-such-ingredient", "amount": 100, "unit": "g"}
+                    ],
+                    # but item_deductions has a valid batch ID
+                    "item_deductions": [
+                        {"item_id": "batch-3", "amount": 100, "unit": "g"},
+                    ],
+                },
+                headers={"Authorization": _FAKE_JWT},
+            )
+        body = r.json()
+        assert body["ok"] is True
+        # The deduction went through via item_deductions, not via name-matching
+        updates = body["inventory_updates"]
+        assert len(updates) == 1
+        assert updates[0]["item_id"] == "batch-3"
+
+    def test_item_deductions_empty_falls_back_to_name_matching(self, client):
+        """When item_deductions is absent or empty, the existing name-matching path is used."""
+        recipe = {
+            **RECIPE_INFO,
+            "extendedIngredients": [{"name": "flour", "amount": 500, "unit": "g"}],
+        }
+        inv = [INVENTORY_ROWS[2]]  # 500g flour
+
+        def get_side_effect(url, **kwargs):
+            if "spoonacular" in url:
+                return _mock_resp(200, recipe)
+            return _mock_resp(200, inv)
+
+        # No item_deductions field at all → falls back to name-matching
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.api.recipes.requests.get", side_effect=get_side_effect),
+            patch("app.api.recipes.requests.patch", return_value=_mock_resp(200, [{}])),
+        ):
+            r = client.post(
+                "/recipes/100/consume",
+                json={"household_id": "hh-1", "servings": 2},
+                headers={"Authorization": _FAKE_JWT},
+            )
+        body = r.json()
+        assert body["ok"] is True
+        updates = body["inventory_updates"]
+        # Name-matching should find flour and mark it consumed
+        assert len(updates) == 1
+        assert updates[0]["item_id"] == "batch-3"
+        assert updates[0]["action"] == "marked_consumed"
+
+        # Empty list also falls back to name-matching
+        with (
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.get_user_id", return_value="user-123"),
+            patch("app.main.get_user_role_in_household", return_value="member"),
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.SUPABASE_URL", "https://test.supabase.co"),
+            patch("app.api.recipes.requests.get", side_effect=get_side_effect),
+            patch("app.api.recipes.requests.patch", return_value=_mock_resp(200, [{}])),
+        ):
+            r2 = client.post(
+                "/recipes/100/consume",
+                json={"household_id": "hh-1", "servings": 2, "item_deductions": []},
+                headers={"Authorization": _FAKE_JWT},
+            )
+        body2 = r2.json()
+        assert body2["ok"] is True
+        updates2 = body2["inventory_updates"]
+        assert len(updates2) == 1
+        assert updates2[0]["item_id"] == "batch-3"

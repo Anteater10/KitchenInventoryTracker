@@ -1,16 +1,15 @@
 // mobile/app/recipes/[id].tsx
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { 
-  ActivityIndicator, 
-  ScrollView, 
-  Pressable, 
-  StyleSheet, 
-  View, 
-  Image, 
+import {
+  ActivityIndicator,
+  ScrollView,
+  Pressable,
+  StyleSheet,
+  View,
+  Image,
   Alert,
   Modal,
-  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemedText } from "@/components/themed-text";
@@ -20,17 +19,45 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/context/toast-context";
-import { normalizeIngredientName } from "@/utils/ingredientMatching";
+import {
+  normalizeUnit,
+  convertAmount,
+  formatServingLabel,
+  buildIngredientGroups,
+  recalcGroupTotals,
+  rescaleGroups,
+  getCompatibleUnits,
+  type DetailedIngredient,
+  type IngredientGroup,
+} from '@/utils/consumeHelpers';
+import InventoryItem from "@/components/inventoryitem";
 
-type DetailedIngredient = {
-  name?: string;
-  original?: string;
-  amount?: number | null;
-  unit?: string;
-};
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 
-type DraftIngredient = DetailedIngredient & {
-  manualAmountInput?: string;
+type ConsumeResponse = {
+  ok: boolean;
+  inventory_updates: {
+    item_id: string;
+    action: 'marked_consumed' | 'split_partial_consumption';
+    deducted_quantity: number;
+    unit: string;
+    remaining_quantity?: number;
+    remaining_item_id?: string;
+  }[];
+  ingredients_applied: {
+    ingredient: string;
+    fully_covered: boolean;
+    requested_amount: number;
+    requested_unit: string;
+  }[];
+  ingredients_skipped: {
+    ingredient: string;
+    reason: string;
+    needed_amount?: number;
+    unit?: string;
+  }[];
 };
 
 const getSingleParamValue = (value: string | string[] | undefined): string | undefined =>
@@ -85,7 +112,10 @@ export default function RecipeDetailsScreen() {
   const [selectedServings, setSelectedServings] = useState(1);
   const [consuming, setConsuming] = useState(false);
   const [consumeEditorVisible, setConsumeEditorVisible] = useState(false);
-  const [draftIngredients, setDraftIngredients] = useState<DraftIngredient[]>([]);
+  const [ingredientGroups, setIngredientGroups] = useState<IngredientGroup[]>([]);
+  const [modalView, setModalView] = useState<'review' | 'summary'>('review');
+  const [consumeSummary, setConsumeSummary] = useState<ConsumeResponse | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Record<number, boolean>>({});
 
   const missingToBuy = useMemo(() => parseStringArrayParam(missingIngredients), [missingIngredients]);
 
@@ -112,9 +142,9 @@ export default function RecipeDetailsScreen() {
         setError(null);
         // fetch live data from backend
         const response = await fetch(`${API_BASE_URL}/recipes/${id}/information`);
-        
+
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        
+
         const data = await response.json();
         if (data.ok && data.recipe) {
           setRecipe(data.recipe);
@@ -177,6 +207,15 @@ export default function RecipeDetailsScreen() {
     setSelectedServings((current) => Math.max(1, current + delta));
   };
 
+  const changeServingsInModal = (delta: number) => {
+    setSelectedServings((prev) => {
+      const next = Math.max(1, prev + delta);
+      const newScale = next / baseServings;
+      setIngredientGroups((prevGroups) => rescaleGroups(prevGroups, newScale));
+      return next;
+    });
+  };
+
   const openConsumeEditor = () => {
     const scaled = matchedIngredientsForConsume
       .map((entry) => ({
@@ -185,189 +224,107 @@ export default function RecipeDetailsScreen() {
           typeof entry.amount === 'number' && Number.isFinite(entry.amount)
             ? Number((entry.amount * servingScale).toFixed(3))
             : entry.amount,
-        manualAmountInput: '',
-      }))
-      .filter((entry) => inventoryAmountForIngredient(entry).status !== 'not_found');
-    setDraftIngredients(scaled);
+      }));
+    const groups = buildIngredientGroups(scaled, items, servingScale);
+    setIngredientGroups(groups);
+    setModalView('review');
+    setConsumeSummary(null);
     setConsumeEditorVisible(true);
   };
 
-  const removeDraftIngredient = (index: number) => {
-    setDraftIngredients((current) =>
-      current.filter((_, idx) => idx !== index),
-    );
-  };
-
-  const confirmRemoveDraftIngredient = (index: number) => {
-    Alert.alert(
-      'Remove ingredient?',
-      'Remove this ingredient from what you consumed?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => removeDraftIngredient(index),
-        },
-      ],
-    );
-  };
-
-  const updateDraftIngredientAmount = (index: number, nextAmount: string) => {
-    const sanitized = nextAmount.replace(',', '.');
-    setDraftIngredients((current) =>
-      current.map((entry, idx) => {
-        if (idx !== index) return entry;
-        const normalizedText = sanitized.trim();
-        if (!normalizedText) return { ...entry, amount: null, manualAmountInput: '' };
-        // Let users type in-progress decimals like "0." without clobbering input.
-        if (!/^\d*\.?\d*$/.test(normalizedText)) return { ...entry, manualAmountInput: nextAmount };
-        const parsed = Number(sanitized);
-        if (!Number.isFinite(parsed) || parsed < 0) return { ...entry, manualAmountInput: nextAmount };
-        return { ...entry, amount: Number(parsed.toFixed(3)), manualAmountInput: nextAmount };
+  // Toggle selection of a specific inventory item within a group
+  const toggleItemSelection = (groupIdx: number, itemIdx: number) => {
+    setIngredientGroups((prev) =>
+      prev.map((group, gi) => {
+        if (gi !== groupIdx) return group;
+        const updated = {
+          ...group,
+          matchedItems: group.matchedItems.map((mi, ii) =>
+            ii !== itemIdx ? mi : { ...mi, selected: !mi.selected, consumeAmount: mi.selected ? 0 : mi.consumeAmount || Math.min(group.scaledAmount, mi.item.quantity) },
+          ),
+        };
+        return recalcGroupTotals(updated);
       }),
     );
   };
 
-  const namesLikelyMatch = (a: string, b: string): boolean => {
-    if (!a || !b) return false;
-    if (a === b || a.includes(b) || b.includes(a)) return true;
-    const aWords = new Set(a.split(' ').filter(Boolean));
-    const bWords = new Set(b.split(' ').filter(Boolean));
-    for (const word of aWords) {
-      if (bWords.has(word)) return true;
-    }
-    return false;
+  // Update consume amount for a specific inventory item (text input)
+  const updateItemConsumeAmount = (groupIdx: number, itemIdx: number, text: string) => {
+    const sanitized = text.replace(',', '.');
+    setIngredientGroups((prev) =>
+      prev.map((group, gi) => {
+        if (gi !== groupIdx) return group;
+        const updated = {
+          ...group,
+          matchedItems: group.matchedItems.map((mi, ii) => {
+            if (ii !== itemIdx) return mi;
+            if (!sanitized.trim()) return { ...mi, consumeAmount: 0, consumeAmountInput: '' };
+            if (!/^\d*\.?\d*$/.test(sanitized.trim())) return { ...mi, consumeAmountInput: text };
+            const parsed = Number(sanitized);
+            if (!Number.isFinite(parsed) || parsed < 0) return { ...mi, consumeAmountInput: text };
+            const clamped = Math.min(parsed, mi.item.quantity);
+            return { ...mi, consumeAmount: Number(clamped.toFixed(3)), consumeAmountInput: text, selected: clamped > 0 };
+          }),
+        };
+        return recalcGroupTotals(updated);
+      }),
+    );
   };
 
-  const normalizeUnit = (unit: string | null | undefined): string => {
-    const raw = String(unit ?? '').trim().toLowerCase();
-    if (!raw) return '';
-    const map: Record<string, string> = {
-      each: 'ea',
-      item: 'ea',
-      items: 'ea',
-      piece: 'ea',
-      pieces: 'ea',
-      clove: 'ea',
-      cloves: 'ea',
-      teaspoons: 'tsp',
-      teaspoon: 'tsp',
-      tsps: 'tsp',
-      tablespoons: 'tbsp',
-      tablespoon: 'tbsp',
-      tbsps: 'tbsp',
-      'fl oz': 'fl_oz',
-      floz: 'fl_oz',
-      fluidounce: 'fl_oz',
-      fluidounces: 'fl_oz',
-      fluid_ounce: 'fl_oz',
-      fluid_ounces: 'fl_oz',
-      cups: 'cup',
-      pounds: 'lb',
-      pound: 'lb',
-      ounces: 'oz',
-      ounce: 'oz',
-      grams: 'g',
-      liters: 'l',
-      litres: 'l',
-      milliliters: 'ml',
-      millilitres: 'ml',
-    };
-    return map[raw] ?? raw;
+  // Increment/decrement consume amount with stepper buttons
+  const stepItemConsumeAmount = (groupIdx: number, itemIdx: number, delta: number) => {
+    setIngredientGroups((prev) =>
+      prev.map((group, gi) => {
+        if (gi !== groupIdx) return group;
+        const updated = {
+          ...group,
+          matchedItems: group.matchedItems.map((mi, ii) => {
+            if (ii !== itemIdx) return mi;
+            const next = Math.max(0, Math.min(mi.item.quantity, mi.consumeAmount + delta));
+            const rounded = Number(next.toFixed(3));
+            return { ...mi, consumeAmount: rounded, consumeAmountInput: '', selected: rounded > 0 };
+          }),
+        };
+        return recalcGroupTotals(updated);
+      }),
+    );
   };
 
-  const UNIT_TO_BASE: Record<string, { kind: 'vol' | 'mass' | 'each'; factor: number }> = {
-    g: { kind: 'mass', factor: 1 },
-    kg: { kind: 'mass', factor: 1000 },
-    oz: { kind: 'mass', factor: 28.349523125 },
-    lb: { kind: 'mass', factor: 453.59237 },
-    ml: { kind: 'vol', factor: 1 },
-    l: { kind: 'vol', factor: 1000 },
-    fl_oz: { kind: 'vol', factor: 29.5735295625 },
-    tsp: { kind: 'vol', factor: 4.92892159375 },
-    tbsp: { kind: 'vol', factor: 14.78676478125 },
-    cup: { kind: 'vol', factor: 236.5882365 },
-    ea: { kind: 'each', factor: 1 },
+  // Remove an entire ingredient group (skip this ingredient)
+  const removeIngredientGroup = (groupIdx: number) => {
+    Alert.alert(
+      'Skip ingredient?',
+      'Remove this ingredient from consumption?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Skip', style: 'destructive', onPress: () => setIngredientGroups((prev) => prev.filter((_, i) => i !== groupIdx)) },
+      ],
+    );
   };
 
-  const unitKind = (unit: string): 'vol' | 'mass' | 'each' | null => {
-    const normalized = normalizeUnit(unit);
-    return UNIT_TO_BASE[normalized]?.kind ?? null;
+  // Switch the display unit for a specific inventory item
+  const switchItemUnit = (groupIdx: number, itemIdx: number, newUnit: string) => {
+    setIngredientGroups((prev) =>
+      prev.map((group, gi) => {
+        if (gi !== groupIdx) return group;
+        return {
+          ...group,
+          matchedItems: group.matchedItems.map((mi, ii) =>
+            ii !== itemIdx ? mi : { ...mi, displayUnit: newUnit },
+          ),
+        };
+      }),
+    );
   };
 
-  const convertAmount = (amount: number, fromUnit: string, toUnit: string): number | null => {
-    const from = UNIT_TO_BASE[normalizeUnit(fromUnit)];
-    const to = UNIT_TO_BASE[normalizeUnit(toUnit)];
-    if (!from || !to) return null;
-    if (from.kind !== to.kind) return null;
-    const base = amount * from.factor;
-    return base / to.factor;
+  const handleSummaryDone = () => {
+    setConsumeEditorVisible(false);
+    setModalView('review');
+    setConsumeSummary(null);
+    setIngredientGroups([]);
   };
 
-  const areUnitsCompatible = (recipeUnit: string, inventoryUnit: string): boolean => {
-    const a = normalizeUnit(recipeUnit);
-    const b = normalizeUnit(inventoryUnit);
-    if (!a || !b) return true;
-    if (a === b) return true;
-    return unitKind(a) !== null && unitKind(a) === unitKind(b);
-  };
-
-  const inventoryAmountForIngredient = (
-    ingredient: DetailedIngredient,
-  ):
-    | { status: 'ok'; amount: number; displayUnit: string }
-    | { status: 'unit_mismatch'; inventorySummary: string; recipeUnit: string; inventoryUnits: string[] }
-    | { status: 'not_found'; recipeUnit: string } => {
-    const ingredientName = normalizeIngredientName(ingredient.name || ingredient.original || '');
-    const ingredientUnit = normalizeUnit(String(ingredient.unit ?? '').trim().toLowerCase());
-    if (!ingredientName) return { status: 'not_found', recipeUnit: ingredientUnit };
-
-    let total = 0;
-    let nameMatched = false;
-    let unitCompatibleMatch = false;
-    const totalsByUnit = new Map<string, number>();
-    for (const item of items) {
-      const itemName = normalizeIngredientName(item.name);
-      const itemUnit = normalizeUnit(String(item.unit ?? '').trim().toLowerCase());
-      if (!namesLikelyMatch(ingredientName, itemName)) continue;
-      nameMatched = true;
-      totalsByUnit.set(itemUnit || 'ea', Number(totalsByUnit.get(itemUnit || 'ea') ?? 0) + Number(item.quantity ?? 0));
-      if (!areUnitsCompatible(ingredientUnit, itemUnit)) continue;
-      const itemQty = Number(item.quantity ?? 0);
-      if (!Number.isFinite(itemQty)) continue;
-      let normalizedQty = itemQty;
-      if (ingredientUnit && itemUnit && ingredientUnit !== itemUnit) {
-        const converted = convertAmount(itemQty, itemUnit, ingredientUnit);
-        if (converted === null) continue;
-        normalizedQty = converted;
-      }
-      unitCompatibleMatch = true;
-      total += normalizedQty;
-    }
-    if (unitCompatibleMatch) {
-      return {
-        status: 'ok',
-        amount: Number.isFinite(total) ? total : 0,
-        displayUnit: ingredientUnit || 'ea',
-      };
-    }
-    if (nameMatched) {
-      const inventoryUnits = Array.from(totalsByUnit.keys()).filter(Boolean);
-      const summary = Array.from(totalsByUnit.entries())
-        .map(([unit, qty]) => `${formatAmount(qty)} ${unit || 'ea'}`)
-        .join(', ');
-      return {
-        status: 'unit_mismatch',
-        inventorySummary: summary || 'unknown amount',
-        recipeUnit: ingredientUnit || 'recipe unit',
-        inventoryUnits,
-      };
-    }
-    return { status: 'not_found', recipeUnit: ingredientUnit || 'recipe unit' };
-  };
-
-  const consumeRecipe = async (selectedIngredients: DraftIngredient[]) => {
+  const consumeRecipe = async () => {
     if (!id) return;
     if (!householdId) {
       showToast('Select a household before updating inventory.', 'error');
@@ -377,51 +334,53 @@ export default function RecipeDetailsScreen() {
       showToast('Please sign in again to update inventory.', 'error');
       return;
     }
-    const preparedIngredients: DetailedIngredient[] = selectedIngredients.map((entry) => {
-      const snapshot = inventoryAmountForIngredient(entry);
-      if (snapshot.status === 'unit_mismatch' && snapshot.inventoryUnits.length === 1) {
+
+    // Aggregate per-ingredient: sum selected amounts converted to recipe unit
+    const cleanedIngredients: DetailedIngredient[] = ingredientGroups
+      .map((group) => {
+        const totalSelected = group.matchedItems
+          .filter((mi) => mi.selected && mi.consumeAmount > 0)
+          .reduce((sum, mi) => {
+            const itemUnit = normalizeUnit(mi.item.unit);
+            const recipeUnit = normalizeUnit(group.ingredient.unit);
+            if (!recipeUnit || !itemUnit || recipeUnit === itemUnit) {
+              return sum + mi.consumeAmount;
+            }
+            const inRecipeUnit = convertAmount(mi.consumeAmount, itemUnit, recipeUnit);
+            return sum + (inRecipeUnit ?? mi.consumeAmount);
+          }, 0);
         return {
-          name: entry.name,
-          original: entry.original,
-          amount: entry.amount,
-          unit: snapshot.inventoryUnits[0],
+          name: group.ingredient.name,
+          original: group.ingredient.original,
+          amount: Number(totalSelected.toFixed(3)),
+          unit: group.ingredient.unit,
         };
-      }
-      return {
-        name: entry.name,
-        original: entry.original,
-        unit: entry.unit,
-        amount: entry.amount,
-      };
-    });
-
-    const hasAmbiguousUnitMismatch = selectedIngredients.some((entry) => {
-      const snapshot = inventoryAmountForIngredient(entry);
-      return snapshot.status === 'unit_mismatch' && snapshot.inventoryUnits.length !== 1;
-    });
-    if (hasAmbiguousUnitMismatch) {
-      showToast('Some items match multiple inventory units. Remove those rows or normalize their inventory units first.', 'error');
-      return;
-    }
-
-    const hasMissingManualInputs = selectedIngredients.some((entry) => {
-      const snapshot = inventoryAmountForIngredient(entry);
-      return snapshot.status !== 'ok' && (!entry.manualAmountInput || entry.manualAmountInput.trim().length === 0);
-    });
-    if (hasMissingManualInputs) {
-      showToast('Enter a manual amount for each row requiring manual confirm, or delete that row.', 'error');
-      return;
-    }
-
-    const cleanedIngredients: DetailedIngredient[] = preparedIngredients.filter(
-        (entry) =>
-          ((entry.name ?? '').length > 0 || (entry.original ?? '').length > 0) &&
-          typeof entry.amount === 'number' &&
-          Number.isFinite(entry.amount) &&
-          entry.amount > 0,
+      })
+      .filter((entry) =>
+        ((entry.name ?? '').length > 0 || (entry.original ?? '').length > 0) &&
+        typeof entry.amount === 'number' &&
+        Number.isFinite(entry.amount) &&
+        entry.amount > 0,
       );
-    if (cleanedIngredients.length === 0) {
-      showToast('Add at least one ingredient to update inventory.', 'error');
+
+    // Build per-item deductions: one entry per selected inventory batch with its
+    // native unit and exact amount the user chose. The backend will deduct exactly
+    // these batch IDs + amounts without re-matching by name.
+    const itemDeductions: { item_id: string; amount: number; unit: string }[] = [];
+    for (const group of ingredientGroups) {
+      for (const mi of group.matchedItems) {
+        if (mi.selected && mi.consumeAmount > 0) {
+          itemDeductions.push({
+            item_id: mi.item.id,
+            amount: mi.consumeAmount,
+            unit: mi.item.unit ?? 'ea',
+          });
+        }
+      }
+    }
+
+    if (itemDeductions.length === 0) {
+      showToast('Select at least one ingredient to update inventory.', 'error');
       return;
     }
     try {
@@ -434,9 +393,9 @@ export default function RecipeDetailsScreen() {
         },
         body: JSON.stringify({
           household_id: householdId,
-          // Use base servings so ingredient amounts in the popup are treated as exact deductions.
           servings: baseServings,
-          matched_ingredients: cleanedIngredients,
+          matched_ingredients: cleanedIngredients,  // kept for backward compat / summary display
+          item_deductions: itemDeductions,           // per-batch deductions honoured by backend
         }),
       });
       const data = await response.json();
@@ -444,16 +403,10 @@ export default function RecipeDetailsScreen() {
         throw new Error(data?.message || 'Failed to update inventory');
       }
 
+      setConsumeSummary(data as ConsumeResponse);
+      setModalView('summary');
       await refreshInventory();
       invalidateStats();
-      const consumedCount = Array.isArray(data.inventory_updates) ? data.inventory_updates.length : 0;
-      showToast(
-        consumedCount > 0
-          ? `Marked ${consumedCount} inventory items as consumed.`
-          : 'No matching inventory items were consumed.',
-        consumedCount > 0 ? 'success' : 'info',
-      );
-      setConsumeEditorVisible(false);
     } catch (e: any) {
       showToast(e?.message || 'Could not update inventory. Try again in a moment.', 'error');
     } finally {
@@ -488,15 +441,20 @@ export default function RecipeDetailsScreen() {
         .filter((s: string) => s.trim().length > 0)
     : [];
 
+  const hasSelectedIngredients = ingredientGroups.some((g) =>
+    g.matchedItems.some((mi) => mi.selected && mi.consumeAmount > 0),
+  );
+  const allFulfilled = ingredientGroups.length > 0 && ingredientGroups.every((g) => g.status === 'fulfilled');
+
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
-      
+
       <View style={styles.backButtonContainer}>
-        <Pressable 
-          onPress={() => router.back()} 
+        <Pressable
+          onPress={() => router.back()}
           style={({ pressed }) => [
-            styles.backCircle, 
+            styles.backCircle,
             { backgroundColor: colorScheme === 'dark' ? '#2C2C2E' : '#FFFFFF' },
             pressed && { opacity: 0.7 }
           ]}
@@ -507,16 +465,16 @@ export default function RecipeDetailsScreen() {
 
       <ScrollView bounces={true} contentContainerStyle={styles.scrollContent}>
         {recipe.image && (
-          <Image 
-            source={{ uri: recipe.image }} 
-            style={styles.heroImage} 
+          <Image
+            source={{ uri: recipe.image }}
+            style={styles.heroImage}
             resizeMode="cover"
           />
         )}
 
         <View style={styles.textContainer}>
           <ThemedText type="title" style={styles.title}>{recipe.title}</ThemedText>
-          
+
           <View style={styles.pillRow}>
             <View style={styles.pill}>
               <ThemedText style={styles.pillLabel}>TIME</ThemedText>
@@ -638,140 +596,245 @@ export default function RecipeDetailsScreen() {
         visible={consumeEditorVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setConsumeEditorVisible(false)}
+        onRequestClose={() => {
+          if (modalView === 'summary') {
+            handleSummaryDone();
+          } else {
+            setConsumeEditorVisible(false);
+            setModalView('review');
+          }
+        }}
       >
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colorScheme === 'dark' ? '#1C1C1E' : '#FFF' }]}>
-            <ThemedText style={styles.modalTitle}>Review Inventory Updates</ThemedText>
-            <ThemedText style={styles.modalSubtitle}>
-              Confirm what you are consuming with this recipe. Left of {'->'} is current inventory. Right is inventory after cooking.
-            </ThemedText>
 
-            <ScrollView style={styles.modalList} contentContainerStyle={{ paddingBottom: 8 }}>
-              {draftIngredients.length > 0 ? (
-                draftIngredients.map((ingredient, idx) => {
-                  const consumeAmount = Number(ingredient.amount ?? 0);
-                  const inventorySnapshot = inventoryAmountForIngredient(ingredient);
-                  const name = ingredient.name || ingredient.original || 'Ingredient';
-                  const unit = ingredient.unit ? ` ${ingredient.unit}` : '';
-                  const isManualConfirmRow = inventorySnapshot.status !== 'ok';
-                  const statusText =
-                    inventorySnapshot.status === 'unit_mismatch'
-                      ? `Inventory has ${inventorySnapshot.inventorySummary}; recipe expects ${formatAmount(Math.max(0, consumeAmount))} ${inventorySnapshot.recipeUnit}.`
-                      : inventorySnapshot.status === 'not_found'
-                        ? `No matching inventory item found; recipe expects ${formatAmount(Math.max(0, consumeAmount))} ${inventorySnapshot.recipeUnit}.`
-                        : null;
-                  const fromToText =
-                    inventorySnapshot.status === 'ok'
-                      ? `${formatAmount(inventorySnapshot.amount)} ${inventorySnapshot.displayUnit} -> ${formatAmount(Math.max(0, inventorySnapshot.amount - consumeAmount))} ${inventorySnapshot.displayUnit}`
-                      : `?${unit} -> ?${unit}`;
-                  const manualPlaceholder =
-                    inventorySnapshot.status === 'unit_mismatch'
-                      ? inventorySnapshot.inventoryUnits.length === 1
-                        ? `Amount in ${inventorySnapshot.inventoryUnits[0]}`
-                        : 'Amount (ambiguous inventory unit)'
-                      : `Amount in ${ingredient.unit || 'recipe unit'}`;
-                  const manualHelp =
-                    inventorySnapshot.status === 'unit_mismatch'
-                      ? inventorySnapshot.inventoryUnits.length === 1
-                        ? `Convert from recipe unit (${inventorySnapshot.recipeUnit}) to inventory unit (${inventorySnapshot.inventoryUnits[0]}) before confirming.`
-                        : 'Multiple inventory units found for this ingredient. Delete this row or normalize inventory units first.'
-                      : inventorySnapshot.status === 'not_found'
-                        ? 'No inventory row exists for this ingredient. Keep or delete this row based on what you actually cooked.'
-                        : null;
-                  return (
-                    <View
-                      key={`${name}-${idx}`}
-                      style={[
-                        styles.modalIngredientRow,
-                        {
-                          borderColor:
-                            colorScheme === 'dark'
-                              ? 'rgba(255,255,255,0.16)'
-                              : 'rgba(75,85,99,0.22)',
-                          backgroundColor:
-                            colorScheme === 'dark'
-                              ? 'rgba(255,255,255,0.04)'
-                              : 'rgba(17,24,39,0.03)',
-                        },
-                      ]}
-                    >
-                      <View style={styles.modalIngredientHeader}>
-                        <ThemedText style={styles.modalIngredientName}>{name}</ThemedText>
-                        <Pressable
-                          onPress={() => confirmRemoveDraftIngredient(idx)}
-                          style={({ pressed }) => [styles.deleteIngredientButton, pressed && { opacity: 0.7 }]}
-                        >
-                          <Ionicons name="trash-outline" size={18} color="#EF4444" />
-                        </Pressable>
-                      </View>
-                      <ThemedText style={styles.modalAmountText}>{fromToText}</ThemedText>
-                      {statusText ? (
-                        <>
-                          <ThemedText style={styles.modalStatusText}>{statusText}</ThemedText>
-                          <View style={styles.manualEditRow}>
-                            <ThemedText style={styles.manualEditLabel}>Enter converted consume amount</ThemedText>
-                            <TextInput
-                              value={ingredient.manualAmountInput ?? ''}
-                              onChangeText={(text) => updateDraftIngredientAmount(idx, text)}
-                              keyboardType="decimal-pad"
-                              placeholder={manualPlaceholder}
-                              placeholderTextColor="#8E8E93"
-                              style={[
-                                styles.manualEditInput,
-                                { color: '#8E8E93' },
-                              ]}
-                            />
-                          </View>
-                        </>
-                      ) : null}
-                      {isManualConfirmRow && manualHelp ? (
-                        <ThemedText style={styles.manualHelpText}>
-                          {manualHelp}
-                        </ThemedText>
-                      ) : null}
+            {/* SUMMARY VIEW — COOK-04 */}
+            {modalView === 'summary' && consumeSummary ? (
+              <>
+                <ThemedText style={[styles.modalTitle, { flex: 0, marginBottom: 8 }]}>Consumption Summary</ThemedText>
+                <ScrollView style={styles.modalList} contentContainerStyle={{ paddingBottom: 8 }}>
+                  {consumeSummary.ingredients_applied.map((item, idx) => (
+                    <View key={`applied-${idx}`} style={styles.summaryRow}>
+                      <ThemedText style={styles.summaryIngredientName}>{item.ingredient}</ThemedText>
+                      <ThemedText style={styles.summaryDetail}>
+                        Used {formatAmount(item.requested_amount)} {item.requested_unit}
+                        {item.fully_covered ? '' : ' (partial — not fully covered)'}
+                      </ThemedText>
                     </View>
-                  );
-                })
-              ) : (
-                <ThemedText style={styles.modalEmptyText}>
-                  No ingredients selected for consumption.
-                </ThemedText>
-              )}
-            </ScrollView>
+                  ))}
 
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setConsumeEditorVisible(false)}
-                style={({ pressed }) => [
-                  styles.modalCancelButton,
-                  {
-                    borderColor:
-                      colorScheme === 'dark'
-                        ? 'rgba(255,255,255,0.16)'
-                        : 'rgba(75,85,99,0.22)',
-                    backgroundColor:
-                      colorScheme === 'dark'
-                        ? 'rgba(255,255,255,0.04)'
-                        : 'rgba(17,24,39,0.03)',
-                  },
-                  pressed && { opacity: 0.8 },
-                ]}
-              >
-                <ThemedText style={styles.modalCancelText}>Cancel</ThemedText>
-              </Pressable>
-              <Pressable
-                onPress={() => consumeRecipe(draftIngredients)}
-                disabled={consuming}
-                style={({ pressed }) => [
-                  styles.modalSaveButton,
-                  consuming && styles.consumeButtonDisabled,
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                <ThemedText style={styles.modalSaveText}>{consuming ? 'Confirming...' : 'Confirm'}</ThemedText>
-              </Pressable>
-            </View>
+                  {consumeSummary.inventory_updates.length > 0 && (
+                    <View style={styles.summarySection}>
+                      <ThemedText style={styles.summarySectionHeader}>Inventory Changes</ThemedText>
+                      {consumeSummary.inventory_updates.map((update, idx) => (
+                        <ThemedText key={`update-${idx}`} style={styles.summaryUpdateText}>
+                          {update.action === 'split_partial_consumption'
+                            ? `Deducted ${formatAmount(update.deducted_quantity)} ${update.unit}, ${formatAmount(update.remaining_quantity ?? 0)} ${update.unit} remaining`
+                            : `Fully consumed ${formatAmount(update.deducted_quantity)} ${update.unit}`}
+                        </ThemedText>
+                      ))}
+                    </View>
+                  )}
+
+                  {consumeSummary.ingredients_skipped.length > 0 && (
+                    <View style={styles.summarySection}>
+                      <ThemedText style={styles.summarySectionHeader}>Not consumed</ThemedText>
+                      {consumeSummary.ingredients_skipped.map((item, idx) => (
+                        <ThemedText key={`skipped-${idx}`} style={styles.summarySkippedText}>
+                          {item.ingredient} — {item.reason.replace(/_/g, ' ')}
+                        </ThemedText>
+                      ))}
+                    </View>
+                  )}
+                </ScrollView>
+                <View style={styles.modalActions}>
+                  <Pressable
+                    onPress={handleSummaryDone}
+                    style={({ pressed }) => [styles.modalSaveButton, pressed && { opacity: 0.85 }]}
+                  >
+                    <ThemedText style={styles.modalSaveText}>Done</ThemedText>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                {/* Modal header with serving controls */}
+                <View style={styles.modalHeader}>
+                  <ThemedText style={styles.modalTitle}>
+                    {formatServingLabel(selectedServings, baseServings)}
+                  </ThemedText>
+                  <View style={styles.servingControls}>
+                    <Pressable
+                      onPress={() => changeServingsInModal(-1)}
+                      disabled={selectedServings <= 1}
+                      style={({ pressed }) => [styles.servingButton, pressed && { opacity: 0.7 }]}
+                    >
+                      <Ionicons
+                        name="remove-circle-outline"
+                        size={28}
+                        color={selectedServings <= 1 ? '#999' : Colors.light.tint}
+                      />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => changeServingsInModal(1)}
+                      style={({ pressed }) => [styles.servingButton, pressed && { opacity: 0.7 }]}
+                    >
+                      <Ionicons name="add-circle-outline" size={28} color={Colors.light.tint} />
+                    </Pressable>
+                  </View>
+                </View>
+
+                <ScrollView style={styles.modalList} contentContainerStyle={{ paddingBottom: 8 }}>
+                  {ingredientGroups.length === 0 && (
+                    <ThemedText style={styles.modalEmptyText}>
+                      No ingredients selected for consumption.
+                    </ThemedText>
+                  )}
+
+                  {allFulfilled && (
+                    <View style={styles.quickConfirmBanner}>
+                      <Ionicons name="checkmark-circle" size={24} color="#34C759" />
+                      <ThemedText style={styles.quickConfirmText}>
+                        All {ingredientGroups.length} ingredients matched! Adjust amounts if needed, then tap Confirm.
+                      </ThemedText>
+                    </View>
+                  )}
+
+                  {ingredientGroups.map((group, groupIdx) => {
+                    const name = group.ingredient.name || group.ingredient.original || 'Ingredient';
+                    const unit = group.ingredient.unit || '';
+                    const statusColor = group.status === 'fulfilled' ? '#34C759'
+                      : group.status === 'partial' ? '#F97316'
+                      : group.status === 'unit_mismatch' ? '#EAB308'
+                      : '#EF4444';
+                    const progressPct = group.scaledAmount > 0
+                      ? Math.min(100, (group.totalSelectedInRecipeUnit / group.scaledAmount) * 100)
+                      : 0;
+
+                    return (
+                      <View key={`group-${name}-${groupIdx}`} style={[styles.ingredientGroupContainer, {
+                        borderColor: colorScheme === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(75,85,99,0.18)',
+                      }]}>
+                        {/* Ingredient header — pressable to collapse/expand */}
+                        <View style={styles.ingredientGroupHeader}>
+                          <Pressable
+                            onPress={() => setExpandedGroups(prev => ({ ...prev, [groupIdx]: !prev[groupIdx] }))}
+                            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                          >
+                            <Ionicons
+                              name={expandedGroups[groupIdx] ? 'chevron-down' : 'chevron-forward'}
+                              size={16}
+                              color={colorScheme === 'dark' ? '#9CA3AF' : '#6B7280'}
+                            />
+                            <View style={{ flex: 1 }}>
+                              <ThemedText style={styles.ingredientGroupName}>{name}</ThemedText>
+                              <View style={styles.ingredientGroupProgress}>
+                                <ThemedText style={[styles.ingredientGroupProgressText, { color: statusColor }]}>
+                                  {formatAmount(group.totalSelectedInRecipeUnit)} of {formatAmount(group.scaledAmount)} {unit} selected
+                                </ThemedText>
+                                <View style={[styles.progressBar, { backgroundColor: colorScheme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
+                                  <View style={[styles.progressBarFill, { width: `${progressPct}%`, backgroundColor: statusColor }]} />
+                                </View>
+                              </View>
+                            </View>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => removeIngredientGroup(groupIdx)}
+                            style={({ pressed }) => [styles.deleteIngredientButton, pressed && { opacity: 0.7 }]}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Ionicons name="close-circle-outline" size={18} color="#8E8E93" />
+                          </Pressable>
+                        </View>
+
+                        {/* Matched inventory cards — collapsible */}
+                        {expandedGroups[groupIdx] && (group.matchedItems.length > 0 ? (
+                          group.matchedItems.map((mi, itemIdx) => {
+                            const nativeUnit = mi.item.unit ?? '';
+                            const displayUnit = mi.displayUnit ?? nativeUnit;
+                            const needsConvert = displayUnit && nativeUnit && displayUnit !== nativeUnit;
+                            const displayAmount = needsConvert
+                              ? (convertAmount(mi.consumeAmount, nativeUnit, displayUnit) ?? mi.consumeAmount)
+                              : mi.consumeAmount;
+                            const displayMax = needsConvert
+                              ? (convertAmount(mi.item.quantity, nativeUnit, displayUnit) ?? mi.item.quantity)
+                              : mi.item.quantity;
+                            const compatible = getCompatibleUnits(nativeUnit);
+                            return (
+                            <View key={`item-${mi.item.id}-${itemIdx}`} style={styles.inventoryCardWrapper}>
+                              <InventoryItem
+                                item={mi.item}
+                                onPress={() => toggleItemSelection(groupIdx, itemIdx)}
+                                consumeMode={{
+                                  amount: Number(displayAmount.toFixed(2)),
+                                  maxAmount: Number(displayMax.toFixed(2)),
+                                  unit: displayUnit,
+                                  compatibleUnits: compatible.length > 1 ? compatible : undefined,
+                                  onUnitChange: compatible.length > 1 ? (u) => switchItemUnit(groupIdx, itemIdx, u) : undefined,
+                                  onAmountChange: (text) => {
+                                    if (!needsConvert) { updateItemConsumeAmount(groupIdx, itemIdx, text); return; }
+                                    const parsed = parseFloat(text.replace(',', '.'));
+                                    if (isNaN(parsed)) { updateItemConsumeAmount(groupIdx, itemIdx, text); return; }
+                                    const inNative = convertAmount(parsed, displayUnit, nativeUnit) ?? parsed;
+                                    updateItemConsumeAmount(groupIdx, itemIdx, String(Number(inNative.toFixed(3))));
+                                  },
+                                  onStep: (delta) => {
+                                    if (!needsConvert) { stepItemConsumeAmount(groupIdx, itemIdx, delta); return; }
+                                    const stepInNative = convertAmount(delta, displayUnit, nativeUnit) ?? delta;
+                                    stepItemConsumeAmount(groupIdx, itemIdx, stepInNative);
+                                  },
+                                  selected: mi.selected,
+                                }}
+                              />
+                            </View>
+                            );
+                          })
+                        ) : (
+                          <View style={styles.noMatchContainer}>
+                            <Ionicons name="alert-circle-outline" size={18} color="#EF4444" />
+                            <ThemedText style={styles.noMatchText}>Not in inventory</ThemedText>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+
+                <View style={styles.modalActions}>
+                  <Pressable
+                    onPress={() => {
+                      setConsumeEditorVisible(false);
+                      setModalView('review');
+                    }}
+                    style={({ pressed }) => [
+                      styles.modalCancelButton,
+                      {
+                        borderColor: colorScheme === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(75,85,99,0.22)',
+                        backgroundColor: colorScheme === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(17,24,39,0.03)',
+                      },
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <ThemedText style={styles.modalCancelText}>Cancel</ThemedText>
+                  </Pressable>
+                  <Pressable
+                    onPress={consumeRecipe}
+                    disabled={consuming || !hasSelectedIngredients}
+                    style={({ pressed }) => [
+                      styles.modalSaveButton,
+                      (consuming || !hasSelectedIngredients) && styles.consumeButtonDisabled,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    {consuming ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                      <ThemedText style={styles.modalSaveText}>Confirm</ThemedText>
+                    )}
+                  </Pressable>
+                </View>
+              </>
+            )}
           </View>
         </View>
       </Modal>
@@ -802,22 +865,22 @@ const styles = StyleSheet.create({
   },
   heroImage: {
     width: '100%',
-    height: 340, 
+    height: 340,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
     backgroundColor: '#ccc',
   },
   scrollContent: { paddingBottom: 100 },
-  textContainer: { 
+  textContainer: {
     padding: 24,
-    marginTop: -10, 
+    marginTop: -10,
   },
   title: { fontSize: 28, lineHeight: 34, fontWeight: 'bold' },
-  pillRow: { 
-    flexDirection: 'row', 
-    gap: 8, 
-    marginTop: 16, 
-    marginBottom: 8 
+  pillRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+    marginBottom: 8
   },
   pill: {
     flexDirection: 'row',
@@ -828,22 +891,22 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     gap: 6,
   },
-  pillLabel: { 
-    fontSize: 9, 
-    fontWeight: '800', 
-    opacity: 0.4, 
-    letterSpacing: 0.5 
+  pillLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    opacity: 0.4,
+    letterSpacing: 0.5
   },
-  pillValue: { 
-    fontSize: 13, 
-    fontWeight: '700' 
+  pillValue: {
+    fontSize: 13,
+    fontWeight: '700'
   },
-  sectionHeader: { 
-    fontSize: 20, 
-    fontWeight: 'bold', 
-    marginTop: 32, 
+  sectionHeader: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginTop: 32,
     marginBottom: 16,
-    color: Colors.light.tint, 
+    color: Colors.light.tint,
   },
   servingsSection: {
     marginTop: 20,
@@ -920,16 +983,16 @@ const styles = StyleSheet.create({
   ingredientRow: { flexDirection: 'row', marginBottom: 8 },
   bullet: { marginRight: 8, color: Colors.light.tint, fontWeight: 'bold' },
   stepRow: { flexDirection: 'row', marginBottom: 16, gap: 12 },
-  stepNumber: { 
-    fontSize: 14, 
-    fontWeight: 'bold', 
-    color: Colors.light.tint, 
-    backgroundColor: 'rgba(37,99,235,0.1)', 
-    width: 24, 
-    height: 24, 
-    borderRadius: 12, 
-    textAlign: 'center', 
-    lineHeight: 24 
+  stepNumber: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: Colors.light.tint,
+    backgroundColor: 'rgba(37,99,235,0.1)',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    textAlign: 'center',
+    lineHeight: 24
   },
   bodyText: { fontSize: 16, lineHeight: 24, opacity: 0.8, flex: 1 },
   errorText: { marginBottom: 20, opacity: 0.7 },
@@ -946,9 +1009,24 @@ const styles = StyleSheet.create({
     maxHeight: '94%',
     minHeight: '80%',
   },
+  // Modal header with serving controls — COOK-03
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  servingControls: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  servingButton: {
+    padding: 4,
+  },
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
+    flex: 1,
   },
   modalSubtitle: {
     marginTop: 4,
@@ -964,64 +1042,74 @@ const styles = StyleSheet.create({
   modalList: {
     flex: 1,
   },
-  modalIngredientRow: {
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 8,
-  },
-  modalIngredientHeader: {
+  // Quick-confirm banner — COOK-01
+  quickConfirmBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
+    padding: 12,
+    backgroundColor: 'rgba(52, 199, 89, 0.12)',
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  quickConfirmText: {
+    fontSize: 15,
+    flex: 1,
+  },
+  ingredientGroupContainer: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 8,
     marginBottom: 6,
   },
-  modalIngredientName: {
-    fontSize: 14,
-    fontWeight: '600',
+  ingredientGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
-  modalAmountText: {
+  ingredientGroupName: {
     fontSize: 14,
-    fontWeight: '600',
-    opacity: 0.85,
+    fontWeight: '700',
   },
-  modalStatusText: {
-    marginTop: 4,
+  ingredientGroupProgress: {
+    marginTop: 2,
+    gap: 2,
+  },
+  ingredientGroupProgressText: {
     fontSize: 12,
-    color: '#F97316',
     fontWeight: '600',
   },
-  manualEditRow: {
-    marginTop: 8,
+  progressBar: {
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  progressBarFill: {
+    height: '100%',
+    borderRadius: 2,
+  },
+  inventoryCardWrapper: {
+    marginBottom: 2,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  noMatchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
-  },
-  manualEditLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    opacity: 0.8,
-  },
-  manualEditInput: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(249,115,22,0.5)',
-    borderRadius: 9,
-    paddingHorizontal: 10,
     paddingVertical: 8,
-    fontSize: 14,
-    color: '#111827',
-    backgroundColor: 'rgba(249,115,22,0.08)',
+    paddingHorizontal: 4,
   },
-  manualHelpText: {
-    marginTop: 6,
-    fontSize: 11,
-    opacity: 0.7,
-    lineHeight: 15,
+  noMatchText: {
+    fontSize: 13,
+    color: '#EF4444',
+    fontWeight: '600',
   },
   deleteIngredientButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(239,68,68,0.45)',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1052,9 +1140,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 10,
     backgroundColor: Colors.light.tint,
+    minWidth: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalSaveText: {
     color: '#fff',
     fontWeight: '700',
+  },
+  // Summary view styles — COOK-04
+  summaryRow: {
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(150,150,150,0.2)',
+  },
+  summaryIngredientName: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  summaryDetail: {
+    fontSize: 13,
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  summarySection: {
+    marginTop: 16,
+  },
+  summarySectionHeader: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  summaryUpdateText: {
+    fontSize: 13,
+    color: '#8E8E93',
+    marginBottom: 4,
+  },
+  summarySkippedText: {
+    fontSize: 13,
+    color: '#FF9500',
+    marginBottom: 4,
   },
 });

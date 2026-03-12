@@ -5,7 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { File } from "expo-file-system";
 import { supabase } from "@/lib/supabase";
-import { avatarUrlToRenderUrl } from "@/lib/avatar";
+import { avatarUrlToRenderUrl, invalidateAvatarCache } from "@/lib/avatar";
 import { useAuth } from "@/context/auth-context";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -198,6 +198,7 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
       });
       if (error) throw error;
 
+      invalidateAvatarCache(previousAvatar);
       setAvatarUrl(path);
 
       const { error: profileError } = await supabase

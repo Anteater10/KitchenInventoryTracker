@@ -1,11 +1,12 @@
 /**
  * Logic-level tests for the FAB menu state machine.
  *
- * Tests cover all four FAB requirements:
- *   FAB-01: Normal tap navigates to inventory add
- *   FAB-02: Long-press opens FAB menu (fires haptic)
+ * Tests cover all FAB requirements:
+ *   FAB-01: Tap opens/closes FAB menu
+ *   FAB-02: Manual Add option navigates to inventory add form
  *   FAB-03: Scan option dispatches correct camera mode
  *   FAB-04: Dismiss (backdrop press) closes FAB menu
+ *   FAB-05: Light haptic on open, Medium haptic on option select
  *
  * Pure logic, no JSX.
  */
@@ -21,16 +22,9 @@ jest.mock("expo-haptics", () => ({
 
 import * as Haptics from "expo-haptics";
 
-// Mirror the helper used by the Add tab button
-function fireAddButtonHaptic() {
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-}
-
-// FAB menu handlers factory — inline definition for RED phase
-// This will be extracted to a separate module in GREEN phase
+// FAB menu handlers factory
 type FabMenuCallbacks = {
-  onTap: () => void;
+  onNavigateAdd: () => void;
   onOpen: () => void;
   onClose: () => void;
   onScan: (mode: "barcode" | "receipt") => void;
@@ -38,8 +32,11 @@ type FabMenuCallbacks = {
 
 export function createFabMenuHandlers(callbacks: FabMenuCallbacks) {
   return {
-    handleTap: () => callbacks.onTap(),
-    handleLongPress: () => callbacks.onOpen(),
+    handleTap: () => callbacks.onOpen(),
+    handleManualAdd: () => {
+      callbacks.onClose();
+      callbacks.onNavigateAdd();
+    },
     closeFabMenu: () => callbacks.onClose(),
     handleScanOption: (mode: "barcode" | "receipt") => {
       callbacks.onClose();
@@ -49,7 +46,7 @@ export function createFabMenuHandlers(callbacks: FabMenuCallbacks) {
 }
 
 describe("createFabMenuHandlers", () => {
-  let onTap: jest.Mock;
+  let onNavigateAdd: jest.Mock;
   let onOpen: jest.Mock;
   let onClose: jest.Mock;
   let onScan: jest.Mock;
@@ -57,31 +54,36 @@ describe("createFabMenuHandlers", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    onTap = jest.fn();
+    onNavigateAdd = jest.fn();
     onOpen = jest.fn();
     onClose = jest.fn();
     onScan = jest.fn();
-    handlers = createFabMenuHandlers({ onTap, onOpen, onClose, onScan });
+    handlers = createFabMenuHandlers({
+      onNavigateAdd,
+      onOpen,
+      onClose,
+      onScan,
+    });
   });
 
-  it("returns an object with handleTap, handleLongPress, closeFabMenu, and handleScanOption", () => {
+  it("returns an object with handleTap, handleManualAdd, closeFabMenu, and handleScanOption", () => {
     expect(typeof handlers.handleTap).toBe("function");
-    expect(typeof handlers.handleLongPress).toBe("function");
+    expect(typeof handlers.handleManualAdd).toBe("function");
     expect(typeof handlers.closeFabMenu).toBe("function");
     expect(typeof handlers.handleScanOption).toBe("function");
   });
 
-  it("handleTap calls onTap callback (FAB-01)", () => {
+  it("handleTap calls onOpen to expand the menu (FAB-01)", () => {
     handlers.handleTap();
-    expect(onTap).toHaveBeenCalledTimes(1);
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onNavigateAdd).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("handleLongPress calls onOpen callback (FAB-02)", () => {
-    handlers.handleLongPress();
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(onTap).not.toHaveBeenCalled();
+  it("handleManualAdd calls onClose then onNavigateAdd (FAB-02)", () => {
+    handlers.handleManualAdd();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onNavigateAdd).toHaveBeenCalledTimes(1);
   });
 
   it("handleScanOption('barcode') calls onClose then onScan with 'barcode' (FAB-03)", () => {
@@ -101,23 +103,39 @@ describe("createFabMenuHandlers", () => {
   it("closeFabMenu calls onClose callback (FAB-04)", () => {
     handlers.closeFabMenu();
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onTap).not.toHaveBeenCalled();
+    expect(onNavigateAdd).not.toHaveBeenCalled();
     expect(onOpen).not.toHaveBeenCalled();
     expect(onScan).not.toHaveBeenCalled();
   });
 
-  it("handleLongPress fires haptic feedback (Medium impact) when onOpen invokes fireAddButtonHaptic", () => {
+  it("fires Light haptic on menu open (FAB-05)", () => {
     const openWithHaptic = jest.fn(() => {
-      fireAddButtonHaptic();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     });
     const handlersWithHaptic = createFabMenuHandlers({
-      onTap,
+      onNavigateAdd,
       onOpen: openWithHaptic,
       onClose,
       onScan,
     });
-    handlersWithHaptic.handleLongPress();
+    handlersWithHaptic.handleTap();
     expect(openWithHaptic).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(
+      Haptics.ImpactFeedbackStyle.Light,
+    );
+  });
+
+  it("fires Medium haptic on option select (FAB-05)", () => {
+    const closeWithHaptic = jest.fn(() => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    });
+    const handlersWithHaptic = createFabMenuHandlers({
+      onNavigateAdd,
+      onOpen,
+      onClose: closeWithHaptic,
+      onScan,
+    });
+    handlersWithHaptic.handleScanOption("barcode");
     expect(Haptics.impactAsync).toHaveBeenCalledWith(
       Haptics.ImpactFeedbackStyle.Medium,
     );

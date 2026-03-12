@@ -2,17 +2,10 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import FabMenu from '@/components/FabMenu';
-
-// Small helper so we can test the haptic mapping without needing React Native machinery
-export function fireAddButtonHaptic() {
-
-  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-}
 
 export default function TabLayout() {
   const colorScheme = useColorScheme() ?? 'light';

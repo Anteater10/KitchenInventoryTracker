@@ -1,17 +1,16 @@
 import React, { useRef, useState, useCallback } from "react";
-import {
-  Pressable,
-  View,
-  Modal,
-  StyleSheet,
-  Animated,
-  Text,
-} from "react-native";
+import { Pressable, View, Modal, StyleSheet, Text } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  interpolate,
+} from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAuth } from "@/context/auth-context";
 import { useInventory } from "@/context/inventory-context";
 import { useToast } from "@/context/toast-context";
@@ -22,10 +21,49 @@ import type { Item } from "@/types/item";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 
 const ADD_BTN_SIZE = 56;
+const SUB_BTN_SIZE = 48;
+
+const SPRING_CONFIG = {
+  damping: 12,
+  stiffness: 180,
+  mass: 0.8,
+};
 
 type FabMenuProps = {
   colorScheme: "light" | "dark";
 };
+
+type SubButtonConfig = {
+  label: string;
+  accessibilityLabel: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  offset: number; // vertical offset from FAB
+  delay: number; // stagger delay in ms
+};
+
+const SUB_BUTTONS: SubButtonConfig[] = [
+  {
+    label: "Manual Add",
+    accessibilityLabel: "Manual Add — open form to add item manually",
+    icon: "create-outline",
+    offset: 80,
+    delay: 0,
+  },
+  {
+    label: "Scan Receipt",
+    accessibilityLabel: "Scan Receipt — open camera to scan a receipt",
+    icon: "receipt-outline",
+    offset: 150,
+    delay: 30,
+  },
+  {
+    label: "Scan Barcode",
+    accessibilityLabel: "Scan Barcode — open camera to scan a barcode",
+    icon: "barcode-outline",
+    offset: 220,
+    delay: 60,
+  },
+];
 
 export default function FabMenu({ colorScheme }: FabMenuProps) {
   const theme = Colors[colorScheme];
@@ -36,38 +74,42 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
   const cameraRef = useRef<CameraButtonHandle>(null);
 
   const [fabOpen, setFabOpen] = useState(false);
-  const subButtonOpacity = useRef(new Animated.Value(0)).current;
+  const progress = useSharedValue(0);
 
   const openFabMenu = useCallback(() => {
     setFabOpen(true);
-    Animated.spring(subButtonOpacity, {
-      toValue: 1,
-      useNativeDriver: true,
-    }).start();
-  }, [subButtonOpacity]);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    progress.value = withSpring(1, SPRING_CONFIG);
+  }, [progress]);
 
   const closeFabMenu = useCallback(() => {
-    Animated.timing(subButtonOpacity, {
-      toValue: 0,
-      duration: 150,
-      useNativeDriver: true,
-    }).start(() => setFabOpen(false));
-  }, [subButtonOpacity]);
+    progress.value = withTiming(0, { duration: 150 });
+    // Delay state change until animation completes
+    setTimeout(() => setFabOpen(false), 160);
+  }, [progress]);
 
   const handleTap = useCallback(() => {
-    router.push({
-      pathname: "/(tabs)/inventory",
-      params: { add: "1" },
-    });
-  }, [router]);
+    if (fabOpen) {
+      closeFabMenu();
+    } else {
+      openFabMenu();
+    }
+  }, [fabOpen, openFabMenu, closeFabMenu]);
 
-  const handleLongPress = useCallback(() => {
+  const handleManualAdd = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    openFabMenu();
-  }, [openFabMenu]);
+    closeFabMenu();
+    setTimeout(() => {
+      router.push({
+        pathname: "/(tabs)/inventory",
+        params: { add: "1" },
+      });
+    }, 100);
+  }, [closeFabMenu, router]);
 
   const handleScanOption = useCallback(
     (mode: CameraMode) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       closeFabMenu();
       setTimeout(() => {
         cameraRef.current?.openCamera(mode);
@@ -76,15 +118,44 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
     [closeFabMenu],
   );
 
+  const handleOptionPress = useCallback(
+    (index: number) => {
+      switch (index) {
+        case 0:
+          handleManualAdd();
+          break;
+        case 1:
+          handleScanOption("receipt");
+          break;
+        case 2:
+          handleScanOption("barcode");
+          break;
+      }
+    },
+    [handleManualAdd, handleScanOption],
+  );
+
+  // Animated style for FAB rotation (+ rotates to ×)
+  const fabAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { rotate: `${interpolate(progress.value, [0, 1], [0, 45])}deg` },
+    ],
+  }));
+
+  // Animated style for backdrop opacity
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 1], [0, 0.35]),
+  }));
+
   return (
     <>
       {/* FAB Button */}
       <Pressable
         onPress={handleTap}
-        onLongPress={handleLongPress}
-        delayLongPress={350}
         hitSlop={14}
         style={styles.centerButtonWrap}
+        accessibilityLabel={fabOpen ? "Close quick-action menu" : "Open quick-action menu"}
+        accessibilityRole="button"
       >
         <View
           style={[
@@ -92,10 +163,11 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
             colorScheme === "dark" && { backgroundColor: theme.background },
           ]}
         >
-          <View
+          <Animated.View
             style={[
               styles.centerButtonInner,
               { backgroundColor: Colors.light.tint },
+              fabAnimatedStyle,
             ]}
           >
             <IconSymbol
@@ -103,7 +175,7 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
               name="plus"
               color={colorScheme === "dark" ? "#fff" : theme.background}
             />
-          </View>
+          </Animated.View>
         </View>
       </Pressable>
 
@@ -111,58 +183,32 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
       <Modal
         visible={fabOpen}
         transparent={true}
-        animationType="fade"
+        animationType="none"
         onRequestClose={closeFabMenu}
       >
-        {/* Dismiss backdrop — full screen */}
-        <Pressable style={styles.backdrop} onPress={closeFabMenu} />
-
-        {/* Sub-buttons positioned above the FAB */}
-        <View style={styles.subButtonsContainer} pointerEvents="box-none">
+        {/* Animated backdrop */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={closeFabMenu}>
           <Animated.View
-            style={[styles.subButtonsRow, { opacity: subButtonOpacity }]}
-            pointerEvents="box-none"
-          >
-            {/* Receipt sub-button */}
-            <Pressable
-              style={styles.subButtonWrapper}
-              onPress={() => handleScanOption("receipt")}
-            >
-              <View
-                style={[
-                  styles.subButtonCircle,
-                  { backgroundColor: Colors.light.tint },
-                ]}
-              >
-                <Ionicons name="receipt-outline" size={22} color="#fff" />
-              </View>
-              <Text style={[styles.subButtonLabel, { color: theme.text }]}>
-                Receipt
-              </Text>
-            </Pressable>
+            style={[styles.backdrop, backdropAnimatedStyle]}
+          />
+        </Pressable>
 
-            {/* Barcode sub-button */}
-            <Pressable
-              style={styles.subButtonWrapper}
-              onPress={() => handleScanOption("barcode")}
-            >
-              <View
-                style={[
-                  styles.subButtonCircle,
-                  { backgroundColor: Colors.light.tint },
-                ]}
-              >
-                <Ionicons name="barcode-outline" size={22} color="#fff" />
-              </View>
-              <Text style={[styles.subButtonLabel, { color: theme.text }]}>
-                Barcode
-              </Text>
-            </Pressable>
-          </Animated.View>
+        {/* Sub-buttons fanning out above the FAB */}
+        <View style={styles.subButtonsContainer} pointerEvents="box-none">
+          {SUB_BUTTONS.map((btn, index) => (
+            <SubButton
+              key={btn.label}
+              config={btn}
+              index={index}
+              progress={progress}
+              colorScheme={colorScheme}
+              onPress={() => handleOptionPress(index)}
+            />
+          ))}
         </View>
       </Modal>
 
-      {/* CameraButton instance — only mount when activeHouseholdId is available */}
+      {/* CameraButton instance */}
       {activeHouseholdId != null && (
         <CameraButton
           ref={cameraRef}
@@ -176,6 +222,57 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
         />
       )}
     </>
+  );
+}
+
+type SubButtonProps = {
+  config: SubButtonConfig;
+  index: number;
+  progress: Animated.SharedValue<number>;
+  colorScheme: "light" | "dark";
+  onPress: () => void;
+};
+
+function SubButton({
+  config,
+  progress,
+  colorScheme,
+  onPress,
+}: SubButtonProps) {
+  const theme = Colors[colorScheme];
+
+  const animatedStyle = useAnimatedStyle(() => {
+    const translateY = interpolate(progress.value, [0, 1], [0, -config.offset]);
+    const opacity = interpolate(progress.value, [0, 0.3, 1], [0, 0, 1]);
+    const scale = interpolate(progress.value, [0, 0.5, 1], [0.3, 0.8, 1]);
+
+    return {
+      transform: [{ translateY }, { scale }],
+      opacity,
+    };
+  });
+
+  return (
+    <Animated.View style={[styles.subButtonPosition, animatedStyle]}>
+      <Pressable
+        style={styles.subButtonWrapper}
+        onPress={onPress}
+        accessibilityLabel={config.accessibilityLabel}
+        accessibilityRole="button"
+      >
+        <View
+          style={[
+            styles.subButtonCircle,
+            { backgroundColor: Colors.light.tint },
+          ]}
+        >
+          <Ionicons name={config.icon} size={22} color="#fff" />
+        </View>
+        <Text style={[styles.subButtonLabel, { color: theme.text }]}>
+          {config.label}
+        </Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -215,20 +312,21 @@ const styles = StyleSheet.create({
 
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.25)",
+    backgroundColor: "#000",
   },
 
   subButtonsContainer: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: "flex-end",
     alignItems: "center",
-    paddingBottom: 100,
+    // Position buttons relative to the FAB location at the bottom
+    paddingBottom: 70,
   },
 
-  subButtonsRow: {
-    flexDirection: "row",
-    gap: 32,
-    alignItems: "flex-end",
+  subButtonPosition: {
+    position: "absolute",
+    bottom: 70,
+    alignItems: "center",
   },
 
   subButtonWrapper: {
@@ -237,9 +335,9 @@ const styles = StyleSheet.create({
   },
 
   subButtonCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: SUB_BTN_SIZE,
+    height: SUB_BTN_SIZE,
+    borderRadius: SUB_BTN_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#000",

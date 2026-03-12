@@ -21,6 +21,8 @@ import { ToastProvider } from "@/context/toast-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import * as Notifications from "expo-notifications";
 import { addNotificationToHistory } from "@/utils/notification-history";
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { OverlayPortalProvider } from "@/components/OverlayPortal";
 
 function RootLayoutInner() {
   const router = useRouter();
@@ -82,19 +84,20 @@ export default function RootLayout() {
     })();
   }, []);
 
-  const { GestureHandlerRootView } = require('react-native-gesture-handler');
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ErrorBoundary>
-        <AuthProvider>
-          <SettingsProvider>
-            <InventoryProvider>
-              <ToastProvider>
-                <RootLayoutInner />
-              </ToastProvider>
-            </InventoryProvider>
-          </SettingsProvider>
-        </AuthProvider>
+        <OverlayPortalProvider>
+          <AuthProvider>
+            <SettingsProvider>
+              <InventoryProvider>
+                <ToastProvider>
+                  <RootLayoutInner />
+                </ToastProvider>
+              </InventoryProvider>
+            </SettingsProvider>
+          </AuthProvider>
+        </OverlayPortalProvider>
       </ErrorBoundary>
     </GestureHandlerRootView>
   );

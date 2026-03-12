@@ -23,6 +23,7 @@ import { useToast } from "@/context/toast-context";
 import { supabase } from "@/lib/supabase";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import ActivityFeed from "@/components/ActivityFeed";
 
 type Household = { id: string; name: string; invite_code: string | null };
 type MemberRow = { user_id: string; display_name: string | null; email: string | null; role: string };
@@ -56,6 +57,7 @@ export default function HouseholdTabScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [showAddHouseholdActions, setShowAddHouseholdActions] = useState(false);
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
 
   const activeMembership = useMemo(
     () => memberships.find((m) => m.household_id === activeHouseholdId) ?? null,
@@ -159,6 +161,7 @@ export default function HouseholdTabScreen() {
     try {
       await refreshProfile();
       await Promise.all([loadHouseholds(), loadMembers()]);
+      setActivityRefreshKey((k) => k + 1);
     } finally {
       setRefreshing(false);
     }
@@ -436,6 +439,108 @@ export default function HouseholdTabScreen() {
     );
   };
 
+  const handleMemberTap = (member: MemberRow) => {
+    if (!isActiveOwner || member.user_id === session?.user?.id) return;
+    const displayName = member.display_name ?? member.email?.split("@")[0] ?? "this member";
+    Alert.alert(displayName, `Role: ${member.role}`, [
+      { text: "Change Role", onPress: () => showRoleChangePicker(member) },
+      { text: "Transfer Ownership", onPress: () => confirmTransferOwnership(member) },
+      { text: "Remove from Household", style: "destructive", onPress: () => confirmRemoveMember(member) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const showRoleChangePicker = (member: MemberRow) => {
+    Alert.alert("Change role", `Current role: ${member.role}`, [
+      { text: "Set to Member", onPress: () => handleChangeRole(member, "member") },
+      { text: "Set to Viewer", onPress: () => handleChangeRole(member, "viewer") },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const handleChangeRole = async (member: MemberRow, newRole: "member" | "viewer") => {
+    if (member.role === newRole) {
+      showToast(`Already a ${newRole}.`, "info");
+      return;
+    }
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/households/${activeHouseholdId}/members/${member.user_id}`,
+        { method: "PATCH", headers: authHeaders(), body: JSON.stringify({ role: newRole }) },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showToast(data?.message ?? "Failed to change role.", "error");
+        return;
+      }
+      showToast(`Role changed to ${newRole}.`, "success");
+      await loadMembers();
+    } catch {
+      showToast("Failed to change role.", "error");
+    }
+  };
+
+  const confirmTransferOwnership = (member: MemberRow) => {
+    const name = member.display_name ?? member.email?.split("@")[0] ?? "this member";
+    Alert.alert(
+      "Transfer ownership?",
+      `${name} will become the new owner. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Transfer",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const res = await fetch(
+                `${API_BASE_URL}/households/${activeHouseholdId}/transfer-ownership`,
+                { method: "POST", headers: authHeaders(), body: JSON.stringify({ target_user_id: member.user_id }) },
+              );
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.ok) {
+                showToast(data?.message ?? "Failed to transfer ownership.", "error");
+                return;
+              }
+              await refreshProfile();
+              showToast("Ownership transferred.", "success");
+              await loadMembers();
+            } catch {
+              showToast("Failed to transfer ownership.", "error");
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmRemoveMember = (member: MemberRow) => {
+    const name = member.display_name ?? member.email?.split("@")[0] ?? "this member";
+    Alert.alert("Remove member?", `${name} will lose access to this household.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            const res = await fetch(
+              `${API_BASE_URL}/households/${activeHouseholdId}/members/${member.user_id}`,
+              { method: "DELETE", headers: authHeaders() },
+            );
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) {
+              showToast(data?.message ?? "Failed to remove member.", "error");
+              return;
+            }
+            showToast(`${name} removed.`, "success");
+            await loadMembers();
+          } catch {
+            showToast("Failed to remove member.", "error");
+          }
+        },
+      },
+    ]);
+  };
+
   return (
     <ThemedView style={styles.container}>
       <UniversalHeader
@@ -575,20 +680,44 @@ export default function HouseholdTabScreen() {
             <ThemedText style={styles.sectionTitle}>Members</ThemedText>
             {members.length > 0 ? (
               members.map((member) => (
-                <View key={member.user_id} style={styles.memberRow}>
+                <Pressable
+                  key={member.user_id}
+                  style={styles.memberRow}
+                  onPress={() => handleMemberTap(member)}
+                  disabled={!isActiveOwner || member.user_id === session?.user?.id}
+                >
                   <ThemedText style={styles.memberName}>
                     {member.display_name ?? member.email?.split("@")[0] ?? "Member"}
+                    {member.user_id === session?.user?.id ? " (you)" : ""}
                   </ThemedText>
-                  <ThemedText style={styles.memberRole}>
-                    {member.role}
-                  </ThemedText>
-                </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <ThemedText style={styles.memberRole}>
+                      {member.role}
+                    </ThemedText>
+                    {isActiveOwner && member.user_id !== session?.user?.id && (
+                      <ThemedText style={{ color: Colors.light.tint, fontSize: 12 }}>Manage</ThemedText>
+                    )}
+                  </View>
+                </Pressable>
               ))
             ) : (
               <ThemedText style={styles.emptyText}>
                 No members found.
               </ThemedText>
             )}
+          </ThemedView>
+        )}
+
+        {hasActiveHousehold && activeHouseholdId && (
+          <ThemedView style={styles.sectionCard}>
+            <ThemedText style={styles.sectionTitle}>Recent activity</ThemedText>
+            <View style={{ maxHeight: 280 }}>
+              <ActivityFeed
+                householdId={activeHouseholdId}
+                accessToken={session?.access_token ?? null}
+                refreshKey={activityRefreshKey}
+              />
+            </View>
           </ThemedView>
         )}
 

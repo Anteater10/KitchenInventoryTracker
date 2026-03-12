@@ -1,6 +1,7 @@
 # backend/app/api/items.py - item CRUD and batch add (routes under /items)
 
 from datetime import date, timedelta
+import logging
 from typing import List, Optional
 import requests
 from fastapi import APIRouter, Request
@@ -11,11 +12,52 @@ from app.services.categories import resolve_item_category
 
 router = APIRouter()
 
+_logger = logging.getLogger(__name__)
+
 
 def _main():
     import app.main as m
 
     return m
+
+
+def _write_event(
+    m,
+    household_id,
+    item_id,
+    event_type,
+    performed_by,
+    delta_quantity=None,
+    unit=None,
+    notes=None,
+):
+    """Best-effort event log write."""
+    try:
+        payload = {
+            "household_id": household_id,
+            "item_id": item_id,
+            "event_type": event_type,
+            "performed_by": performed_by,
+        }
+        if delta_quantity is not None:
+            payload["delta_quantity"] = delta_quantity
+        if unit is not None:
+            payload["unit"] = unit
+        if notes is not None:
+            payload["notes"] = notes
+        requests.post(
+            f"{m.SUPABASE_URL}/rest/v1/inventory_events",
+            headers={
+                "apikey": m.SUPABASE_KEY,
+                "Authorization": f"Bearer {m.SUPABASE_KEY}",
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal",
+            },
+            json=payload,
+            timeout=5,
+        )
+    except Exception as exc:
+        _logger.warning("Failed to write inventory event: %s", exc)
 
 
 class NewItemBody(BaseModel):
@@ -106,6 +148,15 @@ def create_item(payload: NewItemBody, request: Request):
             "supabase_error": r.text,
         }
     created_item = r.json()[0]
+    _write_event(
+        m,
+        household_id=payload.household_id,
+        item_id=created_item["id"],
+        event_type="created_from_receipt",
+        performed_by=user_id,
+        delta_quantity=payload.quantity,
+        unit=payload.unit,
+    )
     display_name = (created_item.get("display_name") or payload.name).strip()
     return {
         "ok": True,
@@ -145,6 +196,7 @@ def batch_add_items(payload: BatchAddRequest, request: Request):
                 "quantity": item.quantity,
                 "unit": item.unit,
                 "status": "active",
+                "created_by": user_id,
                 "purchase_date": item.purchase_date or date.today().isoformat(),
                 "expiration_date": item.expiration_date,
             }
@@ -155,13 +207,24 @@ def batch_add_items(payload: BatchAddRequest, request: Request):
             "apikey": m.SUPABASE_KEY,
             "Authorization": f"Bearer {m.SUPABASE_KEY}",
             "Content-Type": "application/json",
-            "Prefer": "return=minimal",
+            "Prefer": "return=representation",
         },
         json=insert_data,
         timeout=8,
     )
     if r.status_code not in (200, 201, 204):
         return JSONResponse(status_code=r.status_code, content={"ok": False, "message": r.text})
+    created_items = r.json() if isinstance(r.json(), list) else []
+    for item in created_items:
+        _write_event(
+            m,
+            household_id=payload.household_id,
+            item_id=item.get("id", ""),
+            event_type="created_from_receipt",
+            performed_by=user_id,
+            delta_quantity=item.get("quantity"),
+            unit=item.get("unit"),
+        )
     return {"ok": True, "count": len(insert_data)}
 
 
@@ -274,6 +337,17 @@ def update_item(item_id: str, payload: UpdateItemBody, request: Request):
             "supabase_error": r.text,
         }
     updated_row = r.json()[0]
+    new_status = update_data.get("status")
+    if new_status in ("consumed", "discarded") and user_id:
+        _write_event(
+            m,
+            household_id=item_household_id,
+            item_id=item_id,
+            event_type=new_status,
+            performed_by=user_id,
+            delta_quantity=updated_row.get("quantity"),
+            unit=updated_row.get("unit"),
+        )
     display_name = (updated_row.get("display_name") or "").strip()
     return {
         "ok": True,

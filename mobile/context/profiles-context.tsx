@@ -184,6 +184,8 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    setAvatarRenderUrl(asset.uri); // instant local preview
+
     setIsUploadingAvatar(true);
     try {
       const { ext, contentType } = extAndType(asset.uri, asset.mimeType ?? null);

@@ -22,6 +22,36 @@ router = APIRouter()
 RECIPE_INFO_TTL_SECONDS = 15 * 60
 _recipe_info_cache: dict[int, dict] = {}
 
+SEARCH_CACHE_TTL_SECONDS = 30 * 60
+BY_INGREDIENTS_CACHE_TTL_SECONDS = 15 * 60
+_search_cache: dict[str, dict] = {}
+_by_ingredients_cache: dict[str, dict] = {}
+
+# Quota tracking — resets daily
+_api_call_count: int = 0
+_api_call_day: str = ""
+SPOONACULAR_DAILY_LIMIT = 140
+
+
+def _check_and_increment_quota() -> dict | None:
+    """Increment the daily API call counter.  Return an error dict if over limit, else None."""
+    global _api_call_count, _api_call_day
+    from datetime import date
+
+    today = date.today().isoformat()
+    if _api_call_day != today:
+        _api_call_count = 0
+        _api_call_day = today
+    if _api_call_count >= SPOONACULAR_DAILY_LIMIT:
+        return {
+            "ok": False,
+            "message": "Spoonacular daily API quota exceeded. Try again tomorrow.",
+            "calls_today": _api_call_count,
+            "daily_limit": SPOONACULAR_DAILY_LIMIT,
+        }
+    _api_call_count += 1
+    return None
+
 
 def _main():
     import app.main as m
@@ -36,12 +66,30 @@ class ConsumeRecipeBody(BaseModel):
     item_deductions: list[dict] | None = None
 
 
+@router.get("/quota")
+def get_recipe_quota():
+    from datetime import date
+
+    today = date.today().isoformat()
+    used = _api_call_count if _api_call_day == today else 0
+    return {
+        "ok": True,
+        "calls_today": used,
+        "daily_limit": 150,
+        "warning_threshold": SPOONACULAR_DAILY_LIMIT,
+    }
+
+
 def _fetch_recipe_information(recipe_id: int) -> tuple[dict | None, int | None]:
     """Get Spoonacular recipe information with in-memory TTL caching."""
     now = time.time()
     cached = _recipe_info_cache.get(recipe_id)
     if cached and float(cached.get("expires_at") or 0) > now:
         return cached.get("recipe"), None
+
+    quota_err = _check_and_increment_quota()
+    if quota_err:
+        return None, None
 
     m = _main()
     r = requests.get(
@@ -149,6 +197,17 @@ def search_recipes(query: str, number: int = 10):
     missing = m.require_spoonacular_key()
     if missing:
         return missing
+
+    cache_key = f"{query.lower()}:{number}"
+    now = time.time()
+    cached = _search_cache.get(cache_key)
+    if cached and float(cached.get("expires_at") or 0) > now:
+        return {"ok": True, "results": cached["results"], "cached": True}
+
+    quota_err = _check_and_increment_quota()
+    if quota_err:
+        return quota_err
+
     r = requests.get(
         "https://api.spoonacular.com/recipes/complexSearch",
         params={
@@ -166,7 +225,9 @@ def search_recipes(query: str, number: int = 10):
             "spoonacular_status": r.status_code,
             "spoonacular_error": r.text,
         }
-    return {"ok": True, "results": r.json().get("results", [])}
+    results = r.json().get("results", [])
+    _search_cache[cache_key] = {"results": results, "expires_at": now + SEARCH_CACHE_TTL_SECONDS}
+    return {"ok": True, "results": results}
 
 
 @router.get("/by-ingredients/scored")
@@ -195,6 +256,17 @@ def recipes_by_ingredients_scored(
             "error": inv.text,
         }
     inventory_items = inv.json()
+
+    cache_key = f"{household_id}:{ingredients.lower()}:{number}"
+    now = time.time()
+    cached = _by_ingredients_cache.get(cache_key)
+    if cached and float(cached.get("expires_at") or 0) > now:
+        return {"ok": True, "results": cached["results"], "cached": True}
+
+    quota_err = _check_and_increment_quota()
+    if quota_err:
+        return quota_err
+
     r = requests.get(
         "https://api.spoonacular.com/recipes/findByIngredients",
         params={
@@ -219,6 +291,10 @@ def recipes_by_ingredients_scored(
     scored = score_and_sort_findbyingredients(raw, inventory_items)
     if (sort_mode or "").strip().lower() == "eco":
         scored = _attach_environmental_scores_for_eco_sort(scored)
+    _by_ingredients_cache[cache_key] = {
+        "results": scored,
+        "expires_at": now + BY_INGREDIENTS_CACHE_TTL_SECONDS,
+    }
     return {"ok": True, "results": scored}
 
 

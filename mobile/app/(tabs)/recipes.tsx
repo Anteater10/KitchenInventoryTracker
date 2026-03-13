@@ -1,5 +1,5 @@
 // app/(tabs)/recipes.tsx
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   FlatList,
   StyleSheet,
@@ -82,8 +82,17 @@ export default function RecipesScreen() {
   const [ecoModeLoading, setEcoModeLoading] = useState(false);
   const { session } = useAuth();
 
+  // Client-side caches to reduce redundant API calls
+  const suggestedCacheRef = useRef<{
+    key: string;
+    data: Recipe[];
+    timestamp: number;
+  } | null>(null);
+  const searchCacheRef = useRef<Map<string, { data: Recipe[]; timestamp: number }>>(new Map());
+  const MOBILE_CACHE_TTL = 10 * 60 * 1000; // 10 min
+
   const fetchByIngredients = useCallback(
-    async (ingredients: string[]) => {
+    async (ingredients: string[], opts?: { force?: boolean }) => {
       setLoadingSuggested(true);
       setErrorMessage(null);
       try {
@@ -93,6 +102,19 @@ export default function RecipesScreen() {
           return;
         }
         const sortModeQuery = ecoModeEnabled ? "&sort_mode=eco" : "";
+
+        const cacheKey = [...ingredients].sort().join(",").toLowerCase();
+        const now = Date.now();
+        if (
+          !opts?.force &&
+          suggestedCacheRef.current &&
+          suggestedCacheRef.current.key === cacheKey &&
+          now - suggestedCacheRef.current.timestamp < MOBILE_CACHE_TTL
+        ) {
+          setSuggestedRecipes(suggestedCacheRef.current.data);
+          return;
+        }
+
         const res = await fetch(
           `${API_BASE_URL}/recipes/by-ingredients/scored?household_id=${encodeURIComponent(
             householdId,
@@ -114,6 +136,7 @@ export default function RecipesScreen() {
           mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
         }
         setSuggestedRecipes(mapped);
+        suggestedCacheRef.current = { key: cacheKey, data: mapped, timestamp: Date.now() };
       } catch (err: any) {
         setErrorMessage(err?.message ?? "Failed to load recipes");
       } finally {
@@ -143,6 +166,18 @@ export default function RecipesScreen() {
         return;
       }
 
+      // Check client-side cache (bypass on pull-to-refresh)
+      const cacheKeyLower = trimmed.toLowerCase();
+      const now = Date.now();
+      if (!opts?.isRefresh && !opts?.force) {
+        const cached = searchCacheRef.current.get(cacheKeyLower);
+        if (cached && now - cached.timestamp < MOBILE_CACHE_TTL) {
+          setSearchResults(cached.data);
+          setLastSearchQuery(trimmed);
+          return;
+        }
+      }
+
       if (opts?.isRefresh) {
         setSearchRefreshing(true);
       } else {
@@ -166,6 +201,7 @@ export default function RecipesScreen() {
         const mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
         setSearchResults(mapped);
         setLastSearchQuery(trimmed);
+        searchCacheRef.current.set(cacheKeyLower, { data: mapped, timestamp: Date.now() });
       } catch (err: any) {
         setSearchErrorMessage(err?.message ?? "Failed to search recipes");
       } finally {
@@ -421,7 +457,7 @@ export default function RecipesScreen() {
                 setRefreshing(true);
                 try {
                   await refreshInventory();
-                  await fetchByIngredients(ingredientNames);
+                  await fetchByIngredients(ingredientNames, { force: true });
                 } finally {
                   setRefreshing(false);
                 }

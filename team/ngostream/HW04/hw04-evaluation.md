@@ -8,7 +8,7 @@ Teammate Evaluated: William Chung (wchungg)
 * GitHub: [wchungg](https://github.com/wchungg)
 
 2. Documentation Link
-* HW04 Work Folder: https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/user/wchungg/HW04
+* HW04 Work Folder: https://github.com/ucsb-cs184-w26/team12-KIT/tree/main/team/wchungg/HW04
 
 3. Assessment of Impact
 William's HW4-B work had a big impact on our project since he successfully got Google Sign-In and the profile management system working. We integrated these results into the main branch, and they are now the primary way users handle onboarding and account settings. 

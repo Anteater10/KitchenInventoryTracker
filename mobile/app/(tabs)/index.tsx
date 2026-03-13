@@ -16,7 +16,7 @@ import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/theme";
-import WeeklyInsightsSection from "@/components/insights/WeeklyInsightsSection";
+import WeeklyInsightsSection from "@/components/insights/WeeklyInsightsCard";
 import TopPrioritiesCard from "@/components/TopPrioritiesCard";
 import RecipeSuggestionsCard from "@/components/insights/RecipeSuggestionsCard";
 

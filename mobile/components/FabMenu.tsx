@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
   interpolate,
   runOnJS,
+  type SharedValue,
 } from "react-native-reanimated";
 import { useRouter, usePathname } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -245,8 +246,8 @@ export default function FabMenu({ colorScheme }: FabMenuProps) {
 // ── Overlay (backdrop + camera bubble) ──────────────────
 
 type FabOverlayProps = {
-  progress: Animated.SharedValue<number>;
-  isHovering: Animated.SharedValue<number>;
+  progress: SharedValue<number>;
+  isHovering: SharedValue<number>;
   colorScheme: "light" | "dark";
   onBackdropPress: () => void;
 };

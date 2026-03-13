@@ -1,5 +1,6 @@
 # backend/app/api/households.py - household CRUD, memberships, inventory, stats, expiring recipes
 
+import time
 from datetime import datetime, timedelta
 import logging
 import requests
@@ -11,6 +12,10 @@ from app.services.categories import decorate_items_with_category_labels, ensure_
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+# Cache for /recipes/expiring — keyed by "{household_id}:{window_days}:{number}:{inventory_fingerprint}"
+EXPIRING_RECIPES_CACHE_TTL_SECONDS = 15 * 60
+_expiring_recipes_cache: dict[str, dict] = {}
 
 
 # Import from main for test patch compatibility (tests patch app.main.X)
@@ -541,16 +546,20 @@ def get_household_members(household_id: str, request: Request):
     user_ids = [mem["user_id"] for mem in memberships]
 
     profiles_by_id: dict = {}
+    avatars_by_id: dict = {}
     if user_ids:
         ids_param = ",".join(user_ids)
         prof_r = requests.get(
-            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name",
+            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name,avatar_url",
             headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
             timeout=5,
         )
         if prof_r.status_code == 200:
             for p in prof_r.json():
                 profiles_by_id[p["user_id"]] = (p.get("display_name") or "").strip() or None
+                avatar = (p.get("avatar_url") or "").strip()
+                if avatar:
+                    avatars_by_id[p["user_id"]] = avatar
 
     emails_by_id: dict = {}
     for uid in user_ids:
@@ -568,6 +577,7 @@ def get_household_members(household_id: str, request: Request):
             "display_name": profiles_by_id.get(uid),
             "email": emails_by_id.get(uid),
             "role": mem["role"],
+            "avatar_url": avatars_by_id.get(uid),
         }
         for mem, uid in zip(memberships, user_ids)
     ]
@@ -970,6 +980,18 @@ def recipes_using_expiring_inventory(
             },
         )
     inventory_items = inv.json() if isinstance(inv.json(), list) else []
+
+    # Build inventory fingerprint — sorted item IDs + quantities.
+    # Same inventory = same fingerprint = cache hit (skip Spoonacular).
+    inv_fingerprint = ",".join(
+        sorted(f"{it.get('id')}:{it.get('quantity')}" for it in inventory_items)
+    )
+    cache_key = f"{household_id}:{window_days}:{number}:{inv_fingerprint}"
+    now = time.time()
+    cached = _expiring_recipes_cache.get(cache_key)
+    if cached and float(cached.get("expires_at") or 0) > now:
+        return cached["response"]
+
     from app.utils.expiration import list_expiring_items
     from app.services.inventory_match import (
         build_inventory_totals,
@@ -1057,10 +1079,15 @@ def recipes_using_expiring_inventory(
             reverse=True,
         )
     results = (tier1 + tier2 + tier3)[:number]
-    return {
+    response = {
         "ok": True,
         "household_id": household_id,
         "window_days": window_days,
         "seed_ingredients": seed_names,
         "results": results,
     }
+    _expiring_recipes_cache[cache_key] = {
+        "response": response,
+        "expires_at": now + EXPIRING_RECIPES_CACHE_TTL_SECONDS,
+    }
+    return response

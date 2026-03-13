@@ -443,6 +443,120 @@ class TestExpiringRecipes:
         assert body["ok"] is True
         assert isinstance(body["results"], list)
 
+    def test_cache_prevents_duplicate_spoonacular_calls(self, client):
+        """Second request with same inventory should not call Spoonacular again."""
+        from datetime import date, timedelta
+        from app.api.households import _expiring_recipes_cache
+
+        _expiring_recipes_cache.clear()
+
+        soon_item = {
+            "id": "i-cache",
+            "canonical_name": "butter",
+            "display_name": "Butter",
+            "expiration_date": (date.today() + timedelta(days=2)).isoformat(),
+            "quantity": 1,
+            "unit": "ea",
+        }
+        recipe = {
+            "id": 99,
+            "title": "Butter Toast",
+            "usedIngredients": [{"name": "butter", "amount": 1, "unit": "tbsp"}],
+            "missedIngredients": [],
+        }
+
+        spoonacular_calls = {"count": 0}
+
+        def get_side_effect(url, **kwargs):
+            if "inventory_items" in url:
+                return _mock_get(200, [soon_item])
+            spoonacular_calls["count"] += 1
+            return _mock_get(200, [recipe])
+
+        with (
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.requests.get", side_effect=get_side_effect),
+        ):
+            # First call — should hit Spoonacular
+            r1 = client.get(
+                "/households/hh-1/recipes/expiring",
+                headers={"Authorization": "Bearer x"},
+            )
+            assert r1.json()["ok"] is True
+            assert spoonacular_calls["count"] == 1
+
+            # Second call — same inventory, should use cache
+            r2 = client.get(
+                "/households/hh-1/recipes/expiring",
+                headers={"Authorization": "Bearer x"},
+            )
+            assert r2.json()["ok"] is True
+            assert spoonacular_calls["count"] == 1  # No additional Spoonacular call
+
+        _expiring_recipes_cache.clear()
+
+    def test_cache_invalidates_when_inventory_changes(self, client):
+        """Cache miss when inventory changes (different item IDs/quantities)."""
+        from datetime import date, timedelta
+        from app.api.households import _expiring_recipes_cache
+
+        _expiring_recipes_cache.clear()
+
+        item_v1 = {
+            "id": "i-v1",
+            "canonical_name": "eggs",
+            "display_name": "Eggs",
+            "expiration_date": (date.today() + timedelta(days=2)).isoformat(),
+            "quantity": 6,
+            "unit": "ea",
+        }
+        item_v2 = {
+            "id": "i-v1",
+            "canonical_name": "eggs",
+            "display_name": "Eggs",
+            "expiration_date": (date.today() + timedelta(days=2)).isoformat(),
+            "quantity": 3,  # quantity changed
+            "unit": "ea",
+        }
+        recipe = {
+            "id": 55,
+            "title": "Scrambled Eggs",
+            "usedIngredients": [{"name": "eggs", "amount": 2, "unit": ""}],
+            "missedIngredients": [],
+        }
+
+        inventory_state = {"items": [item_v1]}
+        spoonacular_calls = {"count": 0}
+
+        def get_side_effect(url, **kwargs):
+            if "inventory_items" in url:
+                return _mock_get(200, inventory_state["items"])
+            spoonacular_calls["count"] += 1
+            return _mock_get(200, [recipe])
+
+        with (
+            patch("app.main.SPOONACULAR_API_KEY", "test-key"),
+            patch("app.main.get_user_headers", return_value=_USER_HEADERS_OK),
+            patch("app.main.requests.get", side_effect=get_side_effect),
+        ):
+            # First call
+            client.get(
+                "/households/hh-1/recipes/expiring",
+                headers={"Authorization": "Bearer x"},
+            )
+            assert spoonacular_calls["count"] == 1
+
+            # Change inventory quantity
+            inventory_state["items"] = [item_v2]
+            client.get(
+                "/households/hh-1/recipes/expiring",
+                headers={"Authorization": "Bearer x"},
+            )
+            assert spoonacular_calls["count"] == 2  # Cache miss, new Spoonacular call
+
+        _expiring_recipes_cache.clear()
+
 
 # ---------------------------------------------------------------------------
 # GET /product/{barcode}

@@ -541,16 +541,20 @@ def get_household_members(household_id: str, request: Request):
     user_ids = [mem["user_id"] for mem in memberships]
 
     profiles_by_id: dict = {}
+    avatars_by_id: dict = {}
     if user_ids:
         ids_param = ",".join(user_ids)
         prof_r = requests.get(
-            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name",
+            f"{m.SUPABASE_URL}/rest/v1/profiles?user_id=in.({ids_param})&select=user_id,display_name,avatar_url",
             headers={"apikey": m.SUPABASE_KEY, "Authorization": f"Bearer {m.SUPABASE_KEY}"},
             timeout=5,
         )
         if prof_r.status_code == 200:
             for p in prof_r.json():
                 profiles_by_id[p["user_id"]] = (p.get("display_name") or "").strip() or None
+                avatar = (p.get("avatar_url") or "").strip()
+                if avatar:
+                    avatars_by_id[p["user_id"]] = avatar
 
     emails_by_id: dict = {}
     for uid in user_ids:
@@ -568,6 +572,7 @@ def get_household_members(household_id: str, request: Request):
             "display_name": profiles_by_id.get(uid),
             "email": emails_by_id.get(uid),
             "role": mem["role"],
+            "avatar_url": avatars_by_id.get(uid),
         }
         for mem, uid in zip(memberships, user_ids)
     ]

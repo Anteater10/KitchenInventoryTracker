@@ -711,7 +711,7 @@ export default function HouseholdTabScreen() {
         {hasActiveHousehold && activeHouseholdId && (
           <ThemedView style={styles.sectionCard}>
             <ThemedText style={styles.sectionTitle}>Recent activity</ThemedText>
-            <View style={{ maxHeight: 280 }}>
+            <View style={styles.activityFeedCard}>
               <ActivityFeed
                 householdId={activeHouseholdId}
                 accessToken={session?.access_token ?? null}
@@ -875,6 +875,10 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.08)",
     borderWidth: 1,
     borderColor: "rgba(150,150,150,0.2)",
+  },
+  activityFeedCard: {
+    height: 280,
+    overflow: "hidden",
   },
   sectionTitle: { fontSize: 15, fontWeight: "700", marginBottom: 8 },
   currentTopRow: {

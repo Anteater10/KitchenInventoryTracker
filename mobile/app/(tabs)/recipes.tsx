@@ -79,6 +79,7 @@ export default function RecipesScreen() {
   const [searchErrorMessage, setSearchErrorMessage] = useState<string | null>(null);
   const { items, householdId, refreshInventory } = useInventory();
   const [ecoModeEnabled, setEcoModeEnabled] = useState(false);
+  const [ecoModeLoading, setEcoModeLoading] = useState(false);
   const { session } = useAuth();
 
   const fetchByIngredients = useCallback(
@@ -116,6 +117,7 @@ export default function RecipesScreen() {
       } catch (err: any) {
         setErrorMessage(err?.message ?? "Failed to load recipes");
       } finally {
+        setEcoModeLoading(false);
         setLoadingSuggested(false);
       }
     },
@@ -185,6 +187,7 @@ export default function RecipesScreen() {
       .filter((n) => n.length > 0);
     if (names.length === 0) {
       setSuggestedRecipes([]);
+      setEcoModeLoading(false);
       setLoadingSuggested(false);
       setErrorMessage("Add inventory items to get recipe suggestions.");
       return;
@@ -234,6 +237,17 @@ export default function RecipesScreen() {
     (searchQuery.trim().length === 0
       ? "Search by recipe name or ingredient."
       : "Try another search term.");
+
+  const handleEcoModeToggle = () => {
+    if (ecoModeLoading) {
+      return;
+    }
+    setEcoModeLoading(true);
+    setEcoModeEnabled((prev) => !prev);
+  };
+
+  const ecoLoadingIndicatorColor =
+    ecoModeEnabled || colorScheme === "dark" ? "white" : "#14532d";
 
   return (
     <ThemedView style={styles.container}>
@@ -336,32 +350,42 @@ export default function RecipesScreen() {
               </Pressable>
 
               <Pressable
-              onPress={() => setEcoModeEnabled((prev) => !prev)}
-              style={[
-                styles.filterPill,
-                ecoModeEnabled && styles.ecoPillActive,
-                colorScheme === "light" &&
-                  ecoModeEnabled && { backgroundColor: "rgba(34, 197, 94, 0.18)" },
-              ]}
-            >
-              <ThemedText
+                onPress={handleEcoModeToggle}
+                disabled={ecoModeLoading}
                 style={[
-                  styles.pillText,
-                  ecoModeEnabled && styles.ecoPillTextActive,
-                  ecoModeEnabled && colorScheme === "light" && { color: "#14532d" },
+                  styles.filterPill,
+                  ecoModeEnabled && styles.ecoPillActive,
+                  colorScheme === "light" &&
+                    ecoModeEnabled && { backgroundColor: "rgba(34, 197, 94, 0.18)" },
+                  ecoModeLoading && styles.filterPillDisabled,
                 ]}
               >
-                Environmental Priority
-              </ThemedText>
-              {ecoModeEnabled && (
-                <Ionicons
-                  name="close-circle"
-                  size={14}
-                  color={colorScheme === "light" ? "#14532d" : "white"}
-                  style={styles.closeIcon}
-                />
-              )}
-            </Pressable>
+                <ThemedText
+                  style={[
+                    styles.pillText,
+                    ecoModeEnabled && styles.ecoPillTextActive,
+                    ecoModeEnabled && colorScheme === "light" && { color: "#14532d" },
+                  ]}
+                >
+                  Environmental Priority
+                </ThemedText>
+                {ecoModeLoading ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={ecoLoadingIndicatorColor}
+                    style={styles.closeIcon}
+                  />
+                ) : (
+                  ecoModeEnabled && (
+                    <Ionicons
+                      name="close-circle"
+                      size={14}
+                      color={colorScheme === "light" ? "#14532d" : "white"}
+                      style={styles.closeIcon}
+                    />
+                  )
+                )}
+              </Pressable>
             </ScrollView>
       </View>
 
@@ -562,6 +586,9 @@ const styles = StyleSheet.create({
   filterPillActive: {
     backgroundColor: "rgba(37,99,235,0.22)",
     paddingRight: 6,
+  },
+  filterPillDisabled: {
+    opacity: 0.8,
   },
   pillText: {
     fontSize: 12,

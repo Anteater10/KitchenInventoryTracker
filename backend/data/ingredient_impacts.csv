@@ -1,0 +1,509 @@
+﻿raw_name,canonical_name,carbon_per_kg_or_l,water_l_per_kg_or_l
+alfonsino,alfonsino,3.49,0
+almond,almond,1.88,0
+almond covered with chocolate,almond covered with chocolate,4.8,0
+almond milk,almond milk,0.4179028,0
+almond paste,almond paste,2.98,0
+almond shelled,almond shelled,0,16095
+almond with shell,almond with shell,0,8047
+anchovy,anchovy,0.82065,0
+anglerfish,anglerfish,12.2922,0
+anise,anise,0,8280
+apple,apple,0.2539,622
+apple juice,apple juice,0,1140
+apple juice (i),apple juice,2.84,0
+apples,apple,0,6847
+apricot,apricot,0.296,1287
+areca nut,areca nut,0,11165
+artichoke,artichoke,0.33,818
+asiago,asiago,10.24,0
+asparagus,asparagus,0.83,2150
+ass meat,ass meat,0,50274
+ass offal,ass offal,0,3152
+avocado,avocado,0.5405,1805
+avocado (i),avocado,1.09,0
+azuki bean flour,azuki bean flour,1.32,0
+bacon,bacon,4.025,6116
+badian,badian,0,8280
+banana,banana,0.34,500
+banana (i),banana,0.8175,0
+barley,barley,0.48,1423
+barley flakes,barley flakes,0,1977
+barnacle,barnacle,2.295,0
+bean,bean,0.433,5053
+bean (fresh),bean,0,516
+beans (f),bean,1.77,801
+beans in can,bean,0.109,0
+beef bone free meat,beef,25.751,15139
+beef cured meat,beef cured meat,0,23799
+beef liver,beef liver,0,7746
+beef meat with bone,beef,17.9582,10943
+beef offal,beef offal,0,11155
+beer,beer,0,155
+beer in can,beer,0.693,0
+beer in glass,beer,0.9605,0
+beer modular can,beer,0.5306,0
+beet sugar,beet sugar,0.94,865
+beetroot,beetroot,0.245,0
+black carp,black carp,0,2555
+black tea,black tea,0,8856
+blackberry,blackberry,0.421,413
+blueberry,blueberry,0.775,845
+blueberry juice (i),blueberry juice (i),3,0
+brassicas,brassicas,0,280
+bread,bread,0,667
+bread frozen (f),bread,1.31,
+bread multicereal,bread,0.703,771
+bread plain,bread,0.885,1031
+bread whole,bread,0.772,887
+broccoli,broccoli,0.57,325
+brussel sprout,brussels sprout,0,285
+buckwheat flour,buckwheat flour,1.96,0
+buffalo bone free meat,buffalo,78.80017544,0
+buffalo milk,milk,3.57,0
+butter,butter,8.48,5659
+buttered milk,buttermilk,0,1599
+cabagge,cabbage,0.234,280
+cahsew apple,cashew apple,0,3793
+cahsew nut,cashew,0,14218
+cakes and croissant,pastry,2.139,1640
+camembert,camembert,7.55,0
+cane molasse,cane molasse,0,527
+cane sugar,cane sugar,0.62367,1724
+cardamom,cardamom,0,34319
+carp,carp,1.762,2364
+carrob,carrob,1.1035,0
+carrot,carrot,0.235,195
+carrots (f),carrot,0.267,0
+carrots canned,carrot,1.6,0
+cashew nut,cashew nut,1.382,0
+cassava flour,cassava flour,0,1878
+catfish,catfish,8.93,0
+cauliflower,cauliflower,0.3075,285
+ceddar,cheddar,11.207,0
+celery,celery,0.32,0
+cheese,cheese,8.933333333,5253
+cheese blue-veined,blue cheese,0,5060
+cheese grated,grated cheese,0,5060
+cheese semi-hard,cheese,8.647,0
+cherry,cherry,0.458,0
+cherry sour,cherry sour,0,1411
+cherry sweet,cherry sweet,0,1604
+chestnut,chestnut,0.44,2750
+chicken bone free meat,chicken,3.676746753,3960
+chicken meat with bone,chicken,2.8221,3330
+chickpea,chickpea,0.77,4177
+chilly,chili,0.8,7365
+chilly fresh,chili,0,379
+chocolate,chocolate,6.6,17196
+chocolate or cream filled cookies,cookies,1.533,2902
+cinnamon,cinnamon,0,15526
+citrus,citrus,0,457
+clementine,clementine,0.409,748
+clove,clove,0,61205
+cocoa butter,cocoa butter,0,33938
+cocoa cakes and croissant,pastry,1.9365,3468
+cocoa paste,cocoa paste,0,24238
+cocoa powder,cocoa powder,0,15618
+coconut,coconut,0,1971
+coconut (i),coconut,1.78,0
+coconut milk,coconut milk,0.41262018,0
+coconut oil,coconut oil,0,4490
+coconuts,coconut,0,2093
+cod,cod,3.08,2782
+cod (f),cod,3.025,0
+cod fish stick,fish stick,2.14,0
+coffee bean,coffee bean,0,19928
+coffee drip filtered (l),coffee,0.595,0
+coffee green,coffee green,0.486,15897
+coffee ground,coffee ground,5.129285715,0
+coffee parchment,coffee parchment,8.29,0
+coffee roasted,coffee roasted,0,19956
+coffee soluble,coffee soluble,0,640
+coffee soluble powder (l),coffee,0.33,0
+coffee standard,coffee,0,1120
+coffee strong,coffee,0,1600
+coffee weak,coffee,0,800
+coriander,coriander,0,8280
+corn canned,corn,1.355,807
+cornflakes,cornflakes,2.64,0
+cow milk,milk,1.305,1260.5
+cowpea,cowpea,0.485,6906
+cranberry,cranberry,0.87,276
+cranberry juice (i),cranberry juice,2.88,0
+cream,cream,5.45,3838
+crispbread,crispbread,1.348,1423
+crustacean,crustacean,0,1974
+cucumber,cucumber,0.27,353
+cucumber (g),cucumber,2.54609375,0
+cucumber (g),cucumber,0.32,0
+cured ham bone free,ham,0,9850
+cured ham with bone,ham,0,5798
+cured pork bone free,pork,0,6238
+cured shoulders with bone,pork,0,5798
+currant,currant,0.6385,499
+cuttlefish,cuttlefish,5.05,0
+dark chocolate,dark chocolate,2.71,0
+date,date,0.6,0
+dates,date,0,2840
+diamond fish,diamond fish,6.017,0
+dried cassava,dried cassava,0,1610
+duck bone free meat,duck,0,4325
+duck meat bone free,duck,4.1,0
+duck meat with bone,duck,2.07,0
+durum wheat,durum wheat,0.46712,0
+eel,eel,3.88,0
+egg pasta,egg pasta,3.1511,4637
+egg yolks,egg yolk,0,3270
+eggplant,eggplant,0.191,362
+eggplant (g),eggplant,2.9,0
+eggs,egg,3.2,2562
+eggs shelled,egg,0,3632
+emmental,emmental,8.2,0
+emu bone free meat,emu bone free meat,1.5,0
+espresso (l),coffee,0.55,0
+exotic fruit (g),exotic fruit,2.43,0
+exotic fruit (i),exotic fruit,2.43,0
+faba bean,faba bean,0,2018
+fennel,fennel,0.48,0
+fennel seeds,fennel seeds,0,8280
+fig,fig,0.258,3350
+fig juice (i),fig juice,3.2,0
+fish mixed,fish mixed,4.988,0
+fish stick (f),fish stick,2.260802469,0
+flatfish,flatfish,6.406,0
+flathead,flathead,2.56,0
+flavored crackers,crackers,0.9265,1378
+flounder,flounder,0,798
+fork beard,fork beard,8.0086,0
+fresh ham with bone,ham,0,5677
+fresh shoulders with bone,pork,0,5677
+fructose,fructose,0,1782
+garlic,garlic,0.708,589
+garlic powder,garlic,0,2265
+gerkin,gherkin,0.21,0
+gerkin (g),gherkin,2.115,0
+gilsthead seabream,gilthead seabream,0,3543.5
+ginger,ginger,0.88,1657
+goat bone free meat,goat,0,4160
+goat cheese,goat cheese,8.35,0
+goat milk,goat milk,1.437,0
+goat offal,goat offal,0,3152
+goose bone free meat,goose,0,4325
+gooseberry,gooseberry,0.84,526
+graham flour,graham flour,0.47,0
+gran moravia,gran moravia,0,2067
+grana padano,grana padano,15.34,0
+grapefruit juice,grapefruit juice,0,675
+grapes,grapes,0.31,608
+grass carp,grass carp,0,2229
+green bean (fresh),green bean,0.515,0
+green bean (fresh) (g),green bean,0.2755,0
+green beans (f),green bean,2.741769912,0
+green beans in can,green bean,1.45,0
+green tea,green tea,0,8856
+grouper,grouper,0,360
+guava,guava,0.279,1800
+guinea bone free meat,guinea fowl,0,4325
+haddock,haddock,3.1,0
+haddock (f),haddock,3.72,0
+hake,hake,10.4006,0
+hake fish stick,fish stick,2.14,0
+hard and semi-hard cheese,cheese,0,12139
+hazelnut,hazelnut,1.11,0.00
+hazelnut covered with chocolate,hazelnut covered with chocolate,3.43,0.00
+hazelnut cream,hazelnut cream,2.71,0.00
+hazelnut paste,hazelnut,1.69,0.00
+hazelnut shelled,hazelnut,0.00,10515.00
+hazelnut with shell,hazelnut,0.00,5258.00
+hempseed,hempseed,0.00,3685.00
+herring,herring,1.24,0.00
+herring (f),herring,1.30,0.00
+hinny meat,hinny meat,0.00,50274.00
+hinny offal,hinny offal,0.00,3152.00
+honey,honey,1.74,0.00
+hop cone,hop cone,0.00,4065.00
+hop extract,hop extract,0.00,16259.00
+horse meat,horse meat,0.00,50274.00
+horse offal,horse offal,0.00,3152.00
+ice cream,ice cream,1.02,0.00
+kangaroo meat,kangaroo meat,4.10,0.00
+kephir,kefir,0.00,1599.00
+ketchup,ketchup,1.46,534.00
+kiwi,kiwi,0.49,514.00
+kiwi juice (i),kiwi juice,2.84,0.00
+kola nut,kola nut,0.00,23391.00
+krill,krill,5.54,0.00
+lamb bone free meat,lamb,25.23,10412.00
+lamb meat with bone,lamb,16.70,4362.00
+lemon,lemon,0.22,642.00
+lentil,lentil,1.03,5874.00
+lettuce,lettuce,0.41,237.00
+lettuce (g),lettuce,2.67,0.00
+lime,lime,0.22,642.00
+ling,ling,6.45,0.00
+linseed,linseed,0.00,5168.00
+linseed oil,flaxseed oil,0.00,9415.00
+lobster,lobster,20.25,0.00
+longaberry,longaberry,0.00,413.00
+mace,mace,0.00,34319.00
+mackerel,mackerel,1.80,0.00
+mackerel (f),mackerel (f),0.99,0.00
+maize,maize,0.48,1191.00
+maize flour,corn flour,1.31,0.00
+maize flour & meal,cornmeal,0.00,1167.00
+maize green,corn,0.00,700.00
+maize groats,corn groats,0.00,1081.00
+"maize hulled, pearled, sliced or kibbled",corn,0.00,1314.00
+maize oil,corn oil,0.00,2575.00
+maize starch,corn starch,0.00,1671.00
+major carp,major carp,0.00,3808.00
+makerel fish stick,fish stick,1.02,0.00
+malt,malt,0.00,1950.00
+"malt, roasted",malt,0.00,2437.00
+mandarin,mandarin,0.45,748.00
+mandarin fish,mandarin fish,0.00,88.00
+mango,mango,0.31,1855.00
+mango juice (i),mango juice,2.96,0.00
+mangosteen,mangosteen,0.00,1800.00
+manioc,manioc,0.00,564.00
+manioc (cassava) starch,cassava starch,0.00,2254.00
+margarine,margarine,1.39,1324.00
+mascarpone,mascarpone,5.70,6100.00
+mayonnaise,mayonnaise,2.04,0.00
+mealworms,mealworms,2.84,4341.00
+megrim,megrim,14.15,0.00
+melon,melon,0.61,0.00
+melon (g),melon (g),1.43,0.00
+milk acid,milk,0.00,1599.00
+milk chocolate,milk chocolate,3.60,0.00
+milk creamy,milk,0.00,1898.00
+milk powder,powdered milk,0.00,4750.00
+milkfish,milkfish,0.00,2471.50
+millet,millet,0.86,4478.00
+millet flour,millet flour,1.37,0.00
+mineral water,mineral water,0.49,0.00
+mixed fish (f),mixed fish,1.04,0.00
+mixed nuts,mixed nuts,0.47,9063.00
+mixed vegetables (f),mixed vegetables,0.00,339.00
+mozzarella,mozzarella,8.20,9410.00
+mulberry,mulberry,0.00,413.00
+mule meat,mule meat,0.00,50274.00
+mule offal,mule offal,0.00,3152.00
+mung bean flour,mung bean flour,1.49,0.00
+mushroom,mushroom,2.06,0.00
+mussels,mussels,0.46,0.00
+mustard seed,mustard seed,0.00,2809.00
+neck,neck,4.03,0.00
+nutmeg,nutmeg,0.00,34319.00
+oat,oat,0.67,1788.00
+oat flakes,oat,0.00,2416.00
+oat groats,oat,0.00,2536.00
+oat meal,oatmeal,0.87,2536.00
+octopus,octopus,5.80,0.00
+octopus (f),octopus,7.88,0.00
+okra,okra,0.00,576.00
+olive oil,olive oil,3.27,14415.00
+olive oil refined,olive oil,0.00,14726.00
+olives,olives,0.64,3015.00
+onion,onion,0.22,290.00
+orange,orange,0.30,654.00
+orange juice,orange juice,0.46,1019.00
+palm nut,palm nut,0.80,2868.00
+palm oil,palm oil,2.43,4971.00
+pangasiid,pangasiid,0.00,1909.50
+papaya,papaya,0.00,460.00
+parmigiano reggiano,parmigiano reggiano,12.54,10200.00
+pasta,pasta,1.21,1508.00
+pea,pea,0.45,1979.00
+pea (fresh),pea,0.00,595.00
+peach,peach,0.39,910.00
+peanut,peanut,0.83,2782.00
+peanut butter,peanut butter,1.15,0.00
+peanut oil,peanut oil,2.90,7529.00
+peanut paste,peanut paste,1.84,0.00
+pear,pear,0.27,922.00
+pear juice,pear juice,0.49,0.00
+peas (f),pea,0.00,850.00
+pecorino,pecorino,17.15,0.00
+pepper,pepper,0.65,379.00
+pepper (g),pepper,3.73,0.00
+pepper (g),pepper,1.18,0.00
+pepper (piper spp.),black pepper,0.00,7611.00
+peppermint,peppermint,0.00,288.00
+pesto,pesto,2.71,2099.00
+pesto without garlic,pesto,2.72,2249.00
+pigeon pea,pigeon pea,0.00,5494.00
+pilchard,pilchard,1.10,0.00
+pineapple,pineapple,0.28,255.00
+pineapple (i),pineapple,0.55,0.00
+pineapple juice,pineapple juice,0.00,1273.00
+pineapple juice (i),pineapple juice,2.78,0.00
+pistachio,pistachio,1.60,11363.00
+plaice,plaice,6.13,0.00
+plain crackers,crackers,1.35,1447.00
+plantain,plantain,0.00,1602.00
+plum,plum,0.26,2180.00
+pollock,pollock,1.40,0.00
+pollock (f),pollock,0.90,0.00
+pollock stick (f),fish stick,2.14,0.00
+pomegranate,pomegranate,0.32,0.00
+pomegranate (i),pomegranate,1.17,0.00
+pomelo,pomelo,0.51,0.00
+pomfret,pomfret,6.63,0.00
+poppy seed,poppy seed,0.00,2188.00
+porbeagle,porbeagle,11.44,0.00
+pork bone free meat,pork,5.72,6299.00
+pork cuts with bone,pork,0.00,5798.00
+pork fat,pork fat,0.00,4323.00
+pork ham,ham,7.95,0.00
+pork liver,pork liver,0.00,684.00
+pork meat with bone,pork,3.44,4361.00
+pork offal,pork offal,0.00,1254.00
+pork sausages,sausage,17.94,0.00
+potato,potato,0.24,554.80
+potato flakes,potato,0.00,1044.00
+potato flour & meal,potato flour,0.00,1436.00
+potato starch,potato starch,0.00,1512.00
+potatoes (f),potato,0.00,575.00
+poultry fat,animal fat,0.00,4323.00
+prawns giant,prawn,0.00,1738.00
+prawns/shrimps,shrimp,7.04,0.00
+prawns/shrimps (f),shrimp,15.07,0.00
+pumpkin,pumpkin,0.24,400.00
+quinoa,quinoa,0.97,0.00
+quorne,meat substitute,2.50,2000.00
+rabbit meat with bone,rabbit,4.31,0.00
+radish,radish,0.15,0.00
+raisin,raisin,0.81,0.00
+raisins,raisin,0.00,2433.00
+rape seed,rapeseed,0.78,0.00
+rapeseed,rapeseed,0.00,2271.00
+rapeseed oil,rapeseed oil,1.79,4301.00
+raspberries (f),raspberry,1.18,0.00
+raspberry,raspberry,0.63,413.00
+raspberry (g),raspberry,7.35,0.00
+red drum,red drum,0.00,2202.00
+rhombus,rhombus,8.41,0.00
+rice,rice,2.19,1597.00
+rice flour & meal,rice flour,0.00,2429.00
+rice groats,rice,0.00,2230.00
+rice milk,rice milk,0.66,0.00
+ricotta,ricotta,3.40,2470.50
+rock fish,rock fish,6.94,0.00
+rockmelon,rockmelon,0.39,0.00
+rye,rye,0.38,1554.00
+rye flour,rye flour,0.00,1930.00
+saffron,saffron,0.00,731000.00
+salmon,salmon,3.37,2193.00
+salmon (f),salmon (f),1.61,0.00
+sardine,sardine,0.90,0.00
+sausages,sausages,0.00,15600.00
+sea-bass,seabass,3.60,0.00
+seabass,seabass,0.00,6524.00
+sesam oil,sesame oil,0.00,21793.00
+sesam seed,sesame seed,0.88,9371.00
+shallot,shallot,0.00,272.00
+shark,shark,11.44,0.00
+sheep bone free meat,lamb,0.00,8705.00
+sheep carcasse with bone,lamb,0.00,8310.00
+sheep cuts with bone,lamb,0.00,8320.00
+sheep offal,lamb offal,0.00,3152.00
+silverbarb,silverbarb,0.00,2861.50
+simple cookies,cookies,1.39,1723.00
+snails,snails,0.73,0.00
+sole,sole,5.40,0.00
+sole (f),sole,14.28,0.00
+sorghum,sorghum,0.88,3048.00
+sorghum flour,sorghum flour,1.33,0.00
+soy burger,veggie burger,1.48,1053.00
+soy cream,soy cream,1.62,0.00
+soy meal,soy meal,0.62,0.00
+soy milk,soy milk,0.78,2030.00
+soy paste,soy paste,0.00,572.00
+soy sauce,soy sauce,0.00,613.00
+soy yogurt,soy yogurt,1.36,0.00
+soybean,soybean,0.56,1816.40
+soybean flour,soybean flour,0.00,2523.00
+soybean oil,soybean oil,1.79,4190.00
+spinach,spinach,0.34,292.00
+spinach (f),spinach,0.00,834.00
+squash,squash,0.00,336.00
+squid,squid,6.91,0.00
+starchy roots,root vegetables,0.29,0.00
+stracchino,stracchino,4.92,5600.00
+strawberry,strawberry,0.61,247.90
+strawberry (g),strawberry,2.88,0.00
+strawberry (i),strawberry,0.84,0.00
+strawberry juice (i),strawberry juice,2.68,0.00
+string bean,green bean,0.00,547.00
+sturgeon,sturgeon,0.00,13420.00
+sugar beet,beet sugar,0.00,132.00
+sugar cane,cane sugar,0.00,210.00
+sunflower oil,sunflower oil,0.98,6792.00
+sunflower seed,sunflower seed,1.16,3366.00
+swardfish,swordfish,12.84,0.00
+swede,swede,0.29,0.00
+sweet corn (f),corn,0.00,700.00
+sweet potato,sweet potato,0.27,383.00
+tangerin,tangerine,0.38,748.00
+tapioca of cassava,tapioca,0.00,2818.00
+tapioca of potatoes,tapioca,0.00,1436.00
+taro,taro,0.00,606.00
+tempe',tempeh,1.10,0.00
+tilapia,tilapia,0.00,2263.00
+tofu,tofu,2.27,1724.50
+tomato,tomato,0.45,41.00
+tomato & basil,tomato sauce,1.14,147.00
+tomato (g),tomato,2.43,0.00
+tomato (g),tomato,0.91,0.00
+tomato arrabbiata,tomato sauce,1.24,155.00
+tomato chopped,tomato,1.47,0.00
+tomato dried,dried tomato,0.00,4276.00
+tomato juice,tomato juice,0.00,267.00
+tomato juice concentrated,tomato juice,0.00,1069.00
+tomato paste,tomato paste,0.00,855.00
+tomato peeled,tomato,1.30,267.00
+tomato puree,tomato puree,1.03,713.00
+trout,trout,4.20,2188.00
+trout (f),trout,4.38,0.00
+tuna,tuna,3.68,0.00
+tuna (f),tuna,2.64,0.00
+tuna in can,tuna,2.10,0.00
+turbot,turbot,14.51,1504.00
+turkey bone free meat,turkey,0.00,4325.00
+turkey meat bone free,turkey,4.08,0.00
+turkey meat with bone,turkey,2.13,0.00
+turnip,turnip,0.35,195.00
+vanilla,vanilla,4.30,0.00
+vanilla bean,vanilla bean,0.00,126505.00
+vegetables,vegetables,0.54,0.00
+walnut,walnut,2.06,0.00
+walnut shelled,walnut,0.00,9172.50
+walnut with shell,walnut,0.00,4918.00
+watermelon,watermelon,0.52,185.00
+wheat,wheat,0.57,1639.00
+wheat flour,flour,0.00,1849.00
+wheat gluten,wheat gluten,0.00,4189.00
+wheat pellets,wheat pellets,0.00,2036.00
+wheat plain flour,flour,0.52,0.00
+wheat starch,wheat starch,0.00,1436.00
+whiting,whiting,2.66,0.00
+whole wheat flour,whole wheat flour,0.36,0.00
+wholegrain crackers,crackers,0.97,617.00
+wine,wine,0.00,524.00
+wine red,wine,0.87,0.00
+wine white,wine,0.44,0.00
+wuchang bream,wuchang bream,0.00,10550.00
+yam,yam,0.00,343.00
+yeast compressed,yeast compressed,0.82,51.00
+yeast dried,yeast dried,3.29,0.00
+yeast liquid,yeast liquid,0.50,0.00
+yogurt flavored,yogurt,0.00,1659.00
+yogurt flavoured,yogurt,2.85,0.00
+yogurt lactose free,yogurt,3.47,0.00
+yogurt white,yogurt,1.69,1540.00
+yogurt white lactose free,yogurt,0.00,1040.00
+zucchini,zucchini,0.70,336.00
+zucchini (f),zucchini,1.35,0.00
+zucchini (g),zucchini,1.77,0.00

@@ -7,6 +7,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.services.environmental import (
+    compute_recipe_environmental_impact_from_extended_ingredients,
+)
 from app.services.inventory_match import (
     build_inventory_totals,
     find_inventory_key,
@@ -55,6 +58,91 @@ def _fetch_recipe_information(recipe_id: int) -> tuple[dict | None, int | None]:
     return recipe, None
 
 
+def _normalize_lower_is_better_to_score(values: list[float | None]) -> list[float]:
+    known_values = [float(value) for value in values if value is not None]
+    if not known_values:
+        return [0.0 for _ in values]
+
+    minimum = min(known_values)
+    maximum = max(known_values)
+
+    if math.isclose(minimum, maximum, rel_tol=1e-9, abs_tol=1e-9):
+        return [100.0 if value is not None else 0.0 for value in values]
+
+    span = maximum - minimum
+    return [
+        ((maximum - float(value)) / span) * 100.0 if value is not None else 0.0 for value in values
+    ]
+
+
+def _attach_environmental_scores_for_eco_sort(scored_recipes: list[dict]) -> list[dict]:
+    recipes_out = [dict(recipe) for recipe in scored_recipes]
+    raw_carbon_values: list[float | None] = []
+    raw_water_values: list[float | None] = []
+
+    for recipe in recipes_out:
+        recipe_id = recipe.get("id")
+        detail_recipe: dict | None = None
+
+        try:
+            recipe_id_int = int(recipe_id)
+        except (TypeError, ValueError):
+            recipe_id_int = None
+
+        if recipe_id_int is not None:
+            fetched, _ = _fetch_recipe_information(recipe_id_int)
+            if isinstance(fetched, dict):
+                detail_recipe = fetched
+
+        extended_ingredients = []
+        if detail_recipe is not None:
+            maybe_ingredients = detail_recipe.get("extendedIngredients") or []
+            if isinstance(maybe_ingredients, list):
+                extended_ingredients = maybe_ingredients
+
+        environmental = compute_recipe_environmental_impact_from_extended_ingredients(
+            extended_ingredients
+        )
+        recipe["environmental"] = environmental
+
+        confidence = float(environmental.get("confidence") or 0.0)
+        total_ingredients = int(environmental.get("total_ingredients") or 0)
+        if confidence > 0 and total_ingredients > 0:
+            raw_carbon_values.append(float(environmental.get("carbon_total") or 0.0))
+            raw_water_values.append(float(environmental.get("water_total") or 0.0))
+        else:
+            raw_carbon_values.append(None)
+            raw_water_values.append(None)
+
+    carbon_scores = _normalize_lower_is_better_to_score(raw_carbon_values)
+    water_scores = _normalize_lower_is_better_to_score(raw_water_values)
+
+    for i, recipe in enumerate(recipes_out):
+        environmental = dict(recipe.get("environmental") or {})
+        carbon_score = carbon_scores[i]
+        water_score = water_scores[i]
+        eco_score = 0.5 * carbon_score + 0.5 * water_score
+        kit_score = float((recipe.get("kit_match") or {}).get("score") or 0.0)
+        confidence = float(environmental.get("confidence") or 0.0)
+        coverage_factor = 0.5 + 0.5 * confidence
+        final_eco_sort_score = (0.55 * eco_score + 0.45 * kit_score) * coverage_factor
+
+        environmental["carbon_score"] = carbon_score
+        environmental["water_score"] = water_score
+        environmental["eco_score"] = eco_score
+        environmental["coverage_factor"] = coverage_factor
+        environmental["final_eco_sort_score"] = final_eco_sort_score
+        recipe["environmental"] = environmental
+
+    recipes_out.sort(
+        key=lambda recipe: float(
+            (recipe.get("environmental") or {}).get("final_eco_sort_score") or 0.0
+        ),
+        reverse=True,
+    )
+    return recipes_out
+
+
 @router.get("/search")
 def search_recipes(query: str, number: int = 10):
     m = _main()
@@ -87,6 +175,7 @@ def recipes_by_ingredients_scored(
     ingredients: str,
     number: int = 10,
     ranking: int = 1,
+    sort_mode: str | None = None,
 ):
     """Recipes by ingredients with KIT expiration-aware scoring."""
     m = _main()
@@ -128,6 +217,8 @@ def recipes_by_ingredients_scored(
 
     raw = r.json()
     scored = score_and_sort_findbyingredients(raw, inventory_items)
+    if (sort_mode or "").strip().lower() == "eco":
+        scored = _attach_environmental_scores_for_eco_sort(scored)
     return {"ok": True, "results": scored}
 
 
@@ -140,7 +231,14 @@ def get_recipe_info(recipe_id: int):
     recipe, error_status = _fetch_recipe_information(recipe_id)
     if recipe is None:
         return {"ok": False, "message": "Failed to fetch recipe info", "status": error_status}
-    return {"ok": True, "recipe": recipe}
+    recipe_out = dict(recipe)
+    extended_ingredients = recipe.get("extendedIngredients") or []
+    if not isinstance(extended_ingredients, list):
+        extended_ingredients = []
+    recipe_out["environmental"] = compute_recipe_environmental_impact_from_extended_ingredients(
+        extended_ingredients
+    )
+    return {"ok": True, "recipe": recipe_out}
 
 
 @router.post("/{recipe_id}/consume")

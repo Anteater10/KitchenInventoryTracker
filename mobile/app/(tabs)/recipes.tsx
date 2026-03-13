@@ -20,9 +20,6 @@ import { useAuth } from "@/context/auth-context";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Ionicons } from "@expo/vector-icons";
-import { sortRecipesByFootprint, scoreRecipe } from "@/utils/recipeFootprint";
-import type { SortMode } from "@/utils/recipeFootprint";
-import type { FootprintInfo } from "@/components/recipeCard";
 
 const isHundredPercentMatch = (recipe: Recipe): boolean =>
   Number(recipe.kit_match?.score ?? recipe.score ?? 0) >= 100;
@@ -62,11 +59,7 @@ const toMappedRecipe = (item: any): Recipe => {
   };
 };
 
-const FOOTPRINT_PILLS: { mode: Exclude<SortMode, "default">; label: string; color: string }[] = [
-  { mode: "carbon", label: "🌿 Carbon", color: "#f59e0b" },
-  { mode: "land",   label: "🌱 Land",   color: "#22c55e" },
-  { mode: "water",  label: "💧 Water",  color: "#3b82f6" },
-];
+
 
 export default function RecipesScreen() {
   const colorScheme = useColorScheme() ?? "light";
@@ -80,12 +73,12 @@ export default function RecipesScreen() {
   const [showMakeableOnly, setShowMakeableOnly] = useState(false);
   const [loadingSuggested, setLoadingSuggested] = useState(true);
   const [loadingSearch, setLoadingSearch] = useState(false);
-  const [footprintSort, setFootprintSort] = useState<SortMode>("default");
   const [refreshing, setRefreshing] = useState(false);
   const [searchRefreshing, setSearchRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchErrorMessage, setSearchErrorMessage] = useState<string | null>(null);
   const { items, householdId, refreshInventory } = useInventory();
+  const [ecoModeEnabled, setEcoModeEnabled] = useState(false);
   const { session } = useAuth();
 
   const fetchByIngredients = useCallback(
@@ -98,10 +91,11 @@ export default function RecipesScreen() {
           setErrorMessage("Select a household to see recipes.");
           return;
         }
+        const sortModeQuery = ecoModeEnabled ? "&sort_mode=eco" : "";
         const res = await fetch(
           `${API_BASE_URL}/recipes/by-ingredients/scored?household_id=${encodeURIComponent(
             householdId,
-          )}&ingredients=${encodeURIComponent(ingredients.join(","))}&number=10`,
+          )}&ingredients=${encodeURIComponent(ingredients.join(","))}&number=10${sortModeQuery}`,
           {
             headers: session?.access_token
               ? { Authorization: `Bearer ${session.access_token}` }
@@ -114,8 +108,10 @@ export default function RecipesScreen() {
           throw new Error(data.message || "Failed to load recipes");
         }
 
-        const mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
-        mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+        let mapped: Recipe[] = (data.results ?? []).map(toMappedRecipe);
+        if (!ecoModeEnabled) {
+          mapped.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+        }
         setSuggestedRecipes(mapped);
       } catch (err: any) {
         setErrorMessage(err?.message ?? "Failed to load recipes");
@@ -123,7 +119,7 @@ export default function RecipesScreen() {
         setLoadingSuggested(false);
       }
     },
-    [householdId, session?.access_token],
+    [householdId, session?.access_token, ecoModeEnabled],
   );
 
   const fetchSearchRecipes = useCallback(
@@ -224,20 +220,10 @@ export default function RecipesScreen() {
     .filter((n) => n.length > 0);
 
   const filteredRecipes = useMemo((): Recipe[] => {
-    const base = showMakeableOnly
-      ? suggestedRecipes.filter(isHundredPercentMatch)
-      : suggestedRecipes;
-    return sortRecipesByFootprint(base as any[], footprintSort) as Recipe[];
-  }, [suggestedRecipes, showMakeableOnly, footprintSort]);
-
-  const getFootprintForRecipe = (recipe: Recipe): FootprintInfo | undefined => {
-    if (footprintSort === "default") return undefined;
-    const scores = scoreRecipe(recipe as any);
-    const valueMap = { carbon: scores.co2_kg, land: scores.land_m2, water: scores.water_l };
-    const value = valueMap[footprintSort];
-    if (value === 0) return undefined;
-    return { mode: footprintSort, value };
-  };
+  return showMakeableOnly
+    ? suggestedRecipes.filter(isHundredPercentMatch)
+    : suggestedRecipes;
+  }, [suggestedRecipes, showMakeableOnly]);
 
   const emptyStateMessage = showMakeableOnly
     ? "No 100% match recipes found. Try turning off this filter to see more options."
@@ -349,32 +335,33 @@ export default function RecipesScreen() {
                 )}
               </Pressable>
 
-              {FOOTPRINT_PILLS.map((opt) => {
-                const active = footprintSort === opt.mode;
-                return (
-                  <Pressable
-                    key={opt.mode}
-                    onPress={() => setFootprintSort(active ? "default" : opt.mode)}
-                    style={[
-                      styles.filterPill,
-                      active && {
-                        backgroundColor: opt.color + "22",
-                        borderColor: opt.color,
-                        borderWidth: 1,
-                      },
-                    ]}
-                  >
-                    <ThemedText
-                      style={[
-                        styles.pillText,
-                        active && { color: opt.color, fontWeight: "600" },
-                      ]}
-                    >
-                      {opt.label}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
+              <Pressable
+              onPress={() => setEcoModeEnabled((prev) => !prev)}
+              style={[
+                styles.filterPill,
+                ecoModeEnabled && styles.ecoPillActive,
+                colorScheme === "light" &&
+                  ecoModeEnabled && { backgroundColor: "rgba(34, 197, 94, 0.18)" },
+              ]}
+            >
+              <ThemedText
+                style={[
+                  styles.pillText,
+                  ecoModeEnabled && styles.ecoPillTextActive,
+                  ecoModeEnabled && colorScheme === "light" && { color: "#14532d" },
+                ]}
+              >
+                Environmental Priority
+              </ThemedText>
+              {ecoModeEnabled && (
+                <Ionicons
+                  name="close-circle"
+                  size={14}
+                  color={colorScheme === "light" ? "#14532d" : "white"}
+                  style={styles.closeIcon}
+                />
+              )}
+            </Pressable>
             </ScrollView>
       </View>
 
@@ -447,7 +434,6 @@ export default function RecipesScreen() {
           renderItem={({ item }) => (
             <RecipeCard
               recipe={item}
-              footprint={getFootprintForRecipe(item)}
               onPress={() =>
                 router.push({
                   pathname: "/recipes/[id]",
@@ -499,6 +485,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(150,150,150,0.12)",
     padding: 4,
     gap: 4,
+  },
+  ecoPillActive: {
+    backgroundColor: "rgba(34,197,94,0.22)",
+    paddingRight: 6,
+  },
+  ecoPillTextActive: {
+    color: "white",
+    fontWeight: "600",
   },
   segmentButton: {
     flex: 1,

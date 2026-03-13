@@ -932,6 +932,15 @@ def get_household_stats_last_7_days(household_id: str, request: Request):
         "top_discarded_items": top_discarded,
         "quickly_consumed_items": quickly_consumed,
         "money_saved_estimate": money_saved_estimate,
+        "all_consumed_items": [
+            {
+                "display_name": (item.get("display_name") or item.get("canonical_name") or "").strip(),
+                "quantity": float(item.get("quantity") or 0),
+                "unit": (item.get("unit") or "ea").strip(),
+            }
+            for item in consumed
+            if (item.get("display_name") or item.get("canonical_name"))
+        ],
     }
 
 

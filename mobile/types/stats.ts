@@ -1,20 +1,13 @@
-// mobile/types/stats.ts
+export type StatItem = {
+  display_name: string;
+  quantity: number;
+  unit: string;
+};
+
 export type WeeklyStatsByStatus = {
   count: number;
   total_quantity: number;
   unit_summary: string;
-};
-
-export type TopConsumedItem = {
-  display_name: string;
-  quantity: number;
-  unit: string;
-};
-
-export type TopDiscardedItem = {
-  display_name: string;
-  quantity: number;
-  unit: string;
 };
 
 export type WeeklyStats = {
@@ -33,10 +26,10 @@ export type WeeklyStats = {
     unit: string;
     message: string;
   } | null;
-  top_consumed_items?: TopConsumedItem[];
-  top_discarded_items?: TopDiscardedItem[];
-  quickly_consumed_items?: TopConsumedItem[];
-  all_consumed_items?: TopConsumedItem[];
+  top_consumed_items?: StatItem[];
+  top_discarded_items?: StatItem[];
+  quickly_consumed_items?: StatItem[];
+  all_consumed_items?: StatItem[];
   money_saved_estimate?: number;
 };
 

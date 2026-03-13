@@ -1,9 +1,9 @@
-// mobile/components/insights/EnvironmentalImpactCard.tsx
 import { View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { styles } from "@/components/insights/InsightStyles";
 import { computeEnvImpact } from "@/utils/envImpact";
+
 type ConsumedItem = {
   display_name: string;
   quantity: number;
@@ -15,9 +15,7 @@ type Props = {
 };
 
 export default function EnvironmentalImpactCard({ consumedItems }: Props) {
-  const allItems = consumedItems;
-
-  const impact = computeEnvImpact(allItems);
+  const impact = computeEnvImpact(consumedItems);
 
   const co2Display = impact
     ? impact.co2_kg >= 1
@@ -41,9 +39,7 @@ export default function EnvironmentalImpactCard({ consumedItems }: Props) {
     <View style={styles.insightCard}>
       <View style={styles.insightCardTitleRow}>
         <Ionicons name="earth-outline" size={20} color="#10b981" />
-        <ThemedText style={styles.insightCardTitle}>
-          Environmental impact
-        </ThemedText>
+        <ThemedText style={styles.insightCardTitle}>Environmental impact</ThemedText>
       </View>
 
       {impact ? (
@@ -53,22 +49,17 @@ export default function EnvironmentalImpactCard({ consumedItems }: Props) {
             <ThemedText style={labelStyle}>Carbon footprint</ThemedText>
             <ThemedText style={valueStyle}>{co2Display} CO₂e</ThemedText>
           </View>
-
           <View style={rowStyle}>
             <Ionicons name="water-outline" size={16} color="#3b82f6" />
             <ThemedText style={labelStyle}>Water usage</ThemedText>
             <ThemedText style={valueStyle}>{waterDisplay}</ThemedText>
           </View>
-
           <View style={rowStyle}>
             <Ionicons name="map-outline" size={16} color="#f59e0b" />
             <ThemedText style={labelStyle}>Land use</ThemedText>
             <ThemedText style={valueStyle}>{landDisplay}</ThemedText>
           </View>
-
-          <ThemedText style={sourceStyle}>
-            Source: Poore & Nemecek (2018), Science
-          </ThemedText>
+          <ThemedText style={sourceStyle}>Source: Poore & Nemecek (2018), Science</ThemedText>
         </>
       ) : (
         <ThemedText style={styles.insightPlaceholder}>

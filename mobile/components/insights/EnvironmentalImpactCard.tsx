@@ -4,15 +4,18 @@ import { Ionicons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { styles } from "@/components/insights/InsightStyles";
 import { computeEnvImpact } from "@/utils/envImpact";
-import type { WeeklyStats } from "@/types/stats";
-
-
-type Props = {
-  stats: WeeklyStats;
+type ConsumedItem = {
+  display_name: string;
+  quantity: number;
+  unit: string;
 };
 
-export default function EnvironmentalImpactCard({ stats }: Props) {
-  const allItems = stats.top_consumed_items ?? [];
+type Props = {
+  consumedItems: ConsumedItem[];
+};
+
+export default function EnvironmentalImpactCard({ consumedItems }: Props) {
+  const allItems = consumedItems;
 
   const impact = computeEnvImpact(allItems);
 

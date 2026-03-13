@@ -109,8 +109,33 @@ const ENVIRONMENTAL_DATA: Record<string, { co2_kg: number; land_m2: number; wate
   
   function resolveIngredient(name: string): string | null {
     const lower = name.toLowerCase().trim();
+  
+    // 1. Exact match in dataset or aliases
     if (ENVIRONMENTAL_DATA[lower]) return lower;
     if (ALIASES[lower]) return ALIASES[lower];
+  
+    // 2. Strip parenthetical notes e.g. "chicken breast (cooked)"
+    const stripped = lower.replace(/\s*\(.*?\)/g, "").trim();
+    if (stripped !== lower) {
+      if (ENVIRONMENTAL_DATA[stripped]) return stripped;
+      if (ALIASES[stripped]) return ALIASES[stripped];
+    }
+  
+    // 3. Alias key appears inside the item name e.g. "chicken thigh strips" matches "chicken thigh"
+    for (const alias of Object.keys(ALIASES)) {
+      if (lower.includes(alias)) return ALIASES[alias];
+    }
+  
+    // 4. Dataset key appears inside the item name e.g. "fresh spinach" matches "spinach"
+    for (const key of Object.keys(ENVIRONMENTAL_DATA)) {
+      if (lower.includes(key)) return key;
+    }
+  
+    // 5. Item name appears inside a dataset key e.g. "chive" inside nothing, catches short forms
+    for (const key of Object.keys(ENVIRONMENTAL_DATA)) {
+      if (key.includes(lower)) return key;
+    }
+  
     return null;
   }
   
@@ -148,7 +173,7 @@ const ENVIRONMENTAL_DATA: Record<string, { co2_kg: number; land_m2: number; wate
       const key = resolveIngredient(item.display_name);
       if (!key) continue;
       const data = ENVIRONMENTAL_DATA[key];
-      const kg = toKg(item.quantity, item.unit);
+      const kg = toKg(Number(item.quantity), item.unit);
       totalCo2 += data.co2_kg * kg;
       totalLand += data.land_m2 * kg;
       totalWater += data.water_l * kg;

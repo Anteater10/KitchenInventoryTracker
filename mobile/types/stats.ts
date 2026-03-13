@@ -36,6 +36,7 @@ export type WeeklyStats = {
   top_consumed_items?: TopConsumedItem[];
   top_discarded_items?: TopDiscardedItem[];
   quickly_consumed_items?: TopConsumedItem[];
+  all_consumed_items?: TopConsumedItem[];
   money_saved_estimate?: number;
 };
 

@@ -2,7 +2,7 @@
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { Pressable, ScrollView, StyleSheet, View, ActivityIndicator, RefreshControl } from "react-native";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import UniversalHeader from "@/components/UniversalHeader";
@@ -97,6 +97,20 @@ export default function HomeScreen() {
       : 0.5;
   }, [stats]);
 
+  // ── Inventory fingerprint for recipe caching ─────────────────────────────
+  const inventoryFingerprint = useMemo(
+    () =>
+      items
+        .map((it) => `${it.id}:${it.quantity}`)
+        .sort()
+        .join(","),
+    [items],
+  );
+  const recipesCacheRef = useRef<{
+    fingerprint: string;
+    data: RecipeSuggestion[];
+  } | null>(null);
+
   const hasDiscarded =
     (stats?.top_discarded_items?.length ?? 0) > 0 || stats?.most_wasted_category != null;
   const hasQuicklyConsumed = (stats?.quickly_consumed_items?.length ?? 0) > 0;
@@ -137,8 +151,19 @@ export default function HomeScreen() {
     }
   }, [householdId, session?.access_token, statsInvalidationVersion, setCachedWeeklyStats]);
 
-  const fetchRecipes = useCallback(async () => {
+  const fetchRecipes = useCallback(async (opts?: { force?: boolean }) => {
     if (!householdId || !session?.access_token) return;
+
+    // Return cached results if inventory hasn't changed
+    if (
+      !opts?.force &&
+      recipesCacheRef.current &&
+      recipesCacheRef.current.fingerprint === inventoryFingerprint
+    ) {
+      setRecipes(recipesCacheRef.current.data);
+      return;
+    }
+
     setRecipesLoading(true);
     setRecipesError(null);
     try {
@@ -147,14 +172,19 @@ export default function HomeScreen() {
         { headers: { Authorization: `Bearer ${session.access_token}` } },
       );
       const data = await res.json();
-      if (data.ok) setRecipes(data.results ?? []);
-      else setRecipesError(data.message ?? "Couldn't load recipes");
+      if (data.ok) {
+        const results = data.results ?? [];
+        setRecipes(results);
+        recipesCacheRef.current = { fingerprint: inventoryFingerprint, data: results };
+      } else {
+        setRecipesError(data.message ?? "Couldn't load recipes");
+      }
     } catch {
       setRecipesError("Couldn't load recipe suggestions");
     } finally {
       setRecipesLoading(false);
     }
-  }, [householdId, session?.access_token]);
+  }, [householdId, session?.access_token, inventoryFingerprint]);
 
   // ── Cache + focus logic ───────────────────────────────────────────────────
   const hasValidCache =
@@ -244,7 +274,7 @@ export default function HomeScreen() {
               setRefreshing(true);
               try {
                 invalidateStats();
-                await Promise.all([refreshInventory(), fetchStats(), fetchRecipes()]);
+                await Promise.all([refreshInventory(), fetchStats(), fetchRecipes({ force: true })]);
               } finally {
                 setRefreshing(false);
               }

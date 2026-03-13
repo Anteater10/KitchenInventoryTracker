@@ -6,6 +6,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors } from "@/constants/theme";
 import type { WeeklyStats } from "@/types/stats";
 import { styles } from "@/components/insights/InsightStyles";
+import EnvImpactCard from "./EnvironmentalImpactCard";
 
 type Props = {
   stats: WeeklyStats | null;
@@ -192,6 +193,7 @@ export default function WeeklyInsightsSection({
                         </ThemedText>
                       )}
                     </View>
+                    <EnvImpactCard stats={stats} />
                   </>
                 ) : (
                   <View style={styles.insightCard}>

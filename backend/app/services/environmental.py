@@ -86,9 +86,7 @@ _IRREGULAR_SINGULARS: dict[str, str] = {
 ENVIRONMENTAL_LLM_URL = os.getenv(
     "ENVIRONMENTAL_LLM_URL", "https://openrouter.ai/api/v1/chat/completions"
 )
-ENVIRONMENTAL_LLM_MODEL = os.getenv(
-    "ENVIRONMENTAL_LLM_MODEL", "google/gemma-3-27b-it:free"
-)
+ENVIRONMENTAL_LLM_MODEL = os.getenv("ENVIRONMENTAL_LLM_MODEL", "google/gemma-3-27b-it:free")
 
 _LLM_MATCH_CACHE: dict[str, Optional[str]] = {}
 
@@ -312,12 +310,12 @@ def _merge_impacts(existing: IngredientImpact, incoming: IngredientImpact) -> In
         else incoming.water_l_per_kg_or_l
     )
 
-    existing_raw_is_canonical = (
-        _normalize_canonical_name(existing.raw_name) == _normalize_canonical_name(existing.canonical_name)
-    )
-    incoming_raw_is_canonical = (
-        _normalize_canonical_name(incoming.raw_name) == _normalize_canonical_name(incoming.canonical_name)
-    )
+    existing_raw_is_canonical = _normalize_canonical_name(
+        existing.raw_name
+    ) == _normalize_canonical_name(existing.canonical_name)
+    incoming_raw_is_canonical = _normalize_canonical_name(
+        incoming.raw_name
+    ) == _normalize_canonical_name(incoming.canonical_name)
     raw_name = (
         incoming.raw_name
         if incoming_raw_is_canonical and not existing_raw_is_canonical
@@ -528,7 +526,9 @@ def _extract_message_content(data: dict[str, Any]) -> str:
     return ""
 
 
-def _call_llm_for_canonical_choice(normalized_name: str, canonical_choices: list[str]) -> Optional[str]:
+def _call_llm_for_canonical_choice(
+    normalized_name: str, canonical_choices: list[str]
+) -> Optional[str]:
     if not canonical_choices:
         return None
 
@@ -614,12 +614,18 @@ Candidate canonical names:
 
         parsed = _parse_json_from_response(content_text)
         if not parsed or not isinstance(parsed, dict):
-            logger.warning("Environmental LLM response was not valid JSON for '%s'", normalized_name)
+            logger.warning(
+                "Environmental LLM response was not valid JSON for '%s'", normalized_name
+            )
             return None
 
         canonical_name = parsed.get("canonical_name")
         if not isinstance(canonical_name, str):
-            logger.warning("Environmental LLM canonical_name missing/invalid for '%s': %s", normalized_name, parsed)
+            logger.warning(
+                "Environmental LLM canonical_name missing/invalid for '%s': %s",
+                normalized_name,
+                parsed,
+            )
             return None
 
         return canonical_name.strip() or None
@@ -630,7 +636,9 @@ Candidate canonical names:
         logger.warning("Environmental LLM HTTP error for '%s': %s", normalized_name, exc)
         return None
     except Exception as exc:
-        logger.warning("Environmental LLM canonical match failed for '%s': %s", normalized_name, exc)
+        logger.warning(
+            "Environmental LLM canonical match failed for '%s': %s", normalized_name, exc
+        )
         return None
 
 
@@ -865,15 +873,9 @@ def compute_environmental_impact_for_extended_ingredient(
             "reason": "unsupported_unit",
         }
 
-    carbon = (
-        quantity * impact.carbon_per_kg_or_l
-        if impact.carbon_per_kg_or_l is not None
-        else None
-    )
+    carbon = quantity * impact.carbon_per_kg_or_l if impact.carbon_per_kg_or_l is not None else None
     water = (
-        quantity * impact.water_l_per_kg_or_l
-        if impact.water_l_per_kg_or_l is not None
-        else None
+        quantity * impact.water_l_per_kg_or_l if impact.water_l_per_kg_or_l is not None else None
     )
 
     if carbon is None and water is None:

@@ -677,6 +677,7 @@ export default function InventoryScreen() {
                 style={[
                   styles.filterPill,
                   isActive && styles.filterPillActive,
+                  isActive && cat.id === FILTER_ALL && styles.filterPillActiveAll,
                   colorScheme === "light" &&
                     isActive && { backgroundColor: "rgba(0, 122, 255, 0.12)" },
                 ]}
@@ -686,6 +687,7 @@ export default function InventoryScreen() {
                     name={icon as any} 
                     size={14} 
                     color={isActive ? activePillForeground : theme.icon} 
+                    style={{ flexShrink: 0 }}
                   />
                   <ThemedText
                     style={[
@@ -1265,6 +1267,9 @@ const styles = StyleSheet.create({
   filterPillActive: {
     backgroundColor: "rgba(37,99,235,0.22)",
     paddingRight: 6,
+  },
+  filterPillActiveAll: {
+    paddingRight: 10,
   },
   pillContent: {
     flexDirection: 'row', 

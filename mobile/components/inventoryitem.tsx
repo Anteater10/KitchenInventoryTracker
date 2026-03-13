@@ -167,7 +167,8 @@ const InventoryItem = React.memo(function InventoryItem({ item, onPress, onDelet
   };
 
   const unitLabel = formatUnitForDisplay(item.unit);
-  const qtyValue = item.quantity > 999 ? "999+" : item.quantity;
+  const rounded = Math.ceil(item.quantity * 10) / 10;
+  const qtyValue = rounded > 999 ? "999+" : rounded;
   const qtyText = `Qty: ${qtyValue}${unitLabel ? ` ${unitLabel}` : ""}`;
 
   const [fridgeModalVisible, setFridgeModalVisible] = useState(false);

@@ -99,16 +99,12 @@ Pull requests and pushes to `main` trigger:
 - **Backend CI** — ruff lint/format, pytest with 50% coverage minimum, compile check
 - **Mobile CI** — ESLint, TypeScript type check, Jest tests (50% coverage minimum), web export build
 
-On merge to `main`, two deploy jobs run automatically:
-- **Backend** — Deploys to Fly.io via `flyctl deploy`
-- **Mobile** — Publishes an OTA update via `eas update` and updates the Expo Go preview link in this README
-
 ## Deployment
 
 ### Live App
 The latest deployed build is available via Expo Go:
 
-**[Expo Go Preview Link](https://expo.dev/preview/update?message=fix%3A+API+URL+and+eco+loading&updateRuntimeVersion=1.0.0&createdAt=2026-03-14T02%3A02%3A26.499Z&slug=exp&projectId=6c749804-f22f-407d-9993-c1339ac57b45&group=8a350852-9ea3-4163-b8b1-3633d6bdcaee)**
+**[Expo Go Preview Link](https://expo.dev/preview/update?message=manual+deploy&updateRuntimeVersion=1.0.0&createdAt=2026-03-14T02%3A42%3A46.223Z&slug=exp&projectId=6c749804-f22f-407d-9993-c1339ac57b45&group=b7c20ffd-f1ab-413c-a2cc-9005052c3df8)**
 
 1. Install [Expo Go](https://expo.dev/go) on your iOS or Android device
 2. Click the link above and scan the QR code

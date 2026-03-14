@@ -9,7 +9,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -123,84 +123,3 @@ jobs:
           name: mobile-dist-web
           path: mobile/dist-web/
           if-no-files-found: warn
-
-  deploy-backend:
-    name: deploy-backend
-    needs: backend-ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Fly CLI
-        uses: superfly/flyctl-actions/setup-flyctl@master
-
-      - name: Deploy backend to Fly.io
-        run: flyctl deploy --config backend/fly.toml --dockerfile backend/Dockerfile --remote-only
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-
-  deploy-mobile:
-    name: deploy-mobile
-    needs: mobile-ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    defaults:
-      run:
-        working-directory: mobile
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Set up EAS CLI
-        run: npm install -g eas-cli
-
-      - name: Publish EAS Update
-        id: eas_update
-        run: |
-          OUTPUT=$(eas update --branch production --message "deploy ${{ github.sha }}" --non-interactive --json 2>/dev/null || true)
-          echo "$OUTPUT"
-          GROUP_ID=$(echo "$OUTPUT" | jq -r '.[0].group // empty' 2>/dev/null)
-          if [ -z "$GROUP_ID" ]; then
-            GROUP_ID=$(eas update:list --branch production --limit 1 --json --non-interactive | jq -r '.[0].group // empty' 2>/dev/null)
-          fi
-          echo "group_id=$GROUP_ID" >> "$GITHUB_OUTPUT"
-          CREATED_AT=$(echo "$OUTPUT" | jq -r '.[0].createdAt // empty' 2>/dev/null)
-          echo "created_at=$CREATED_AT" >> "$GITHUB_OUTPUT"
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_API_BASE: ${{ secrets.EXPO_PUBLIC_API_BASE }}
-
-      - name: Update README preview link
-        if: steps.eas_update.outputs.group_id != ''
-        working-directory: .
-        run: |
-          GROUP_ID="${{ steps.eas_update.outputs.group_id }}"
-          CREATED_AT="${{ steps.eas_update.outputs.created_at }}"
-          MSG="deploy+${{ github.sha }}"
-          ENCODED_CREATED_AT=$(python3 -c "import urllib.parse; print(urllib.parse.quote('${CREATED_AT}'))")
-          NEW_URL="https://expo.dev/preview/update?message=${MSG}&updateRuntimeVersion=1.0.0&createdAt=${ENCODED_CREATED_AT}&slug=exp&projectId=6c749804-f22f-407d-9993-c1339ac57b45&group=${GROUP_ID}"
-          sed -i "s|\*\*\[Expo Go Preview Link\](https://expo.dev/preview/update[^)]*)\*\*|**[Expo Go Preview Link](${NEW_URL})**|" README.md
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add README.md
-          git diff --cached --quiet || git commit -m "ci: update Expo preview link [skip ci]"
-          git push

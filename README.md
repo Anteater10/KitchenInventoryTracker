@@ -1,5 +1,9 @@
 # Kitchen Inventory Tracker (KIT)
 
+## Expo Go Deploment Here:
+https://expo.dev/preview/update?message=Merge+pull+request+%23402+from+ucsb-cs184-w26%2Ffeat%2Fhousehold-avatars-recipe-cache%0A%0Afeat%3A+household+member+avatars%2C+recipe+caching%2C&updateRuntimeVersion=1.0.0&createdAt=2026-03-14T01%3A37%3A23.854Z&slug=exp&projectId=6c749804-f22f-407d-9993-c1339ac57b45&group=9ff604e9-9408-4b64-8a9d-46f446f158b4
+
+Have expo go installed and scan QR code shown after clicking the link and the app will run on your expo go.
 ## One-Sentence Description
 Kitchen Inventory Tracker (KIT) is a mobile application that helps households reduce food waste by scanning grocery receipts, tracking purchased ingredients, estimating expiration dates, and encouraging timely use of food.
 

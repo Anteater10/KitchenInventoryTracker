@@ -104,7 +104,7 @@ Pull requests and pushes to `main` trigger:
 ### Live App
 The latest deployed build is available via Expo Go:
 
-**[Expo Go Preview Link](https://expo.dev/preview/update?message=Merge+pull+request+%23402+from+ucsb-cs184-w26%2Ffeat%2Fhousehold-avatars-recipe-cache%0A%0Afeat%3A+household+member+avatars%2C+recipe+caching%2C&updateRuntimeVersion=1.0.0&createdAt=2026-03-14T01%3A37%3A23.854Z&slug=exp&projectId=6c749804-f22f-407d-9993-c1339ac57b45&group=9ff604e9-9408-4b64-8a9d-46f446f158b4)**
+**[Expo Go Preview Link](https://expo.dev/preview/update?message=fix%3A+API+URL+and+eco+loading&updateRuntimeVersion=1.0.0&createdAt=2026-03-14T02%3A02%3A26.499Z&slug=exp&projectId=6c749804-f22f-407d-9993-c1339ac57b45&group=8a350852-9ea3-4163-b8b1-3633d6bdcaee)**
 
 1. Install [Expo Go](https://expo.dev/go) on your iOS or Android device
 2. Click the link above and scan the QR code

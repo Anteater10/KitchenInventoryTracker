@@ -31,12 +31,14 @@ _REQUIRED_COLUMNS = {
 _SYNONYM_ALIASES: dict[str, str] = {
     "prawn": "shrimp",
     "prawns": "shrimp",
+    "cilantro": "coriander",
     "scallion": "onion",
     "scallions": "onion",
     "green onion": "onion",
     "green onions": "onion",
     "spring onion": "onion",
     "spring onions": "onion",
+    "big onion": "onion",
     "aubergine": "eggplant",
     "courgette": "zucchini",
     "garbanzo bean": "chickpea",
@@ -48,6 +50,21 @@ _SYNONYM_ALIASES: dict[str, str] = {
     "chive": "onion",
     "chives": "onion",
     "lemon juice": "lemon",
+    "bell pepper": "pepper",
+    "baby spinach": "spinach",
+    "spinach leaves": "spinach",
+    "brown sugar": "cane sugar",
+    "sugar": "cane sugar",
+    "cheddar cheese": "cheese",
+    "parmesan cheese": "cheese",
+    "cottage cheese": "cheese",
+    "mozzarella cheese": "mozzarella",
+    "whipping cream": "cream",
+    "heavy cream": "cream",
+    "bread crumbs": "bread",
+    "basmati rice": "rice",
+    "day old rice": "rice",
+    "slow cook brown rice": "rice",
 }
 
 # Lightweight deterministic cleanup rules.
@@ -675,7 +692,10 @@ def _match_recipe_ingredient_to_canonical_name_via_llm(normalized_name: str) -> 
     return validated
 
 
-def match_recipe_ingredient_to_canonical_name_with_llm(name: Optional[str]) -> Optional[str]:
+def match_recipe_ingredient_to_canonical_name_with_llm(
+    name: Optional[str],
+    allow_llm_fallback: bool = True,
+) -> Optional[str]:
     deterministic_match = _match_recipe_ingredient_to_canonical_name_deterministic(name)
     if deterministic_match:
         return deterministic_match
@@ -684,15 +704,30 @@ def match_recipe_ingredient_to_canonical_name_with_llm(name: Optional[str]) -> O
     if not normalized_name:
         return None
 
+    if not allow_llm_fallback:
+        return None
+
     return _match_recipe_ingredient_to_canonical_name_via_llm(normalized_name)
 
 
-def match_recipe_ingredient_to_canonical_name(name: Optional[str]) -> Optional[str]:
-    return match_recipe_ingredient_to_canonical_name_with_llm(name)
+def match_recipe_ingredient_to_canonical_name(
+    name: Optional[str],
+    allow_llm_fallback: bool = True,
+) -> Optional[str]:
+    return match_recipe_ingredient_to_canonical_name_with_llm(
+        name,
+        allow_llm_fallback=allow_llm_fallback,
+    )
 
 
-def get_ingredient_impact_for_recipe_ingredient(name: Optional[str]) -> Optional[IngredientImpact]:
-    canonical_name = match_recipe_ingredient_to_canonical_name(name)
+def get_ingredient_impact_for_recipe_ingredient(
+    name: Optional[str],
+    allow_llm_fallback: bool = True,
+) -> Optional[IngredientImpact]:
+    canonical_name = match_recipe_ingredient_to_canonical_name(
+        name,
+        allow_llm_fallback=allow_llm_fallback,
+    )
     if not canonical_name:
         return None
     return get_ingredient_impact(canonical_name)
@@ -830,6 +865,7 @@ def _best_recipe_ingredient_name(ingredient: dict[str, Any]) -> str:
 
 def compute_environmental_impact_for_extended_ingredient(
     ingredient: dict[str, Any],
+    allow_llm_fallback: bool = True,
 ) -> dict[str, Any]:
     input_name = _best_recipe_ingredient_name(ingredient)
 
@@ -845,7 +881,10 @@ def compute_environmental_impact_for_extended_ingredient(
             "reason": "missing_name",
         }
 
-    impact = get_ingredient_impact_for_recipe_ingredient(input_name)
+    impact = get_ingredient_impact_for_recipe_ingredient(
+        input_name,
+        allow_llm_fallback=allow_llm_fallback,
+    )
     if impact is None:
         return {
             "input_name": input_name,
@@ -904,6 +943,7 @@ def compute_environmental_impact_for_extended_ingredient(
 
 def compute_recipe_environmental_impact_from_extended_ingredients(
     ingredients: list[dict[str, Any]],
+    allow_llm_fallback: bool = True,
 ) -> dict[str, Any]:
     ingredient_breakdown: list[dict[str, Any]] = []
     carbon_total = 0.0
@@ -913,7 +953,10 @@ def compute_recipe_environmental_impact_from_extended_ingredients(
     unquantified_ingredients: list[str] = []
 
     for ingredient in ingredients:
-        result = compute_environmental_impact_for_extended_ingredient(ingredient)
+        result = compute_environmental_impact_for_extended_ingredient(
+            ingredient,
+            allow_llm_fallback=allow_llm_fallback,
+        )
         ingredient_breakdown.append(result)
 
         if result["matched"]:

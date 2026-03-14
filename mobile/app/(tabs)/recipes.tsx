@@ -112,6 +112,8 @@ export default function RecipesScreen() {
           now - suggestedCacheRef.current.timestamp < MOBILE_CACHE_TTL
         ) {
           setSuggestedRecipes(suggestedCacheRef.current.data);
+          setEcoModeLoading(false);
+          setLoadingSuggested(false);
           return;
         }
 

@@ -148,8 +148,10 @@ def _attach_environmental_scores_for_eco_sort(scored_recipes: list[dict]) -> lis
             if isinstance(maybe_ingredients, list):
                 extended_ingredients = maybe_ingredients
 
+        # Keep eco list sorting fast and deterministic on the recipes screen.
         environmental = compute_recipe_environmental_impact_from_extended_ingredients(
-            extended_ingredients
+            extended_ingredients,
+            allow_llm_fallback=False,
         )
         recipe["environmental"] = environmental
 
@@ -257,7 +259,8 @@ def recipes_by_ingredients_scored(
         }
     inventory_items = inv.json()
 
-    cache_key = f"{household_id}:{ingredients.lower()}:{number}"
+    normalized_sort_mode = (sort_mode or "").strip().lower() or "default"
+    cache_key = f"{household_id}:{ingredients.lower()}:{number}:{ranking}:{normalized_sort_mode}"
     now = time.time()
     cached = _by_ingredients_cache.get(cache_key)
     if cached and float(cached.get("expires_at") or 0) > now:
@@ -289,7 +292,7 @@ def recipes_by_ingredients_scored(
 
     raw = r.json()
     scored = score_and_sort_findbyingredients(raw, inventory_items)
-    if (sort_mode or "").strip().lower() == "eco":
+    if normalized_sort_mode == "eco":
         scored = _attach_environmental_scores_for_eco_sort(scored)
     _by_ingredients_cache[cache_key] = {
         "results": scored,

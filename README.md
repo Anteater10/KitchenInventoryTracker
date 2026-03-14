@@ -96,8 +96,12 @@ npm run build:web
 ## CI/CD
 
 Pull requests and pushes to `main` trigger:
-- **Backend CI** — ruff lint/format, pytest with 75% coverage minimum, compile check
-- **Mobile CI** — ESLint, TypeScript type check, Jest tests, web export build
+- **Backend CI** — ruff lint/format, pytest with 50% coverage minimum, compile check
+- **Mobile CI** — ESLint, TypeScript type check, Jest tests (50% coverage minimum), web export build
+
+On merge to `main`, two deploy jobs run automatically:
+- **Backend** — Deploys to Fly.io via `flyctl deploy`
+- **Mobile** — Publishes an OTA update via `eas update` and updates the Expo Go preview link in this README
 
 ## Deployment
 

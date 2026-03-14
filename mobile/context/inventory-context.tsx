@@ -25,7 +25,7 @@ const API_BASE =
     return devHost ? `http://${devHost}:8000` : "http://localhost:8000";
   })();
 
-export const API_BASE_URL = __DEV__ ? API_BASE : "https://your-production-url.fly.dev";
+export const API_BASE_URL = API_BASE;
 
 type CategoryMutationResult = {
   ok: boolean;

@@ -59,8 +59,6 @@ const toMappedRecipe = (item: any): Recipe => {
   };
 };
 
-
-
 export default function RecipesScreen() {
   const colorScheme = useColorScheme() ?? "light";
   const router = useRouter();
@@ -223,9 +221,9 @@ export default function RecipesScreen() {
     .filter((n) => n.length > 0);
 
   const filteredRecipes = useMemo((): Recipe[] => {
-  return showMakeableOnly
-    ? suggestedRecipes.filter(isHundredPercentMatch)
-    : suggestedRecipes;
+    return showMakeableOnly
+      ? suggestedRecipes.filter(isHundredPercentMatch)
+      : suggestedRecipes;
   }, [suggestedRecipes, showMakeableOnly]);
 
   const emptyStateMessage = showMakeableOnly
@@ -306,7 +304,7 @@ export default function RecipesScreen() {
               style={[
                 styles.searchInput,
                 { color: colorScheme === "dark" ? "#f3f4f6" : "#111827" },
-              ]}      
+              ]}
               clearButtonMode="while-editing"
             />
           </View>
@@ -387,7 +385,7 @@ export default function RecipesScreen() {
                 )}
               </Pressable>
             </ScrollView>
-      </View>
+          </View>
 
           {loadingSuggested && suggestedRecipes.length === 0 ? (
             <View style={styles.loadingContainer}>

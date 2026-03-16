@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -22,11 +23,13 @@ import { API_BASE_URL } from "@/context/inventory-context";
 import { useToast } from "@/context/toast-context";
 import { supabase } from "@/lib/supabase";
 import { Colors } from "@/constants/theme";
+import { avatarUrlToRenderUrl } from "@/lib/avatar";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Ionicons } from "@expo/vector-icons";
 import ActivityFeed from "@/components/ActivityFeed";
 
 type Household = { id: string; name: string; invite_code: string | null };
-type MemberRow = { user_id: string; display_name: string | null; email: string | null; role: string };
+type MemberRow = { user_id: string; display_name: string | null; email: string | null; role: string; avatar_url: string | null };
 
 export default function HouseholdTabScreen() {
   const {
@@ -140,6 +143,7 @@ export default function HouseholdTabScreen() {
           display_name: (m.display_name ?? "").trim() || null,
           email: m.email ?? null,
           role: m.role,
+          avatar_url: (m.avatar_url ?? "").trim() || null,
         })),
       );
     } catch (err) {
@@ -686,16 +690,45 @@ export default function HouseholdTabScreen() {
                   onPress={() => handleMemberTap(member)}
                   disabled={!isActiveOwner || member.user_id === session?.user?.id}
                 >
-                  <ThemedText style={styles.memberName}>
-                    {member.display_name ?? member.email?.split("@")[0] ?? "Member"}
-                    {member.user_id === session?.user?.id ? " (you)" : ""}
-                  </ThemedText>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <ThemedText style={styles.memberRole}>
-                      {member.role}
+                  <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    {member.avatar_url ? (
+                      <Image
+                        source={{ uri: avatarUrlToRenderUrl(member.avatar_url) }}
+                        style={{ width: 32, height: 32, borderRadius: 16 }}
+                      />
+                    ) : (
+                      <View style={{
+                        width: 32, height: 32, borderRadius: 16,
+                        backgroundColor: "rgba(150,150,150,0.15)",
+                        alignItems: "center", justifyContent: "center",
+                      }}>
+                        <ThemedText style={{ fontSize: 14, fontWeight: "700" }}>
+                          {(member.display_name ?? member.email ?? "?")[0].toUpperCase()}
+                        </ThemedText>
+                      </View>
+                    )}
+                    <ThemedText style={styles.memberName} numberOfLines={1}>
+                      {member.display_name ?? member.email?.split("@")[0] ?? "Member"}
+                      {member.user_id === session?.user?.id ? " (you)" : ""}
                     </ThemedText>
+                  </View>
+                  <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={{
+                      paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10,
+                      backgroundColor: member.role === "owner"
+                        ? "rgba(37,99,235,0.12)"
+                        : "rgba(150,150,150,0.10)",
+                    }}>
+                      <ThemedText style={{
+                        fontSize: 11, fontWeight: "600", textTransform: "capitalize",
+                        color: member.role === "owner" ? Colors.light.tint : undefined,
+                        opacity: member.role === "owner" ? 1 : 0.6,
+                      }}>
+                        {member.role}
+                      </ThemedText>
+                    </View>
                     {isActiveOwner && member.user_id !== session?.user?.id && (
-                      <ThemedText style={{ color: Colors.light.tint, fontSize: 12 }}>Manage</ThemedText>
+                      <Ionicons name="chevron-forward" size={14} color="rgba(150,150,150,0.5)" />
                     )}
                   </View>
                 </Pressable>

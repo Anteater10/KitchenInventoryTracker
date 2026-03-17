@@ -57,8 +57,9 @@ General signup flow:
 
 KIT is designed so that each user has a personal account, but core app use happens within a **household**. After signing up, the user will usually need to create or join a household before inventory features become fully useful.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Signup screen]`
+![IMG_9756](https://github.com/user-attachments/assets/191b8319-1de4-46c6-bb6c-e77e92b7ddf3)
+
+
 
 ### 2.2 Signing In
 
@@ -73,15 +74,14 @@ General login flow:
 
 The app may also support Google sign-in depending on environment and configuration.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Login screen]`
+![IMG_9757](https://github.com/user-attachments/assets/72ad4bf1-c338-485d-9ceb-b512c4d43348)
+
+
 
 ### 2.3 Confirming Email
 
 If account confirmation is required, KIT shows a confirmation screen to guide users through the process. Users should complete the verification step before attempting to use household and inventory features.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Confirm email screen]`
 
 ### 2.4 Creating or Joining a Household
 
@@ -101,8 +101,9 @@ Typical household setup flow:
 5. Confirm the household selection.
 6. Begin using inventory and recipe features.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Household create/join screen]`
+![IMG_9758](https://github.com/user-attachments/assets/7b2bd711-237d-44fb-a716-ca771fa37a62)
+
+
 
 ### 2.5 Main App Areas
 
@@ -114,8 +115,8 @@ After setup, users primarily interact with these major sections of the app:
 - **Household** — shared-household setup and management
 - **Settings/Profile** — preferences, notifications, categories, and account controls
 
-**Screenshot Placeholder:**  
-`[Screenshot: Main navigation tabs]`
+![IMG_9759](https://github.com/user-attachments/assets/20cc38af-5907-4a19-951c-ae0a2e5be4fb)
+
 
 ---
 
@@ -159,15 +160,16 @@ Users can use the inventory screen to:
 
 The inventory list is household-scoped, meaning the items shown depend on the household currently selected by the user.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Inventory list screen]`
+![IMG_9760](https://github.com/user-attachments/assets/3948c54a-d5a5-4e29-ac0c-0877db24c73a)
+
+
 
 ### 4.3 Pull to Refresh
 
 Users can refresh the inventory list to reload the latest data for the active household. This is especially useful in shared-household situations where another member may have recently added, edited, consumed, or discarded items.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Inventory pull-to-refresh behavior]`
+![IMG_9761](https://github.com/user-attachments/assets/4e5c4c8a-7bc2-40d6-ac00-82a1d4abff61)
+
 
 ### 4.4 Search
 
@@ -199,8 +201,8 @@ Users can sort inventory using available sort options such as:
 
 Sorting by expiration is particularly useful for deciding what to cook or use first.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Inventory search, filters, and sort controls]`
+![IMG_9762](https://github.com/user-attachments/assets/7fd7ceb5-7308-4c28-b207-79208b021009)
+
 
 ---
 
@@ -255,8 +257,6 @@ After the form is completed:
 3. Wait for the item to be added to inventory
 4. Return to the inventory screen to confirm the result
 
-**Screenshot Placeholder:**  
-`[Screenshot: Add Item form]`
 
 ---
 

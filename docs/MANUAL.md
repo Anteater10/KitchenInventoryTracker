@@ -57,9 +57,7 @@ General signup flow:
 
 KIT is designed so that each user has a personal account, but core app use happens within a **household**. After signing up, the user will usually need to create or join a household before inventory features become fully useful.
 
-![IMG_9756](https://github.com/user-attachments/assets/191b8319-1de4-46c6-bb6c-e77e92b7ddf3)
-
-
+![Signup screen](https://github.com/user-attachments/assets/191b8319-1de4-46c6-bb6c-e77e92b7ddf3)
 
 ### 2.2 Signing In
 
@@ -74,14 +72,11 @@ General login flow:
 
 The app may also support Google sign-in depending on environment and configuration.
 
-![IMG_9757](https://github.com/user-attachments/assets/72ad4bf1-c338-485d-9ceb-b512c4d43348)
-
-
+![Login screen](https://github.com/user-attachments/assets/72ad4bf1-c338-485d-9ceb-b512c4d43348)
 
 ### 2.3 Confirming Email
 
 If account confirmation is required, KIT shows a confirmation screen to guide users through the process. Users should complete the verification step before attempting to use household and inventory features.
-
 
 ### 2.4 Creating or Joining a Household
 
@@ -101,9 +96,7 @@ Typical household setup flow:
 5. Confirm the household selection.
 6. Begin using inventory and recipe features.
 
-![IMG_9758](https://github.com/user-attachments/assets/7b2bd711-237d-44fb-a716-ca771fa37a62)
-
-
+![Create or join household](https://github.com/user-attachments/assets/7b2bd711-237d-44fb-a716-ca771fa37a62)
 
 ### 2.5 Main App Areas
 
@@ -115,8 +108,7 @@ After setup, users primarily interact with these major sections of the app:
 - **Household** — shared-household setup and management
 - **Settings/Profile** — preferences, notifications, categories, and account controls
 
-![IMG_9759](https://github.com/user-attachments/assets/20cc38af-5907-4a19-951c-ae0a2e5be4fb)
-
+![Main app areas](https://github.com/user-attachments/assets/20cc38af-5907-4a19-951c-ae0a2e5be4fb)
 
 ---
 
@@ -160,16 +152,13 @@ Users can use the inventory screen to:
 
 The inventory list is household-scoped, meaning the items shown depend on the household currently selected by the user.
 
-![IMG_9760](https://github.com/user-attachments/assets/3948c54a-d5a5-4e29-ac0c-0877db24c73a)
-
-
+![Inventory view](https://github.com/user-attachments/assets/3948c54a-d5a5-4e29-ac0c-0877db24c73a)
 
 ### 4.3 Pull to Refresh
 
 Users can refresh the inventory list to reload the latest data for the active household. This is especially useful in shared-household situations where another member may have recently added, edited, consumed, or discarded items.
 
-![IMG_9761](https://github.com/user-attachments/assets/4e5c4c8a-7bc2-40d6-ac00-82a1d4abff61)
-
+![Pull to refresh](https://github.com/user-attachments/assets/4e5c4c8a-7bc2-40d6-ac00-82a1d4abff61)
 
 ### 4.4 Search
 
@@ -201,8 +190,7 @@ Users can sort inventory using available sort options such as:
 
 Sorting by expiration is particularly useful for deciding what to cook or use first.
 
-![IMG_9762](https://github.com/user-attachments/assets/7fd7ceb5-7308-4c28-b207-79208b021009)
-
+![Sorting options](https://github.com/user-attachments/assets/7fd7ceb5-7308-4c28-b207-79208b021009)
 
 ---
 
@@ -257,7 +245,6 @@ After the form is completed:
 3. Wait for the item to be added to inventory
 4. Return to the inventory screen to confirm the result
 
-
 ---
 
 ## 6. Barcode Scanning and Scanned Item Review
@@ -303,11 +290,9 @@ Users can still adjust item details before adding scanned products to inventory.
 
 Once reviewed, selected scanned items can be added into inventory.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Barcode scanner screen]`
+![Barcode scanner screen](images/Barcode%20scanner%20screen.PNG)
 
-**Screenshot Placeholder:**  
-`[Screenshot: Scanned items review list]`
+![Scanned items review list](images/Scanned%20items%20review%20list.PNG)
 
 ---
 
@@ -345,8 +330,7 @@ After editing:
 2. Save the changes
 3. Confirm that the inventory view reflects the update
 
-**Screenshot Placeholder:**  
-`[Screenshot: Edit item modal or edit form]`
+![Edit item form](images/edit%20form.PNG)
 
 ---
 
@@ -390,11 +374,9 @@ Undo is useful when:
 - the wrong status was chosen
 - the action was accidental
 
-**Screenshot Placeholder:**  
-`[Screenshot: Swipe actions on inventory item]`
+![Swipe actions on inventory item](images/Swipe%20actions.PNG)
 
-**Screenshot Placeholder:**  
-`[Screenshot: Undo bar after status update]`
+![Undo bar after status update](images/Undo%20bar.PNG)
 
 ---
 
@@ -443,11 +425,9 @@ Users should make sure:
 
 The app may also schedule a weekly reminder to encourage users to review inventory or weekly insights.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Expiration warning indicators in inventory]`
+![Expiration warning indicators in inventory](https://github.com/user-attachments/assets/3948c54a-d5a5-4e29-ac0c-0877db24c73a)
 
-**Screenshot Placeholder:**  
-`[Screenshot: Home dashboard priorities card]`
+![Home dashboard priorities card](images/Home%20dashboard%20priorities%20card.PNG)
 
 ---
 
@@ -496,11 +476,9 @@ When a user taps a recipe, the recipe detail page shows more complete informatio
 
 This allows users to move from “what can I make?” to “how do I make it?” within the same app flow.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Recipes list with match scores]`
+![Recipes list with match scores](images/Recipes%20list.PNG)
 
-**Screenshot Placeholder:**  
-`[Screenshot: Recipe detail screen]`
+![Recipe detail screen](images/DetailedRecipes.PNG)
 
 ---
 
@@ -534,11 +512,9 @@ The app may also include “Shop Smarter” guidance based on recent usage patte
 
 These features make KIT more than a basic inventory list. Instead of only tracking items, the app encourages users to reflect on habits and improve food decisions over time.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Home dashboard overview]`
+![Home dashboard overview](images/Home%20dashboard%20priorities%20card.PNG)
 
-**Screenshot Placeholder:**  
-`[Screenshot: Weekly insights section]`
+**Screenshot needed:** Weekly insights section
 
 ---
 
@@ -576,11 +552,9 @@ Users can leave a household when they no longer want to participate in that shar
 
 In some cases, household owners may be able to delete a household.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Household management screen]`
+![Household management screen](images/HostholdManage.PNG)
 
-**Screenshot Placeholder:**  
-`[Screenshot: Invite code or members section]`
+![Invite code or members section](images/JoinHousehold.PNG)
 
 ---
 
@@ -616,11 +590,9 @@ KIT supports category management so users can better organize inventory. Users m
 
 This is useful when standard categories do not fully match a household’s needs.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Settings screen]`
+![Settings screen](images/Settings.PNG)
 
-**Screenshot Placeholder:**  
-`[Screenshot: Category management controls]`
+![Category management controls](images/CustomCategories.PNG)
 
 ---
 
@@ -649,8 +621,7 @@ Users may also be able to delete their account. However, restrictions may apply 
 
 If a user still has owner responsibilities in a household, the app may prevent immediate deletion until those responsibilities are resolved.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Profile page]`
+![Profile page](images/profile.PNG)
 
 ---
 
@@ -672,8 +643,7 @@ The history modal may group recent notifications by time window or recency, maki
 
 Users may also be able to clear recent notification history from the notification panel.
 
-**Screenshot Placeholder:**  
-`[Screenshot: Notification history modal]`
+**Screenshot needed:** Notification history modal
 
 ---
 
@@ -701,8 +671,7 @@ This feature is appropriate to mention as:
 - under development
 - not yet fully reliable
 
-**Screenshot Placeholder:**  
-`[Screenshot: Receipt upload or receipt capture UI]`
+![Receipt upload or receipt capture UI](images/ReceiptScangood.PNG)
 
 ---
 
